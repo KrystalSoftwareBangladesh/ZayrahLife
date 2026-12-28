@@ -35,8 +35,8 @@ function buildQuery(params: object): string {
  */
 interface RawRequestClient {
   requestRaw: (
-    endpoint: string,
-    config: { method: string; body?: Blob; headers?: Record<string, string> }
+    _endpoint: string,
+    _config: { method: string; body?: Blob; headers?: Record<string, string> }
   ) => Promise<globalThis.Response>
 }
 
