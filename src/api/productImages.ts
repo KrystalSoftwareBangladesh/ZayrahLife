@@ -81,11 +81,12 @@ export const productImagesApi = {
     let page = 1
 
     while (page <= 50) {
-      const response = await http.get<PaginatedResponse<ProductImageList>>(
+      const response = await http.get<PaginatedResponse<ProductImageList> | ProductImageList[]>(
         `/api/v1/products/${productId}/product-images/${buildQuery({ page, page_size: 100 })}`
       )
-      images.push(...(response.results ?? []))
-      if (!response.next) break
+      const pageItems = Array.isArray(response) ? response : (response.results ?? [])
+      images.push(...pageItems)
+      if (Array.isArray(response) || !response.next) break
       page += 1
     }
 
