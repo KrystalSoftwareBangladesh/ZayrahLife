@@ -1,15 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { checkoutApi } from '@/api/checkout'
-import { customerAddressesApi } from '@/api/customerAddresses'
 import { shippingApi } from '@/api/shipping'
+import { useAddressStore } from '@/stores/addresses'
 import { useCartStore } from '@/stores/cart'
 import type {
   ApiError,
-  AvailableShippingZone,
   CheckoutConfirmPayload,
   CheckoutValidateResponse,
-  CustomerAddress,
   CustomerAddressCreateRequest,
   OrderDetailResponse,
   ShippingOptionItem
@@ -42,10 +40,13 @@ function formatError(err: unknown, fallback: string): string {
  * place the order with confirm.
  */
 export const useCheckoutStore = defineStore('checkout', () => {
-  const addresses = ref<CustomerAddress[]>([])
-  const billingAddresses = ref<CustomerAddress[]>([])
-  const availableZones = ref<AvailableShippingZone[]>([])
+  const addressStore = useAddressStore()
   const shippingOptions = ref<ShippingOptionItem[]>([])
+
+  // Address state lives in the shared address store (used by the profile too).
+  const addresses = computed(() => addressStore.shippingAddresses)
+  const billingAddresses = computed(() => addressStore.billingAddresses)
+  const availableZones = computed(() => addressStore.zones)
 
   const selectedAddressId = ref<number | null>(null)
   const selectedBillingAddressId = ref<number | null>(null)
@@ -73,16 +74,6 @@ export const useCheckoutStore = defineStore('checkout', () => {
   /** Backend pricing from the last validate call; null until validated. */
   const pricing = computed(() => validation.value?.pricing ?? null)
 
-  async function loadAddresses(): Promise<void> {
-    const all = await customerAddressesApi.list()
-    addresses.value = all.filter(address => address.address_type !== 'BILLING')
-    billingAddresses.value = all.filter(address => address.address_type === 'BILLING')
-  }
-
-  async function loadAvailableZones(): Promise<void> {
-    availableZones.value = await shippingApi.getAvailableZones()
-  }
-
   async function loadShippingOptions(): Promise<void> {
     shippingOptions.value = []
     selectedShippingMethodId.value = null
@@ -101,8 +92,8 @@ export const useCheckoutStore = defineStore('checkout', () => {
     loading.value = true
     error.value = null
     try {
-      await loadAddresses()
-      await loadAvailableZones()
+      await addressStore.fetchAddresses()
+      await addressStore.fetchZones()
       if (selectedAddressId.value == null && addresses.value.length > 0) {
         selectedAddressId.value = addresses.value[0].id
       }
@@ -118,13 +109,16 @@ export const useCheckoutStore = defineStore('checkout', () => {
     loading.value = true
     error.value = null
     try {
-      const created = await customerAddressesApi.create(payload)
+      const result = await addressStore.addAddress(payload)
+      if (!result.success || !result.address) {
+        error.value = result.error || 'Failed to save the address'
+        return { success: false, error: error.value }
+      }
+
       if (payload.address_type === 'BILLING') {
-        billingAddresses.value.push(created)
-        selectedBillingAddressId.value = created.id
+        selectedBillingAddressId.value = result.address.id
       } else {
-        addresses.value.push(created)
-        selectedAddressId.value = created.id
+        selectedAddressId.value = result.address.id
         await loadShippingOptions()
       }
       return { success: true }
