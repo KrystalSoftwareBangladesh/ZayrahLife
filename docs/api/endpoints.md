@@ -1,0 +1,338 @@
+# Frontend API Endpoint Reference
+
+This document is the authoritative inventory of all API operations integrated in the ZayrahLife frontend. Every entry lists the endpoint, its method, the API module that calls it, and where in the app that call is used.
+
+## Summary Statistics
+| Metric | Value |
+|---|---|
+| Total Unique Operations | 62 |
+| GET | 24 |
+| POST | 16 |
+| PATCH | 11 |
+| DELETE | 10 |
+| PUT | 1 |
+
+## 1. API Architecture
+
+- **Client**: a single `HttpClient` class in [`src/api/http.ts`](../../src/api/http.ts), exported as `http` (also re-exported from [`src/api/index.ts`](../../src/api/index.ts)). Every endpoint call in the app goes through it.
+- **Base URL**: `import.meta.env.VITE_API_BASE_URL`, falling back to `https://apizayrahlife.rkshaon.info` when the variable is absent. `.env.development` points at `http://localhost:8000`; `.env.staging` points at the hosted API.
+- **Conventions**:
+  - All endpoints use a trailing slash `/` and a `/api/v1/` prefix.
+  - Requests and responses are JSON (`Content-Type: application/json`).
+  - Authenticated requests carry `Authorization: Bearer <access token>`. Tokens live in `localStorage` (`accessToken`, `refreshToken`, plus `adminUser` for the cached profile). A request can opt out with `skipAuth: true`.
+  - On `401`, the client refreshes the access token via `POST /api/v1/auth/refresh/` and replays the request. Concurrent requests queue behind one refresh (single-flight promise). If the refresh fails, tokens are cleared and a `auth:logout` window event is dispatched; `useAdminAuthStore` listens for it and resets the admin session.
+  - Errors are thrown as `{ message, status, data }` (`message` from the backend `detail` or `message` field). A `204 No Content` resolves to `{}`.
+- **Layering**: [`src/api`](../../src/api) (endpoint calls, typed payloads) → [`src/stores`](../../src/stores) (Pinia stores, data mapping) → pages/components. Request/response interfaces live in [`src/api/types.ts`](../../src/api/types.ts).
+- **Call sites**: the raw endpoint call-site dump lives in [`all_api_calls.txt`](../../all_api_calls.txt). Only one call exists outside the API layer: `AdminOrdersPage.vue` calls `salesApi.getChannels()` directly.
+
+## 2. API Operation Inventory
+
+| Endpoint | Method | Domain | Service |
+|---|---|---|---|
+| `/api/v1/auth/login/` | POST | Auth | `authApi.login` (via `HttpClient`) |
+| `/api/v1/auth/logout/` | POST | Auth | `authApi.logout` (via `HttpClient`) |
+| `/api/v1/auth/refresh/` | POST | Auth | `HttpClient` (internal, on 401) |
+| `/api/v1/users/me/` | GET | Auth | `authApi.getProfile` |
+| `/api/v1/users/me/` | PATCH | Auth | `authApi.updateProfile` (defined; no caller yet) |
+| `/api/v1/customers/` | GET | Customers | `customersApi.list` |
+| `/api/v1/customers/` | POST | Customers | `customersApi.create` |
+| `/api/v1/customers/{id}/` | GET | Customers | `customersApi.getById` |
+| `/api/v1/customers/{id}/` | PATCH | Customers | `customersApi.update` |
+| `/api/v1/customers/{id}/` | DELETE | Customers | `customersApi.delete` |
+| `/api/v1/categories/` | GET | Categories | `categoriesApi.list` |
+| `/api/v1/categories/` | POST | Categories | `categoriesApi.create` |
+| `/api/v1/categories/{id}/` | GET | Categories | `categoriesApi.getById` |
+| `/api/v1/categories/{id}/` | PATCH | Categories | `categoriesApi.update` |
+| `/api/v1/categories/{id}/` | DELETE | Categories | `categoriesApi.delete` |
+| `/api/v1/products/` | GET | Products | `productsApi.list` |
+| `/api/v1/products/` | POST | Products | `productsApi.create` |
+| `/api/v1/products/{id}/` | GET | Products | `productsApi.getById` |
+| `/api/v1/products/{id}/` | PATCH | Products | `productsApi.update` |
+| `/api/v1/products/{id}/` | DELETE | Products | `productsApi.delete` |
+| `/api/v1/product-variants/` | GET | Products | `productVariantsApi.list` |
+| `/api/v1/product-variants/` | POST | Products | `productVariantsApi.create` |
+| `/api/v1/product-variants/{id}/` | PATCH | Products | `productVariantsApi.update` |
+| `/api/v1/product-variants/{id}/` | DELETE | Products | `productVariantsApi.delete` |
+| `/api/v1/suppliers/` | GET | Suppliers | `suppliersApi.list` |
+| `/api/v1/suppliers/` | POST | Suppliers | `suppliersApi.create` |
+| `/api/v1/suppliers/{id}/` | GET | Suppliers | `suppliersApi.getById` |
+| `/api/v1/suppliers/{id}/` | PATCH | Suppliers | `suppliersApi.update` |
+| `/api/v1/suppliers/{id}/` | DELETE | Suppliers | `suppliersApi.delete` |
+| `/api/v1/purchases/` | GET | Purchases | `purchasesApi.list` |
+| `/api/v1/purchases/` | POST | Purchases | `purchasesApi.create` |
+| `/api/v1/purchases/{id}/` | GET | Purchases | `purchasesApi.getById` |
+| `/api/v1/purchases/{id}/` | PATCH | Purchases | `purchasesApi.update` |
+| `/api/v1/purchases/{id}/` | DELETE | Purchases | `purchasesApi.delete` |
+| `/api/v1/purchases/{id}/confirm/` | POST | Purchases | `purchasesApi.confirm` |
+| `/api/v1/purchases/{id}/cancel/` | POST | Purchases | `purchasesApi.cancel` |
+| `/api/v1/sales/channels/` | GET | Sales | `salesApi.getChannels` (called directly by `AdminOrdersPage.vue`) |
+| `/api/v1/sales/statuses/` | GET | Sales | `salesApi.getStatuses` |
+| `/api/v1/sales/` | GET | Sales | `salesApi.list` |
+| `/api/v1/sales/` | POST | Sales | `salesApi.create` |
+| `/api/v1/sales/{id}/` | GET | Sales | `salesApi.getById` |
+| `/api/v1/sales/{id}/` | PATCH | Sales | `salesApi.update` |
+| `/api/v1/sales/{id}/` | PUT | Sales | `salesApi.replace` (defined; no caller yet) |
+| `/api/v1/sales/{id}/` | DELETE | Sales | `salesApi.delete` |
+| `/api/v1/payment-methods/` | GET | Payment methods | `paymentMethodsApi.list` |
+| `/api/v1/payment-methods/` | POST | Payment methods | `paymentMethodsApi.create` |
+| `/api/v1/payment-methods/{id}/` | GET | Payment methods | `paymentMethodsApi.getById` |
+| `/api/v1/payment-methods/{id}/` | PATCH | Payment methods | `paymentMethodsApi.update` |
+| `/api/v1/payment-methods/{id}/` | DELETE | Payment methods | `paymentMethodsApi.delete` |
+| `/api/v1/chart-of-accounts/` | GET | Accounting | `accountsApi.list` |
+| `/api/v1/chart-of-accounts/` | POST | Accounting | `accountsApi.create` |
+| `/api/v1/chart-of-accounts/{id}/` | GET | Accounting | `accountsApi.getById` |
+| `/api/v1/chart-of-accounts/{id}/` | PATCH | Accounting | `accountsApi.update` |
+| `/api/v1/chart-of-accounts/{id}/` | DELETE | Accounting | `accountsApi.delete` |
+| `/api/v1/transactions/` | GET | Accounting | `transactionsApi.list` |
+| `/api/v1/transactions/` | POST | Accounting | `transactionsApi.create` |
+| `/api/v1/transactions/{id}/` | GET | Accounting | `transactionsApi.getById` |
+| `/api/v1/transactions/{id}/` | PATCH | Accounting | `transactionsApi.update` |
+| `/api/v1/transactions/{id}/` | DELETE | Accounting | `transactionsApi.delete` |
+| `/api/v1/transactions/{id}/post/` | POST | Accounting | `transactionsApi.post` |
+| `/api/v1/transactions/statuses/` | GET | Accounting | `transactionsApi.getStatuses` |
+| `/api/v1/transactions/types/` | GET | Accounting | `transactionsApi.getTypes` |
+
+## 3. Detailed Endpoint Contracts
+
+### Domain: Auth (`src/api/auth.ts`, `src/api/http.ts`)
+
+#### Login
+- **Endpoint**: `/api/v1/auth/login/` — `POST` (`skipAuth: true`)
+- **Request Body**: `{ credential, password }` (`LoginRequest`)
+- **Response Structure**: `{ access, refresh }` — both tokens are stored in `localStorage`, then `GET /api/v1/users/me/` loads the profile.
+- **Used By**: `useAdminAuthStore.login` → `/admin/login` (`AdminLoginPage.vue`). The admin route guard in [`src/admin/router/index.ts`](../../src/admin/router/index.ts) requires an authenticated admin.
+
+#### Logout
+- **Endpoint**: `/api/v1/auth/logout/` — `POST`
+- **Request Body**: `{ refresh: <refresh token> }`
+- **Used By**: `useAdminAuthStore.logout` → `AdminHeader.vue`. Tokens and the cached profile are always cleared afterwards, even if the request fails.
+
+#### Token Refresh
+- **Endpoint**: `/api/v1/auth/refresh/` — `POST`
+- **Request Body**: `{ refresh: <refresh token> }`; **Response**: `{ access }`
+- **Used By**: `HttpClient` internally when any request returns `401`. Queued requests are retried with the new token; a failure clears the session and dispatches `auth:logout`.
+
+#### Get / Update Current User
+- **Endpoint**: `/api/v1/users/me/` — `GET` (`authApi.getProfile`) and `PATCH` (`authApi.updateProfile`)
+- **Response Structure**: `UserProfile` — `{ id, full_name, first_name, middle_name, last_name, email, username, groups }`
+- **Used By**: `useAdminAuthStore.fetchProfile` (after login and on session restore; the profile is cached in `localStorage['adminUser']`). Admin privileges are derived from `groups` (`isAdmin` checks `groups.includes(1)`). `authApi.updateProfile` currently has no caller.
+
+### Domain: Customers (`src/api/customers.ts`)
+
+#### List Customers
+- **Endpoint**: `/api/v1/customers/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `ordering`, `customer_type` (`POS` | `FACEBOOK` | `WEBSITE`), `is_active`
+- **Response Structure**: `PaginatedResponse<CustomerProfileList>` — `{ count, next, previous, results: [{ id, full_name, email, phone, facebook_profile_url, customer_type, created_at }] }`
+- **Used By**: `useCustomerStore.fetchCustomers` (`/admin/customers`), dashboard/report customer summaries; checkout and POS flows also search by email here to resolve an existing customer before creating one.
+
+#### Get Customer
+- **Endpoint**: `/api/v1/customers/{id}/` — `GET`
+- **Response Structure**: `CustomerProfileDetail` (list fields plus `first_name`, `middle_name`, `last_name`, `notes`, `is_active`, `updated_at`)
+- **Used By**: `useCustomerStore.fetchCustomer` → `/admin/customers/:id` (`AdminCustomerDetailPage.vue`)
+
+#### Create / Update / Delete Customer
+- **Endpoints**: `/api/v1/customers/` (`POST`), `/api/v1/customers/{id}/` (`PATCH`, `DELETE`)
+- **Request Body** (`CustomerCreateRequest`): `{ first_name, last_name?, email?, phone?, customer_type, notes? }`; update sends the changed fields only.
+- **Used By**: `useCustomerStore.createCustomer / updateCustomer / removeCustomer` (admin customers pages); `useOrderStore` (storefront) auto-creates a `WEBSITE` customer during checkout (`notes: 'Auto-created during website checkout.'`); the admin POS flow auto-creates a reusable walk-in customer (`customer_type: 'POS'`).
+
+### Domain: Categories (`src/api/categories.ts`)
+
+#### List Categories
+- **Endpoint**: `/api/v1/categories/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `ordering`, `parent`, `is_active`
+- **Response Structure**: `PaginatedResponse<Category>` — `{ id, name, slug, description, parent, created_at, updated_at }`
+- **Used By**: `useCategoryStore.fetchCategories` → `/admin/categories` (management table) and category pickers on `/admin/products`, `/admin/purchases` and `/admin/suppliers` (supplier `categories`).
+
+#### Get / Create / Update / Delete Category
+- **Endpoints**: `/api/v1/categories/{id}/` (`GET`, `PATCH`, `DELETE`), `/api/v1/categories/` (`POST`)
+- **Request Body**: `{ name, slug?, description?, parent? }` (create); partial on update.
+- **Used By**: `useCategoryStore` (create/update/remove on `AdminCategoriesPage.vue`).
+
+### Domain: Products (`src/api/products.ts`)
+
+#### List Products
+- **Endpoint**: `/api/v1/products/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `category` (single category id)
+- **Response Structure**: `PaginatedResponse<ProductList>` — `{ id, name, category (category name string), current_selling_price }`
+- **Used By**:
+  - Storefront: `useProductStore` (products) loads **all pages** (page size 100) and maps them to storefront view models — `mapApiProduct` derives `price` from `current_selling_price`, builds the slug from the name, counts stock from variants, and currently uses a placeholder image. Consumed by `/` (`HomePage.vue`), `/products` (`ProductsPage.vue`), `/products/:id` (`ProductDetailPage.vue`).
+  - Admin: `useAdminProductStore` (`/admin/products`), `useInventoryStore` (stock roll-ups on dashboard, orders, reports and product detail), `usePurchaseStore` (product picker for purchase items).
+
+#### Get / Create / Update / Delete Product
+- **Endpoints**: `/api/v1/products/{id}/` (`GET`, `PATCH`, `DELETE`), `/api/v1/products/` (`POST`)
+- **Request Body** (`ProductCreateRequest`): `{ name, category?, current_selling_price, variants?: [{ sku, color?, size? }] }`; update sends changed fields (`ProductUpdateRequest`).
+- **Response Structure** (`ProductCreateUpdateResponse`): `{ id, name, category, current_selling_price, variants: [{ id, sku, color, size }] }`. Detail (`ProductDetail`) adds `price_histories: [{ price, changed_at, changed_by }]`, `is_active`, `created_at`, `updated_at`.
+- **Used By**: `useAdminProductStore` on `/admin/products`; `useProductStore.fetchProductById` for the storefront product page.
+
+### Domain: Product Variants (`src/api/products.ts`, `productVariantsApi`)
+
+#### List / Create / Update / Delete Variants
+- **Endpoints**: `/api/v1/product-variants/` (`GET`, `POST`), `/api/v1/product-variants/{id}/` (`PATCH`, `DELETE`)
+- **Query Parameters** (list): `page`, `page_size`, `search`, `product` (product id)
+- **Response Structure**: `ProductVariantList` — `{ id, product (product name string), sku, color, size, current_stock }`
+- **Used By**:
+  - Storefront: `useProductStore` loads variants per product; `useProductVariants` (`src/composables/useProductVariants.ts`) drives the color/size/quantity picker on `ProductDetailPage.vue`.
+  - Admin: `useAdminProductStore` (variant CRUD), `useInventoryStore` (stock per variant), `usePurchaseStore` (variant picker; purchase items reference `product_variant_id`).
+
+### Domain: Suppliers (`src/api/suppliers.ts`)
+
+#### List Suppliers
+- **Endpoint**: `/api/v1/suppliers/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `ordering`, `payment_type` (`COD` | `CREDIT` | `PREPAID`), `category` (repeated category ids)
+- **Response Structure**: `PaginatedResponse<SupplierList>` — `{ id, name, contact_person, phone, email, payment_type, credit_days, categories: string[] }`
+- **Used By**: `useSupplierStore.fetchSuppliers` → `/admin/suppliers` and the supplier picker on `/admin/purchases`.
+
+#### Get / Create / Update / Delete Supplier
+- **Endpoints**: `/api/v1/suppliers/{id}/` (`GET`, `PATCH`, `DELETE`), `/api/v1/suppliers/` (`POST`)
+- **Request Body** (`SupplierCreateRequest`): `{ name, contact_person?, phone?, email?, address?, notes?, payment_type, credit_days?, categories? }`
+- **Response Structure**: `SupplierDetail` adds `address`, `notes`, `is_active`, `created_at`, `updated_at`.
+- **Used By**: `useSupplierStore` (`SupplierFormModal.vue` on `/admin/suppliers`).
+
+### Domain: Purchases (`src/api/purchases.ts`)
+
+#### List Purchases
+- **Endpoint**: `/api/v1/purchases/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `supplier` (id), `status` (`DRAFT` | `CONFIRMED` | `CANCELLED`), `purchase_date_min`, `purchase_date_max`
+- **Response Structure**: `PaginatedResponse<PurchaseList>` — `{ id, supplier, account?, account_id?, purchase_date, invoice_number, status, total_amount }`
+- **Used By**: `usePurchaseStore.fetchPurchases` → `/admin/purchases` (`AdminPurchasesPage.vue`)
+
+#### Get / Create / Update / Delete Purchase
+- **Endpoints**: `/api/v1/purchases/{id}/` (`GET`, `PATCH`, `DELETE`), `/api/v1/purchases/` (`POST`)
+- **Request Body** (`PurchaseCreateRequest`): `{ supplier, account_id, purchase_date, invoice_number?, discount_amount?, tax_amount?, notes?, items: [{ product_variant_id, quantity, unit_cost }] }`
+- **Response Structure**: `PurchaseDetail` adds `items[]`, `subtotal_amount`, `discount_amount`, `tax_amount`, `total_amount`, `notes`, `is_active`.
+- **Used By**: `usePurchaseStore` (purchase form on `/admin/purchases`; supplier picker from `suppliersApi`, item pickers from `productsApi`/`productVariantsApi`, account picker from `accountsApi`).
+
+#### Confirm / Cancel Purchase
+- **Endpoints**: `/api/v1/purchases/{id}/confirm/` and `/api/v1/purchases/{id}/cancel/` — `POST`
+- **Used By**: `usePurchaseStore.confirmPurchase / cancelPurchase` (status transitions on `/admin/purchases`).
+
+### Domain: Sales (`src/api/sales.ts`)
+
+#### Get Sale Channels
+- **Endpoint**: `/api/v1/sales/channels/` — `GET`
+- **Response Structure**: `SaleChannelsResponse` — `{ default, channels: [{ value, label }] }`
+- **Used By**: `AdminOrdersPage.vue` **directly** (the channel selector when creating a POS order).
+
+#### Get Order Statuses
+- **Endpoint**: `/api/v1/sales/statuses/` — `GET`
+- **Response Structure**: `SaleStatusesResponse` — `{ default, statuses: [{ value, label }], transitions: Record<status, status[]> }`
+- **Used By**: `useAdminOrderStore.fetchStatusMetadata` (drives allowed status transitions in the admin order UI). On failure the store falls back to a built-in `PENDING → PROCESSING/…` transition table (`fallbackStatuses`).
+
+#### List Sales
+- **Endpoint**: `/api/v1/sales/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `status`, `customer` (id), `start_date`, `end_date`, `ordering`
+- **Response Structure**: `PaginatedResponse<SaleList>` — `{ id, customer, payment_method?, account?, sale_date, invoice_number, status, total_amount, accounting_transaction?, return_transaction?, channel?, … }`. `customer`/`account`/`payment_method` may arrive as either an object or an id.
+- **Used By**:
+  - Storefront `useOrderStore.fetchOrders` (page size 50, `ordering: '-sale_date'`) → `/orders` (`OrdersPage.vue`).
+  - Admin `useAdminOrderStore.fetchOrders` (page size 100) → `/admin/orders`, `/admin/order-management`, dashboard and reports. Both stores normalize rows via a shared `normalizeSaleOrder` mapping into UI order models.
+
+#### Get Sale Detail
+- **Endpoint**: `/api/v1/sales/{id}/` — `GET`
+- **Response Structure**: `SaleDetail` — list fields plus `items[]` (`{ id, product_variant, quantity, unit_price, line_total }`), `subtotal_amount`, `discount_amount`, `tax_amount`, `total_amount`, `notes`, `shipping_address`, `shipping_amount`, `tracking_number`, `customer_name`, `customer_email`, `customer_phone`, `created_at`, `updated_at`.
+- **Used By**: `useOrderStore.fetchOrderById` → `/orders/:id` and `/invoice/:orderId`; `useAdminOrderStore.fetchOrder` → `/admin/orders/:id`.
+
+#### Create Sale
+- **Endpoint**: `/api/v1/sales/` — `POST`
+- **Request Body** (`SaleCreateRequest`): `{ customer, payment_method_id?, account_id?, sale_date, invoice_number?, channel?, discount_amount?, tax_amount?, notes?, items: [{ product_variant_id, quantity, unit_price, line_total }] }`
+- **Used By**:
+  - Storefront checkout (`useOrderStore.createOrder` on `/checkout`): resolves/creates the customer first, sends `channel: 'Website'`, and maps cart lines to sale items **only when every item has a variant id**. If the customer or variant mapping is missing, the order is kept locally with an explanatory error instead of being posted.
+  - Admin POS flow (`useAdminOrderStore.addOrder` on `/admin/orders` and `/admin/order-management`): resolves the customer (email lookup or the cached walk-in customer), sends the configured `payment_method_id` / `account_id`.
+
+#### Update / Replace / Delete Sale
+- **Endpoints**: `/api/v1/sales/{id}/` (`PATCH` = `salesApi.update`, `PUT` = `salesApi.replace`, `DELETE` = `salesApi.delete`)
+- **Request Body** (`SaleUpdateRequest`): any of `{ customer, payment_method_id, account_id, sale_date, invoice_number, channel, status, discount_amount, tax_amount, notes, items }`
+- **Used By**: `useAdminOrderStore.updateOrderStatus` (status-only `PATCH` with `{ status }`), `updateOrderDetails` (payment method, account, notes edits), `deleteOrder`. Local-only fallback orders (`isLocalOnly`) are never sent to the API. `salesApi.replace` (PUT) is defined but unused.
+
+### Domain: Payment Methods (`src/api/paymentMethods.ts`)
+
+#### List Payment Methods
+- **Endpoint**: `/api/v1/payment-methods/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `ordering`, `is_active`, `allow_account_override`
+- **Response Structure**: `PaginatedResponse<PaymentMethodListItem>` (`SalePaymentMethod`) — `{ id, code, name, description, is_active, sort_order, allow_account_override, default_account_id, default_account }`
+- **Used By**:
+  - `useAdminOrderStore.fetchPaymentMethods` (all active methods, `ordering: 'sort_order'`, paged) → the payment method selector on the admin order create/edit forms.
+  - `usePaymentMethodStore.fetchPaymentMethods` → the payment methods panel on `/admin/accounts` (`AdminAccountsPage.vue`).
+
+#### Get / Create / Update / Delete Payment Method
+- **Endpoints**: `/api/v1/payment-methods/{id}/` (`GET`, `PATCH`, `DELETE`), `/api/v1/payment-methods/` (`POST`)
+- **Request Body** (`PaymentMethodCreateUpdateRequest`): `{ code, name, description?, is_active?, sort_order?, allow_account_override?, default_account_id? }`
+- **Used By**: `usePaymentMethodStore` (CRUD on `/admin/accounts`).
+
+### Domain: Chart of Accounts (`src/api/accounts.ts`)
+
+#### List Accounts
+- **Endpoint**: `/api/v1/chart-of-accounts/` — `GET`
+- **Query Parameters**: `page`, `page_size`, `search`, `ordering`, `parent`, `is_active`, `account_type` (`ASSET` | `LIABILITY` | `EQUITY` | `REVENUE` | `EXPENSE`)
+- **Response Structure**: `PaginatedResponse<ChartOfAccountList>` — `{ id, code, name, account_type, parent, is_active }`
+- **Used By**: `useAccountStore` — the chart-of-accounts table on `/admin/accounts`, the account picker on `/admin/purchases` (`account_id`) and on admin sale forms when the payment method allows an account override.
+
+#### Get / Create / Update / Delete Account
+- **Endpoints**: `/api/v1/chart-of-accounts/{id}/` (`GET`, `PATCH`, `DELETE`), `/api/v1/chart-of-accounts/` (`POST`)
+- **Request Body**: create `ChartOfAccountCreateRequest` — `{ code?, name, account_type, description?, parent?, is_active?, opening_balance?, opening_date?, opening_contra_account_id? }`; update `ChartOfAccountUpdateRequest` (no opening fields).
+- **Response Structure**: `ChartOfAccountDetail` adds `description`, opening balance fields and `opening_transaction`, plus audit fields.
+- **Used By**: `useAccountStore` (account form/detail on `/admin/accounts`; account info on `/admin/orders/:id`, dashboard and reports).
+
+### Domain: Accounting Transactions (`src/api/transactions.ts`)
+
+#### List / Get / Create / Update / Delete Transactions
+- **Endpoints**: `/api/v1/transactions/` (`GET`, `POST`), `/api/v1/transactions/{id}/` (`GET`, `PATCH`, `DELETE`)
+- **Query Parameters** (list): `page`, `page_size`, `search`, `ordering`, `status` (`DRAFT` | `POSTED`), `account` (id), `transaction_date_min`, `transaction_date_max`
+- **Request Body** (`AccountingTransactionCreateRequest`): `{ transaction_date, reference?, description?, lines: [{ account_id, description?, debit_amount?, credit_amount? }] }` (update sends changed fields)
+- **Response Structure**: `AccountingTransactionDetail` — `{ id, transaction_no, transaction_date, transaction_type?, reference, description, status, total_debit, total_credit, primary_debit_account, primary_credit_account, lines[] ({ id, account, description, debit_amount, credit_amount }), … }`
+- **Used By**: `useAccountStore` (transactions workspace on `/admin/accounts`), and linked-transaction info (`accounting_transaction`, `return_transaction`) shown on admin order views.
+
+#### Post Transaction
+- **Endpoint**: `/api/v1/transactions/{id}/post/` — `POST`
+- **Request Body** (`AccountingTransactionPostRequest`): `{ transaction_date, reference?, description? }`
+- **Used By**: `useAccountStore.postTransaction` (finalize a draft entry on `/admin/accounts`).
+
+#### Transaction Statuses / Types
+- **Endpoints**: `/api/v1/transactions/statuses/` and `/api/v1/transactions/types/` — `GET`
+- **Response Structure**: `TransactionStatusListResponse` — `{ default, statuses: [{ value, label }] }`; `TransactionTypeListResponse` — `{ default, types: [{ value, label }] }`
+- **Used By**: `useAccountStore.fetchStatuses` (status filter) and `useTransactionTypesStore.fetchTypes` (type dropdown) on `/admin/accounts`.
+
+## 4. Locally-driven State (no API integration)
+
+These features are intentionally mock/local today; no endpoint is called for them:
+
+- **Storefront account** ([`src/stores/auth.ts`](../../src/stores/auth.ts)): login/register are client-side simulations (`LoginPage.vue`, `RegisterPage.vue`, `ProfilePage.vue`). The real auth API is only used by the admin side.
+- **Cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): in-memory items with hardcoded shipping/tax rules (`CartPage.vue`, `CheckoutPage.vue`, `ProductCard.vue`, `AppHeader.vue`).
+- **Marketing campaigns** ([`src/stores/admin/campaignStore.ts`](../../src/stores/admin/campaignStore.ts)): backed by [`src/mock/admin/campaigns.ts`](../../src/mock/admin/campaigns.ts).
+- **Task board** ([`src/stores/admin/taskStore.ts`](../../src/stores/admin/taskStore.ts)): backed by [`src/mock/admin/tasks.ts`](../../src/mock/admin/tasks.ts).
+- **Seeded sample rows**: storefront orders (`src/mock/orders.ts`) and admin orders (`src/mock/admin/orders.ts`) seed the stores before the first successful fetch; `supplierStore` keeps a local `purchaseOrders` list seeded from `src/mock/admin/suppliers.ts`. A checkout that cannot map customer/variants keeps the order **locally only** (`isLocalOnly`).
+
+## 5. Type Coverage Analysis
+
+- All operations are typed through request/response interfaces in [`src/api/types.ts`](../../src/api/types.ts), including `ApiError` for thrown errors and `PaginatedResponse<T>` for every list endpoint.
+- Known looseness (accepted deliberately today):
+  - `SaleList.customer`, `SaleList.account`, `SaleList.payment_method`, `PurchaseList.supplier`, `PurchaseList.account` accept either an object or an id.
+  - `SaleStatus` is `string` (the concrete status values come from `/api/v1/sales/statuses/`).
+
+## 6. Route ↔ API Mapping
+
+### Storefront
+| Route | Page | API-backed stores |
+|---|---|---|
+| `/` | `HomePage.vue` | `useProductStore` (products, variants) |
+| `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants` |
+| `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (local), `useOrderStore` (customers + sales on checkout) |
+| `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (sales) |
+| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (local mock) |
+
+### Admin (`/admin/*`, lazy-loaded, guarded by `meta.requiresAuth` in [`src/admin/router/index.ts`](../../src/admin/router/index.ts))
+| Route | Page | API-backed stores |
+|---|---|---|
+| `/admin/login` | `AdminLoginPage.vue` | `useAdminAuthStore` (auth) |
+| `/admin/dashboard` | `AdminDashboardPage.vue` | order, inventory, account, customer stores |
+| `/admin/customers`, `/admin/customers/:id` | customers pages | `useCustomerStore` |
+| `/admin/products`, `/admin/products/:id`, `/admin/categories` | catalog pages | `useAdminProductStore`, `useInventoryStore`, `useCategoryStore` |
+| `/admin/orders`, `/admin/order-management`, `/admin/orders/:id` | order pages | `useAdminOrderStore` (sales + statuses + payment methods; `salesApi.getChannels` directly on `AdminOrdersPage.vue`), `useAccountStore` |
+| `/admin/purchases` | `AdminPurchasesPage.vue` | `usePurchaseStore`, `useSupplierStore`, `useCategoryStore`, `useAccountStore` |
+| `/admin/suppliers` | `AdminSuppliersPage.vue` | `useSupplierStore`, `useCategoryStore` |
+| `/admin/accounts` | `AdminAccountsPage.vue` | `useAccountStore`, `usePaymentMethodStore`, `useTransactionTypesStore` |
+| `/admin/reports` | `AdminReportsPage.vue` | order, inventory, account, customer stores |
+| `/admin/campaigns`, `/admin/tasks` | campaign/task pages | mock-backed stores (see §4) |
+
+### Consumption Logic
+- Storefront and admin both assemble view state from several endpoints (e.g., a product page = products + variants; an admin sale = sales + statuses + payment methods).
+- List stores normalize backend rows into UI models (`normalizeSaleOrder`, `mapApiProduct`) rather than rendering raw API responses.
