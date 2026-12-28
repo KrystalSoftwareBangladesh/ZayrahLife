@@ -96,7 +96,7 @@ class HttpClient {
     }
   }
 
-  private async request<T>(endpoint: string, config: RequestConfig = {}): Promise<T> {
+  private async requestRaw(endpoint: string, config: RequestConfig = {}): Promise<globalThis.Response> {
     const { skipAuth = false, headers: customHeaders = {}, ...restConfig } = config
 
     const headers: Record<string, string> = {
@@ -124,6 +124,12 @@ class HttpClient {
       }
     }
 
+    return response
+  }
+
+  private async request<T>(endpoint: string, config: RequestConfig = {}): Promise<T> {
+    const response = await this.requestRaw(endpoint, config)
+
     if (!response.ok) {
       let errorData
       try {
@@ -143,6 +149,33 @@ class HttpClient {
     }
 
     return response.json()
+  }
+
+  /** Downloads a binary response (e.g. a PDF invoice) with its filename if provided. */
+  async getBlob(endpoint: string, config: RequestConfig = {}): Promise<{ blob: Blob; filename: string | null }> {
+    const response = await this.requestRaw(endpoint, config)
+
+    if (!response.ok) {
+      let errorData
+      try {
+        errorData = await response.json()
+      } catch {
+        errorData = null
+      }
+      throw {
+        message: errorData?.detail || errorData?.message || 'Request failed',
+        status: response.status,
+        data: errorData
+      }
+    }
+
+    const disposition = response.headers.get('Content-Disposition') || ''
+    const match = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)"?/i)
+
+    return {
+      blob: await response.blob(),
+      filename: match?.[1] ?? null
+    }
   }
 
   async get<T>(endpoint: string, config?: RequestConfig): Promise<T> {

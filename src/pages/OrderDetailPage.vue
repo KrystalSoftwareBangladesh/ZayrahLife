@@ -8,6 +8,9 @@ const route = useRoute()
 const orderStore = useOrderStore()
 
 const order = ref(null)
+const actionError = ref('')
+const cancelling = ref(false)
+const downloading = ref(false)
 
 onMounted(() => {
   orderStore.fetchOrderById(String(route.params.id)).then((loadedOrder) => {
@@ -28,11 +31,48 @@ const getStatusClass = (status) => {
     case 'delivered':
       return 'bg-green-100 text-green-700'
     case 'shipped':
+    case 'out_of_delivery':
+    case 'packaged':
       return 'bg-blue-100 text-blue-700'
     case 'processing':
+    case 'confirmed':
       return 'bg-yellow-100 text-yellow-700'
+    case 'returned':
+      return 'bg-red-100 text-red-700'
+    case 'cancelled':
+      return 'bg-gray-200 text-gray-600'
     default:
       return 'bg-gray-100 text-gray-700'
+  }
+}
+
+const canCancel = () => order.value && order.value.status === 'pending'
+
+const cancelOrder = async () => {
+  if (!order.value) return
+  if (!window.confirm('Cancel this order? This cannot be undone.')) return
+
+  actionError.value = ''
+  cancelling.value = true
+  const result = await orderStore.cancelOrder(order.value.id)
+  cancelling.value = false
+
+  if (result.success) {
+    order.value = orderStore.getOrderById(String(route.params.id)) || order.value
+  } else {
+    actionError.value = result.error || 'Failed to cancel the order'
+  }
+}
+
+const downloadInvoice = async () => {
+  if (!order.value) return
+  actionError.value = ''
+  downloading.value = true
+  const result = await orderStore.downloadInvoice(order.value.id)
+  downloading.value = false
+
+  if (!result.success) {
+    actionError.value = result.error || 'Failed to download the invoice'
   }
 }
 </script>
@@ -49,7 +89,7 @@ const getStatusClass = (status) => {
     <div v-if="order">
       <div class="flex flex-col sm:flex-row justify-between items-start gap-4 mb-8">
         <div>
-          <h1 class="text-3xl font-bold text-gray-900 mb-2">Order {{ order.id }}</h1>
+          <h1 class="text-3xl font-bold text-gray-900 mb-2">Order {{ order.invoiceNumber || order.id }}</h1>
           <p class="text-gray-500">Placed on {{ formatDate(order.date) }}</p>
         </div>
         <span :class="['px-4 py-2 text-sm font-medium rounded-full', getStatusClass(order.status)]">
@@ -60,12 +100,16 @@ const getStatusClass = (status) => {
       <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
         <div class="bg-white rounded-xl shadow-sm p-6">
           <h2 class="font-semibold text-gray-900 mb-4">Shipping Address</h2>
-          <p class="text-gray-600">{{ order.shippingAddress.name }}</p>
-          <p class="text-gray-600">{{ order.shippingAddress.street }}</p>
-          <p class="text-gray-600">
-            {{ order.shippingAddress.city }}, {{ order.shippingAddress.state }} {{ order.shippingAddress.zip }}
-          </p>
-          <p class="text-gray-600">{{ order.shippingAddress.country }}</p>
+          <template v-if="order.shippingAddress">
+            <p class="text-gray-600">{{ order.shippingAddress.name }}</p>
+            <p class="text-gray-600">{{ order.shippingAddress.street }}</p>
+            <p class="text-gray-600">
+              {{ order.shippingAddress.city }}, {{ order.shippingAddress.state }} {{ order.shippingAddress.zip }}
+            </p>
+            <p class="text-gray-600">{{ order.shippingAddress.country }}</p>
+            <p v-if="order.shippingAddress.phone" class="text-gray-600">{{ order.shippingAddress.phone }}</p>
+          </template>
+          <p v-else class="text-gray-500">No shipping address on this order.</p>
         </div>
 
         <div class="bg-white rounded-xl shadow-sm p-6">
@@ -126,10 +170,19 @@ const getStatusClass = (status) => {
         </div>
       </div>
 
-      <div class="mt-6 flex gap-4">
-        <RouterLink :to="{ name: 'invoice', params: { orderId: order.id } }">
-          <BaseButton>View Invoice</BaseButton>
-        </RouterLink>
+      <div class="mt-6">
+        <p v-if="actionError" class="text-sm text-red-600 mb-3">{{ actionError }}</p>
+        <div class="flex flex-wrap gap-4">
+          <RouterLink :to="{ name: 'invoice', params: { orderId: order.id } }">
+            <BaseButton variant="outline">View Invoice</BaseButton>
+          </RouterLink>
+          <BaseButton variant="outline" :loading="downloading" @click="downloadInvoice">
+            Download PDF
+          </BaseButton>
+          <BaseButton v-if="canCancel()" variant="danger" :loading="cancelling" @click="cancelOrder">
+            Cancel Order
+          </BaseButton>
+        </div>
       </div>
     </div>
 

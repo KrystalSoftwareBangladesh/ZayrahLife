@@ -1,307 +1,284 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { orders as mockOrders } from '@/mock/orders'
-import { salesApi } from '@/api/sales'
-import { customersApi } from '@/api/customers'
-import type { ApiError, CustomerCreateRequest, SaleCreateRequest, SaleDetail, SaleList } from '@/api/types'
+import { ordersApi } from '@/api/orders'
+import type {
+  ApiError,
+  OrderAddressResponse,
+  OrderDetailResponse,
+  OrderPricingResponse,
+  OrderSummaryResponse
+} from '@/api/types'
 
-interface OrderItem {
+export interface OrderItem {
   productId: number
   name: string
   price: number
   quantity: number
   color: string
   size: string | null
+  image: string | null
+  productSlug: string | null
 }
 
-interface ShippingAddress {
-  customerId?: number
-  name?: string
-  firstName?: string
-  lastName?: string
-  email?: string
-  phone?: string
-  street?: string
-  address?: string
+export interface OrderShippingAddress {
+  name: string
+  street: string
   city: string
   state: string
   zip: string
   country: string
+  phone: string
 }
 
-interface Totals {
-  subtotal: number
-  shipping: number
-  tax: number
-  total: number
-}
-
-interface CartItem {
-  id: number
-  variantId?: number
-  name: string
-  price: number
-  quantity: number
-  selectedColor: string | null
-  selectedSize: string | null
-}
-
-interface Order {
+export interface Order {
+  /** Numeric order id as a string; also the route param for detail/invoice pages. */
   id: string
+  invoiceNumber: string | null
   date: string
+  /** Lower-cased status key ('pending', 'shipped', …) used for badge styling. */
   status: string
   statusLabel: string
+  paymentStatus: string
   items: OrderItem[]
+  itemCount: number
   subtotal: number
   shipping: number
   tax: number
+  discount: number
   total: number
-  shippingAddress: ShippingAddress
+  shippingAddress: OrderShippingAddress | null
+  billingAddress: OrderShippingAddress | null
   trackingNumber: string | null
+  notes: string | null
 }
 
 function toNumber(value: unknown): number {
-  if (typeof value === 'number') return value
-  if (typeof value === 'string' && value.trim() !== '') return Number(value)
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    return Number.isFinite(parsed) ? parsed : 0
+  }
   return 0
 }
 
-function toStatusKey(status: unknown): string {
-  const raw = String(status || '').toLowerCase()
-  if (raw === 'confirmed') return 'processing'
-  if (raw === 'draft') return 'pending'
-  if (raw === 'cancelled') return 'cancelled'
-  return raw || 'processing'
+const STATUS_LABELS: Record<string, string> = {
+  pending: 'Pending',
+  confirmed: 'Confirmed',
+  processing: 'Processing',
+  packaged: 'Packaged',
+  shipped: 'Shipped',
+  out_of_delivery: 'Out for Delivery',
+  delivered: 'Delivered',
+  returned: 'Returned',
+  cancelled: 'Cancelled'
 }
 
-function toStatusLabel(status: string): string {
-  return status.charAt(0).toUpperCase() + status.slice(1)
+function statusKey(status: unknown): string {
+  return String(status || '').toLowerCase() || 'pending'
 }
 
-function parseShippingAddress(address: string | null | undefined, fallbackName = ''): ShippingAddress {
+function statusLabel(status: string, backendLabel?: string): string {
+  return backendLabel || STATUS_LABELS[status] || status.charAt(0).toUpperCase() + status.slice(1)
+}
+
+function mapAddress(address: OrderAddressResponse | null | undefined): OrderShippingAddress | null {
+  if (!address) return null
+  const name = [address.first_name, address.last_name].filter(Boolean).join(' ').trim()
   return {
-    name: fallbackName,
-    street: address || '-',
-    city: '-',
-    state: '-',
-    zip: '-',
-    country: 'USA'
+    name: name || 'Customer',
+    street: [address.address_1, address.address_2].filter(Boolean).join(', ') || '-',
+    city: address.city || '-',
+    state: address.state || '-',
+    zip: address.postcode || '-',
+    country: address.country || '-',
+    phone: address.phone || ''
   }
 }
 
-function toApiDate(value?: string): string {
-  const parsed = value ? new Date(value) : new Date()
-  if (Number.isNaN(parsed.getTime())) return new Date().toISOString().split('T')[0]
-  return parsed.toISOString().split('T')[0]
-}
-
-function getSaleCustomerName(sale: Partial<SaleDetail & SaleList>): string {
-  if (sale.customer && typeof sale.customer === 'object') {
-    return sale.customer.full_name || 'Customer'
+function mapVariantName(variantName: string | null | undefined): { color: string; size: string | null } {
+  // Variant names look like "Red / L"; keep the old color/size display split.
+  const parts = (variantName || '').split('/').map(part => part.trim()).filter(Boolean)
+  return {
+    color: parts[0] || '',
+    size: parts[1] || null
   }
-  return sale.customer_name || 'Customer'
 }
 
-function normalizeSaleOrder(sale: Partial<SaleDetail & SaleList>): Order {
-  const status = toStatusKey(sale.status)
-  const createdAt = sale.created_at || (sale.sale_date ? `${sale.sale_date}T00:00:00.000Z` : new Date().toISOString())
-  const items = Array.isArray(sale.items)
-    ? sale.items.map(item => ({
-      productId: item.product_variant?.id ?? item.product_id ?? item.id ?? 0,
-      name: item.product_name || item.product_variant?.product || 'Product',
+function mapOrderItems(detail: OrderDetailResponse): OrderItem[] {
+  if (!Array.isArray(detail.items)) return []
+  return detail.items.map(item => {
+    const variant = item.product_variant
+    const { color, size } = mapVariantName(variant?.name)
+    return {
+      productId: variant?.id ?? item.id,
+      name: item.product_name || (typeof variant?.product === 'object' ? variant?.product?.name : variant?.product) || 'Product',
       price: toNumber(item.unit_price),
       quantity: item.quantity || 1,
-      color: item.variant?.split('/')[0]?.trim() || item.product_variant?.color || '',
-      size: item.variant?.split('/')[1]?.trim() || item.product_variant?.size || null
-    }))
-    : []
-  const customerName = getSaleCustomerName(sale)
-
-  return {
-    id: String(sale.order_number || sale.id || ''),
-    date: createdAt.split('T')[0],
-    status,
-    statusLabel: toStatusLabel(status),
-    items,
-    subtotal: toNumber(sale.subtotal_amount),
-    shipping: toNumber(sale.shipping_amount),
-    tax: toNumber(sale.tax_amount),
-    total: toNumber(sale.total_amount),
-    shippingAddress: parseShippingAddress(sale.shipping_address, customerName),
-    trackingNumber: sale.tracking_number || null
-  }
-}
-
-function buildCustomerPayload(shippingAddress: ShippingAddress): CustomerCreateRequest {
-  const fullName = (shippingAddress.name || '').trim()
-  const nameParts = fullName.split(/\s+/).filter(Boolean)
-  const firstName = shippingAddress.firstName?.trim() || nameParts[0] || 'Guest'
-  const lastName = shippingAddress.lastName?.trim() || nameParts.slice(1).join(' ') || undefined
-  const email = shippingAddress.email?.trim() || undefined
-  const phone = shippingAddress.phone?.trim() || undefined
-
-  return {
-    first_name: firstName,
-    last_name: lastName,
-    email,
-    phone,
-    customer_type: 'WEBSITE',
-    notes: 'Auto-created during website checkout.'
-  }
-}
-
-async function resolveCustomerId(shippingAddress: ShippingAddress): Promise<number | null> {
-  if (typeof shippingAddress.customerId === 'number' && shippingAddress.customerId > 0) {
-    return shippingAddress.customerId
-  }
-
-  const email = shippingAddress.email?.trim().toLowerCase()
-  if (email) {
-    try {
-      const response = await customersApi.list({ search: email, page: 1, page_size: 20 })
-      const matched = response.results.find(customer => customer.email?.toLowerCase() === email)
-      if (matched) return matched.id
-    } catch {
-      // Continue with a create attempt if customer search fails.
+      color,
+      size,
+      image: item.product_image || null,
+      productSlug: item.product_slug || variant?.product_slug || variant?.slug || null
     }
-  }
+  })
+}
 
-  try {
-    const created = await customersApi.create(buildCustomerPayload(shippingAddress))
-    return created.id
-  } catch {
-    return null
+function mapTotals(
+  pricing: OrderPricingResponse | null | undefined,
+  detail: OrderDetailResponse | OrderSummaryResponse
+): { subtotal: number; shipping: number; tax: number; discount: number; total: number } {
+  const full = detail as OrderDetailResponse
+  return {
+    subtotal: toNumber(pricing?.subtotal ?? full.subtotal_amount),
+    shipping: toNumber(pricing?.shipping_charge ?? full.shipping_amount),
+    tax: toNumber(pricing?.tax_total ?? full.tax_amount),
+    discount: toNumber(pricing?.discount_total ?? full.discount_amount),
+    total: toNumber(pricing?.grand_total ?? full.total_amount)
   }
+}
+
+function mapSummary(summary: OrderSummaryResponse): Order {
+  const status = statusKey(summary.status)
+  const totals = mapTotals(null, summary)
+  return {
+    id: String(summary.id),
+    invoiceNumber: summary.invoice_number,
+    date: summary.created_at || summary.sale_date,
+    status,
+    statusLabel: statusLabel(status),
+    paymentStatus: String(summary.payment_status || '').toLowerCase(),
+    items: [],
+    itemCount: toNumber(summary.item_count),
+    ...totals,
+    shippingAddress: null,
+    billingAddress: null,
+    trackingNumber: null,
+    notes: null
+  }
+}
+
+function mapDetail(detail: OrderDetailResponse): Order {
+  const status = statusKey(detail.status)
+  const items = mapOrderItems(detail)
+  const totals = mapTotals(detail.pricing, detail)
+  return {
+    id: String(detail.id),
+    invoiceNumber: detail.invoice_number,
+    date: detail.created_at || detail.sale_date,
+    status,
+    statusLabel: detail.status_label || statusLabel(status),
+    paymentStatus: String(detail.payment_status || '').toLowerCase(),
+    items,
+    itemCount: items.reduce((total, item) => total + item.quantity, 0),
+    ...totals,
+    shippingAddress: mapAddress(detail.shipping_address),
+    billingAddress: mapAddress(detail.billing_address),
+    trackingNumber: detail.tracking_number || null,
+    notes: detail.notes || null
+  }
+}
+
+function formatError(err: unknown, fallback: string): string {
+  const apiError = err as ApiError
+  return apiError?.message || fallback
 }
 
 export const useOrderStore = defineStore('orders', () => {
-  const orders = ref<Order[]>(mockOrders as unknown as Order[])
+  const orders = ref<Order[]>([])
+  const currentOrder = ref<Order | null>(null)
   const loading = ref(false)
   const error = ref<string | null>(null)
 
+  const sortedOrders = computed(() => {
+    return [...orders.value].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
+  })
+
   const getOrderById = (orderId: string) => {
-    return orders.value.find(o => o.id === orderId)
+    return orders.value.find(o => o.id === String(orderId)) || null
   }
 
-  const fetchOrders = async () => {
+  /** Loads the signed-in customer's own orders. */
+  const fetchOrders = async (): Promise<void> => {
     loading.value = true
     error.value = null
 
     try {
-      const response = await salesApi.list({ page: 1, page_size: 50, ordering: '-sale_date' })
-      orders.value = response.results.map(normalizeSaleOrder)
+      const response = await ordersApi.list()
+      orders.value = response.map(mapSummary)
     } catch (err) {
-      const apiError = err as ApiError
-      error.value = apiError.message || 'Failed to fetch sales orders'
+      error.value = formatError(err, 'Failed to load your orders')
     } finally {
       loading.value = false
     }
   }
 
-  const fetchOrderById = async (orderId: string): Promise<Order | null> => {
-    const existing = getOrderById(orderId)
-    if (existing) return existing
-
+  const fetchOrderById = async (orderId: string | number): Promise<Order | null> => {
     loading.value = true
     error.value = null
 
     try {
-      const detail = await salesApi.getById(orderId)
-      const normalized = normalizeSaleOrder(detail)
-      const idx = orders.value.findIndex(order => order.id === normalized.id)
+      const detail = await ordersApi.getById(orderId)
+      const mapped = mapDetail(detail)
+      currentOrder.value = mapped
+
+      const idx = orders.value.findIndex(order => order.id === mapped.id)
       if (idx >= 0) {
-        orders.value[idx] = normalized
-      } else {
-        orders.value.unshift(normalized)
+        orders.value[idx] = { ...orders.value[idx], ...mapped }
       }
-      return normalized
+      return mapped
     } catch (err) {
-      const apiError = err as ApiError
-      error.value = apiError.message || 'Failed to fetch order details'
+      error.value = formatError(err, 'Failed to load the order')
       return null
     } finally {
       loading.value = false
     }
   }
 
-  const createOrder = async (cartItems: CartItem[], shippingAddress: ShippingAddress, totals: Totals): Promise<Order> => {
-    const fallbackOrder: Order = {
-      id: `ORD-${String(orders.value.length + 1).padStart(3, '0')}`,
-      date: new Date().toISOString().split('T')[0],
-      status: 'processing',
-      statusLabel: 'Processing',
-      items: cartItems.map(item => ({
-        productId: item.id,
-        name: item.name,
-        price: item.price,
-        quantity: item.quantity,
-        color: item.selectedColor || '',
-        size: item.selectedSize
-      })),
-      subtotal: totals.subtotal,
-      shipping: totals.shipping,
-      tax: totals.tax,
-      total: totals.total,
-      shippingAddress,
-      trackingNumber: null
-    }
-
-    const customerId = await resolveCustomerId(shippingAddress)
-    const saleItems = cartItems
-      .filter(item => typeof item.variantId === 'number' && item.variantId > 0)
-      .map(item => ({
-        product_variant_id: item.variantId as number,
-        quantity: item.quantity,
-        unit_price: String(item.price.toFixed(2)),
-        line_total: String((item.price * item.quantity).toFixed(2))
-      }))
-
-    const canSubmitToApi =
-      typeof customerId === 'number' &&
-      customerId > 0 &&
-      saleItems.length === cartItems.length
-
-    if (!canSubmitToApi) {
-      error.value = 'Order saved locally because checkout data is missing customer or variant mapping.'
-      orders.value.unshift(fallbackOrder)
-      return fallbackOrder
-    }
-
-    const payload: SaleCreateRequest = {
-      customer: customerId,
-      sale_date: toApiDate(),
-      channel: 'Website',
-      discount_amount: '0.00',
-      tax_amount: String(totals.tax.toFixed(2)),
-      notes: null,
-      items: saleItems
-    }
-
+  /** Cancels a PENDING order and reloads its state. */
+  const cancelOrder = async (orderId: string | number): Promise<{ success: boolean; error?: string }> => {
+    error.value = null
     try {
-      const created = await salesApi.create(payload)
-      const normalized = normalizeSaleOrder(created)
-      orders.value.unshift(normalized)
-      return normalized
+      await ordersApi.cancel(orderId)
+      await fetchOrderById(orderId)
+      await fetchOrders()
+      return { success: true }
     } catch (err) {
-      const apiError = err as ApiError
-      error.value = apiError.message || 'Failed to create sale order in API'
-      orders.value.unshift(fallbackOrder)
-      return fallbackOrder
+      const message = formatError(err, 'Failed to cancel the order')
+      error.value = message
+      return { success: false, error: message }
     }
   }
 
-  const sortedOrders = computed(() => {
-    return [...orders.value].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime())
-  })
+  /** Downloads the order invoice PDF from the backend. */
+  const downloadInvoice = async (orderId: string | number): Promise<{ success: boolean; error?: string }> => {
+    error.value = null
+    try {
+      const { blob, filename } = await ordersApi.downloadInvoice(orderId)
+      const url = URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = filename || `invoice-${orderId}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      URL.revokeObjectURL(url)
+      return { success: true }
+    } catch (err) {
+      const message = formatError(err, 'Failed to download the invoice')
+      error.value = message
+      return { success: false, error: message }
+    }
+  }
 
   return {
     orders,
+    currentOrder,
     loading,
     error,
     sortedOrders,
     getOrderById,
     fetchOrders,
     fetchOrderById,
-    createOrder
+    cancelOrder,
+    downloadInvoice
   }
 })
