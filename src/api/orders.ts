@@ -2,7 +2,8 @@ import http from './http'
 import type {
   OrderCancelResponse,
   OrderDetailResponse,
-  OrderSummaryResponse
+  OrderSummaryResponse,
+  TrackedOrder
 } from './types'
 
 export type OrderListResponse = OrderSummaryResponse[] | { results?: OrderSummaryResponse[] }
@@ -32,6 +33,16 @@ export const ordersApi = {
   /** The order invoice as a PDF. */
   async downloadInvoice(orderId: number | string): Promise<{ blob: Blob; filename: string | null }> {
     return http.getBlob(`/api/v1/orders/${orderId}/invoice/`)
+  },
+
+  /**
+   * Public tracking by invoice number — no sign-in required.
+   * Unknown or inactive invoices return `404`.
+   */
+  async trackOrderByInvoice(invoiceNumber: string): Promise<TrackedOrder> {
+    return http.get<TrackedOrder>(`/api/v1/sales/track/${encodeURIComponent(invoiceNumber.trim())}/`, {
+      skipAuth: true
+    })
   }
 }
 
