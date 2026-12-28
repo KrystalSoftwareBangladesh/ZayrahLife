@@ -2000,3 +2000,95 @@ export interface SmsMarketingPreferencesUpdate {
   sms_marketing_opt_out: boolean
 }
 // ── End account verification & contact preferences (issue #95) ──
+
+// ── Attributes admin (issue #116) ────────────────────────────────
+// BEGIN issue#116 block
+// (one delimited block for the admin attribute surface —
+// src/api/attributes.ts. Attributes and their values are what the
+// public `GET /api/v1/products/attribute-facets/` (issue #94 block,
+// `AttributeFacet`) exposes as storefront catalog facets: this admin
+// surface is what manages those facets.)
+
+/** A product attribute, e.g. "RAM Type"; rows carry the live value count. */
+export interface Attribute {
+  id: number
+  name: string
+  /** Generated from the name on create and never changed. */
+  slug: string
+  /** Specification section, e.g. "Memory"; free text, `''` when unset. */
+  group: string
+  unit: string
+  /** Offer this attribute as a storefront filter (`attribute-facets`). */
+  is_filterable: boolean
+  display_order: number
+  /** Count of the attribute's active values. */
+  values_count: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AttributeListParams {
+  page?: number
+  page_size?: number
+  /** Matches `name` and `group`. */
+  search?: string
+  is_filterable?: boolean
+  group?: string
+  /** `display_order`, `name`, `created_at` or `id` (prefix for descending). */
+  ordering?: string
+}
+
+/** Input for `POST /api/v1/attributes/`; the slug is server-generated. */
+export interface AttributeCreateRequest {
+  name: string
+  group?: string
+  unit?: string
+  is_filterable?: boolean
+  display_order?: number
+}
+
+export type AttributeUpdateRequest = Partial<AttributeCreateRequest>
+
+/** One value of an attribute, e.g. "DDR5"; rows carry the live product count. */
+export interface AttributeValue {
+  id: number
+  /** The owning attribute's id. */
+  attribute: number
+  value: string
+  /** Generated from the value on create and never changed. */
+  slug: string
+  /** Leading number of the value ("3200MHz" → 3200); `null` when none. */
+  numeric_value: number | string | null
+  display_order: number
+  /** Count of active products using this value. */
+  product_count: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AttributeValueListParams {
+  page?: number
+  page_size?: number
+  /** Matches `value`. */
+  search?: string
+  attribute?: number
+  /** `display_order`, `numeric_value`, `value` or `id`. */
+  ordering?: string
+}
+
+/**
+ * Input for `POST /api/v1/attribute-values/`. The endpoint is
+ * get-or-create: a value matching an existing one (ignoring case,
+ * spaces, hyphens and underscores) answers 200 with that value
+ * instead of creating a duplicate (201 when created).
+ */
+export interface AttributeValueCreateRequest {
+  attribute: number
+  value: string
+}
+
+export interface AttributeValueUpdateRequest {
+  value?: string
+  display_order?: number
+}
+// END issue#116 block
