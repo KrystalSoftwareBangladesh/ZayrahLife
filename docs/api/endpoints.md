@@ -5,10 +5,10 @@ This document is the authoritative inventory of all API operations integrated in
 ## Summary Statistics
 | Metric | Value |
 |---|---|
-| Total Unique Operations | 67 |
-| GET | 25 |
-| POST | 18 |
-| PATCH | 12 |
+| Total Unique Operations | 78 |
+| GET | 31 |
+| POST | 22 |
+| PATCH | 13 |
 | DELETE | 11 |
 | PUT | 1 |
 
@@ -22,6 +22,7 @@ This document is the authoritative inventory of all API operations integrated in
   - Authenticated requests carry `Authorization: Bearer <access token>`. Tokens live in `localStorage` (`accessToken`, `refreshToken`, plus `adminUser` for the cached profile). A request can opt out with `skipAuth: true`.
   - On `401`, the client refreshes the access token via `POST /api/v1/auth/refresh/` and replays the request. Concurrent requests queue behind one refresh (single-flight promise). If the refresh fails, tokens are cleared and a `auth:logout` window event is dispatched; `useAdminAuthStore` listens for it and resets the admin session.
   - Errors are thrown as `{ message, status, data }` (`message` from the backend `detail` or `message` field). A `204 No Content` resolves to `{}`.
+  - Binary responses (invoice PDFs) go through `HttpClient.getBlob`, which shares the auth/refresh flow and parses the filename from `Content-Disposition`.
 - **Layering**: [`src/api`](../../src/api) (endpoint calls, typed payloads) → [`src/stores`](../../src/stores) (Pinia stores, data mapping) → pages/components. Request/response interfaces live in [`src/api/types.ts`](../../src/api/types.ts).
 - **Call sites**: the raw endpoint call-site dump lives in [`all_api_calls.txt`](../../all_api_calls.txt). Only one call exists outside the API layer: `AdminOrdersPage.vue` calls `salesApi.getChannels()` directly.
 
@@ -70,6 +71,17 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/cart/items/` | POST | Cart | `cartApi.add` |
 | `/api/v1/cart/items/{id}/` | PATCH | Cart | `cartApi.update` |
 | `/api/v1/cart/items/{id}/` | DELETE | Cart | `cartApi.remove` |
+| `/api/v1/checkout/validate/` | POST | Checkout | `checkoutApi.validate` |
+| `/api/v1/checkout/confirm/` | POST | Checkout | `checkoutApi.confirm` (sends the `Idempotency-Key` header) |
+| `/api/v1/orders/` | GET | Orders | `ordersApi.list` (the signed-in customer's own orders) |
+| `/api/v1/orders/{id}/` | GET | Orders | `ordersApi.getById` |
+| `/api/v1/orders/{id}/cancel/` | POST | Orders | `ordersApi.cancel` (PENDING only) |
+| `/api/v1/orders/{id}/invoice/` | GET | Orders | `ordersApi.downloadInvoice` (PDF via `HttpClient.getBlob`) |
+| `/api/v1/customer-addresses/` | GET | Customers | `customerAddressesApi.list` |
+| `/api/v1/customer-addresses/` | POST | Customers | `customerAddressesApi.create` |
+| `/api/v1/customer-addresses/{id}/` | PATCH | Customers | `customerAddressesApi.update` |
+| `/api/v1/shipping/options/` | GET | Shipping | `shippingApi.getOptions` (`?address_id=`) |
+| `/api/v1/shipping/zones/available/` | GET | Shipping | `shippingApi.getAvailableZones` |
 | `/api/v1/sales/channels/` | GET | Sales | `salesApi.getChannels` (called directly by `AdminOrdersPage.vue`) |
 | `/api/v1/sales/statuses/` | GET | Sales | `salesApi.getStatuses` |
 | `/api/v1/sales/` | GET | Sales | `salesApi.list` |
@@ -150,7 +162,7 @@ This document is the authoritative inventory of all API operations integrated in
 #### Create / Update / Delete Customer
 - **Endpoints**: `/api/v1/customers/` (`POST`), `/api/v1/customers/{id}/` (`PATCH`, `DELETE`)
 - **Request Body** (`CustomerCreateRequest`): `{ first_name, last_name?, email?, phone?, customer_type, notes? }`; update sends the changed fields only.
-- **Used By**: `useCustomerStore.createCustomer / updateCustomer / removeCustomer` (admin customers pages); `useOrderStore` (storefront) auto-creates a `WEBSITE` customer during checkout (`notes: 'Auto-created during website checkout.'`); the admin POS flow auto-creates a reusable walk-in customer (`customer_type: 'POS'`).
+- **Used By**: `useCustomerStore.createCustomer / updateCustomer / removeCustomer` (admin customers pages); the admin POS flow auto-creates a reusable walk-in customer (`customer_type: 'POS'`). The storefront checkout no longer creates customers — the backend checkout uses the signed-in customer's profile.
 
 ### Domain: Categories (`src/api/categories.ts`)
 
@@ -246,7 +258,70 @@ The server cart is **auth-gated** (anonymous calls return `401`) and **product-l
 - Cart lines survive reloads only for signed-in customers.
 - The variant selection (color/size) carried in the storefront line is display-only and is preserved across a guest merge for the current session, but it is not persisted server-side.
 
+### Domain: Checkout (`src/api/checkout.ts`)
+
+The checkout flow runs entirely against the **server cart** — the request carries only addresses and a shipping method. Payment is Cash on Delivery.
+
+#### Validate Checkout
+- **Endpoint**: `/api/v1/checkout/validate/` — `POST`
+- **Request Body** (`CheckoutValidatePayload`): `{ shipping_address_id, shipping_method_id, billing_address_id? }` (`billing_address_id` omitted/`null` = same as shipping)
+- **Response Structure**: `CheckoutValidateResponse` — `{ is_valid, cart: { id, items: [{ id, product_id, product_name, quantity, unit_price, line_total }] }, pricing: { subtotal, shipping_charge, discount_total, tax_total, grand_total }, shipping: { address_id, method_id, method_name, method_code, zone_name, zone_code, base_charge, is_free_shipping, free_shipping_threshold }, errors: string[] }`. Always `200`, even when `is_valid` is `false`. Creates nothing.
+- **Used By**: `useCheckoutStore.validate` on `/checkout` — run whenever the delivery address or method changes and once more just before confirming.
+
+#### Confirm Order
+- **Endpoint**: `/api/v1/checkout/confirm/` — `POST`
+- **Request Body** (`CheckoutConfirmPayload`): `{ shipping_address_id, shipping_method_id, billing_address_id?, idempotency_key, notes? }`
+- **Headers**: `Idempotency-Key` (the same value as `idempotency_key`)
+- **Response Structure**: `OrderDetailResponse` (the created — or replayed — order; a replay may return an already cancelled order)
+- **Used By**: `useCheckoutStore.placeOrder` → `/checkout` (`CheckoutPage.vue`). One key is generated per checkout attempt (`crypto.randomUUID` with fallback), **reused across retries** (so a double click or timeout retry cannot create a second order) and cleared only after success. On success the local cart is cleared with `clearLocal()` since the backend empties the server cart.
+
+### Domain: Customer Orders (`src/api/orders.ts`)
+
+#### List Own Orders
+- **Endpoint**: `/api/v1/orders/` — `GET`
+- **Response Structure**: plain unpaginated `OrderSummaryResponse[]` (or `{ results }`) — `{ id, invoice_number, status, payment_status, total_amount, item_count, created_at, sale_date, channel, customer }`. Summary rows carry **no items**; the list pages show `item_count`.
+- **Status values**: `PENDING`, `CONFIRMED`, `PROCESSING`, `PACKAGED`, `SHIPPED`, `OUT_OF_DELIVERY`, `DELIVERED`, `RETURNED`, `CANCELLED`; `payment_status` is `UNPAID` or `COLLECTED`.
+- **Used By**: `useOrderStore.fetchOrders` → `/orders` (`OrdersPage.vue`). Only the signed-in customer's own orders are returned.
+
+#### Get Own Order
+- **Endpoint**: `/api/v1/orders/{id}/` — `GET`
+- **Response Structure**: `OrderDetailResponse` — summary fields plus `items[]` (`{ id, product_variant: { id, sku, name, product }, product_name, product_slug, product_image, quantity, unit_price, original_unit_price, campaign_name, line_total }`), grouped `pricing` (`{ subtotal, shipping_charge, discount_total, tax_total, grand_total }`; flat `*_amount` fields are accepted as a fallback), structured `shipping_address` / `billing_address`, `shipping_method`, `notes`, `tracking_number`, `status_label`.
+- **Used By**: `useOrderStore.fetchOrderById` → `/orders/:id` and `/invoice/:orderId`. The variant name ("Red / L") is split into the color/size display fields.
+
+#### Cancel Order
+- **Endpoint**: `/api/v1/orders/{id}/cancel/` — `POST` (no body)
+- **Response Structure**: `{ id, status, message }` (short acknowledgement; the store refetches the order for its full state)
+- **Used By**: `useOrderStore.cancelOrder` — the "Cancel Order" button on `/orders/:id`, shown only for `PENDING` orders.
+
+#### Order Invoice (PDF)
+- **Endpoint**: `/api/v1/orders/{id}/invoice/` — `GET`
+- **Response**: `application/pdf`, downloaded through `HttpClient.getBlob` (which parses `Content-Disposition` for the filename)
+- **Used By**: `useOrderStore.downloadInvoice` — "Download PDF" on `/orders/:id` and `/invoice/:orderId`.
+
+### Domain: Customer Addresses (`src/api/customerAddresses.ts`)
+
+#### List / Create / Update Addresses
+- **Endpoints**: `/api/v1/customer-addresses/` (`GET`, `POST`), `/api/v1/customer-addresses/{id}/` (`PATCH`)
+- **Query Parameters** (list): none required; the response is paginated or a bare array and is normalised in the service.
+- **Request Body** (`CustomerAddressCreateRequest`): `{ address_type ('SHIPPING' | 'BILLING'), first_name, last_name, company?, address_1, address_2?, city, state, postcode, country, phone, shipping_zone? }` — `shipping_zone` is the delivery area (shipping zone id) and must be active. Update accepts any subset.
+- **Response Structure**: `CustomerAddress` — the payload fields plus `id`, `shipping_zone_name`, `shipping_zone_code`, `created_at`.
+- **Used By**: `useCheckoutStore` on `/checkout` — the saved-address picker (split into SHIPPING/BILLING lists) and the inline "add new address" form. Profile-based address management is a later phase.
+
+### Domain: Shipping options (`src/api/shipping.ts`)
+
+#### Delivery Options for an Address
+- **Endpoint**: `/api/v1/shipping/options/?address_id=` — `GET`
+- **Response Structure**: `ShippingOptionsResponse` — `{ zone: { id, name, code }, cart_subtotal, options: [{ shipping_method_id, shipping_method_name, shipping_method_code, base_charge, shipping_charge, is_free_shipping, free_shipping_threshold, zone_name, zone_code }] }`
+- **Used By**: `useCheckoutStore.loadShippingOptions` — the delivery method radios on `/checkout` (charges come from the backend, the first option is preselected).
+
+#### Available Delivery Areas
+- **Endpoint**: `/api/v1/shipping/zones/available/` — `GET`
+- **Response Structure**: `AvailableShippingZone[]` — `{ id, name, code, description, is_default, display_order }`
+- **Used By**: `useCheckoutStore.loadAvailableZones` — the "Delivery Area" select of the new-address form on `/checkout`.
+
 ### Domain: Sales (`src/api/sales.ts`)
+
+The sales endpoints are the **admin** order model (`/admin/orders`, `/admin/order-management`). The storefront order flow uses the Checkout and Customer Orders domains above.
 
 #### Get Sale Channels
 - **Endpoint**: `/api/v1/sales/channels/` — `GET`
@@ -262,21 +337,17 @@ The server cart is **auth-gated** (anonymous calls return `401`) and **product-l
 - **Endpoint**: `/api/v1/sales/` — `GET`
 - **Query Parameters**: `page`, `page_size`, `search`, `status`, `customer` (id), `start_date`, `end_date`, `ordering`
 - **Response Structure**: `PaginatedResponse<SaleList>` — `{ id, customer, payment_method?, account?, sale_date, invoice_number, status, total_amount, accounting_transaction?, return_transaction?, channel?, … }`. `customer`/`account`/`payment_method` may arrive as either an object or an id.
-- **Used By**:
-  - Storefront `useOrderStore.fetchOrders` (page size 50, `ordering: '-sale_date'`) → `/orders` (`OrdersPage.vue`).
-  - Admin `useAdminOrderStore.fetchOrders` (page size 100) → `/admin/orders`, `/admin/order-management`, dashboard and reports. Both stores normalize rows via a shared `normalizeSaleOrder` mapping into UI order models.
+- **Used By**: `useAdminOrderStore.fetchOrders` (page size 100) → `/admin/orders`, `/admin/order-management`, dashboard and reports, normalized into UI order models via `normalizeSaleOrder`.
 
 #### Get Sale Detail
 - **Endpoint**: `/api/v1/sales/{id}/` — `GET`
 - **Response Structure**: `SaleDetail` — list fields plus `items[]` (`{ id, product_variant, quantity, unit_price, line_total }`), `subtotal_amount`, `discount_amount`, `tax_amount`, `total_amount`, `notes`, `shipping_address`, `shipping_amount`, `tracking_number`, `customer_name`, `customer_email`, `customer_phone`, `created_at`, `updated_at`.
-- **Used By**: `useOrderStore.fetchOrderById` → `/orders/:id` and `/invoice/:orderId`; `useAdminOrderStore.fetchOrder` → `/admin/orders/:id`.
+- **Used By**: `useAdminOrderStore.fetchOrder` → `/admin/orders/:id`.
 
 #### Create Sale
 - **Endpoint**: `/api/v1/sales/` — `POST`
 - **Request Body** (`SaleCreateRequest`): `{ customer, payment_method_id?, account_id?, sale_date, invoice_number?, channel?, discount_amount?, tax_amount?, notes?, items: [{ product_variant_id, quantity, unit_price, line_total }] }`
-- **Used By**:
-  - Storefront checkout (`useOrderStore.createOrder` on `/checkout`): resolves/creates the customer first, sends `channel: 'Website'`, and maps cart lines to sale items **only when every item has a variant id**. If the customer or variant mapping is missing, the order is kept locally with an explanatory error instead of being posted.
-  - Admin POS flow (`useAdminOrderStore.addOrder` on `/admin/orders` and `/admin/order-management`): resolves the customer (email lookup or the cached walk-in customer), sends the configured `payment_method_id` / `account_id`.
+- **Used By**: Admin POS flow (`useAdminOrderStore.addOrder` on `/admin/orders` and `/admin/order-management`): resolves the customer (email lookup or the cached walk-in customer), sends the configured `payment_method_id` / `account_id`. (The storefront uses `POST /api/v1/checkout/confirm/` instead.)
 
 #### Update / Replace / Delete Sale
 - **Endpoints**: `/api/v1/sales/{id}/` (`PATCH` = `salesApi.update`, `PUT` = `salesApi.replace`, `DELETE` = `salesApi.delete`)
@@ -338,7 +409,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 - **Guest cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): signed-in customers sync with `/api/v1/cart/items/` (see the Cart domain above); guests keep a local cart that merges into the account cart on sign-in. Shipping/tax totals are still local heuristics — real pricing arrives with the checkout integration.
 - **Marketing campaigns** ([`src/stores/admin/campaignStore.ts`](../../src/stores/admin/campaignStore.ts)): backed by [`src/mock/admin/campaigns.ts`](../../src/mock/admin/campaigns.ts).
 - **Task board** ([`src/stores/admin/taskStore.ts`](../../src/stores/admin/taskStore.ts)): backed by [`src/mock/admin/tasks.ts`](../../src/mock/admin/tasks.ts).
-- **Seeded sample rows**: storefront orders (`src/mock/orders.ts`) and admin orders (`src/mock/admin/orders.ts`) seed the stores before the first successful fetch; `supplierStore` keeps a local `purchaseOrders` list seeded from `src/mock/admin/suppliers.ts`. A checkout that cannot map customer/variants keeps the order **locally only** (`isLocalOnly`).
+- **Seeded sample rows**: admin orders (`src/mock/admin/orders.ts`) seed `useAdminOrderStore` before the first successful fetch, and `supplierStore` keeps a local `purchaseOrders` list seeded from `src/mock/admin/suppliers.ts`. The storefront orders mock (`src/mock/orders.ts`) is no longer imported — customer orders come from the orders API.
 
 ## 5. Type Coverage Analysis
 
@@ -355,8 +426,8 @@ These features are intentionally mock/local today; no endpoint is called for the
 |---|---|---|
 | `/` | `HomePage.vue` | `useProductStore` (products, variants) |
 | `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants` |
-| `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (cart API for signed-in customers, local for guests), `useOrderStore` (customers + sales on checkout) |
-| `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (sales) |
+| `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (cart API for signed-in customers, local for guests), `useCheckoutStore` (addresses, delivery options, checkout validate/confirm) |
+| `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (customer orders API: list, detail, cancel, invoice PDF) |
 | `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`) |
 
 ### Admin (`/admin/*`, lazy-loaded, guarded by `meta.requiresAuth` in [`src/admin/router/index.ts`](../../src/admin/router/index.ts))
