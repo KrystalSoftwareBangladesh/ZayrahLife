@@ -1,11 +1,12 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { useRouter, RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 
 const form = ref({
@@ -15,6 +16,11 @@ const form = ref({
 
 const errors = ref({})
 const loginError = ref('')
+
+const redirectTarget = () => {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return redirect.startsWith('/') ? redirect : { name: 'home' }
+}
 
 const validate = () => {
   errors.value = {}
@@ -38,13 +44,19 @@ const handleSubmit = async () => {
   if (!validate()) return
   
   loginError.value = ''
-  const result = await authStore.login(form.value.email, form.value.password)
+  // The backend accepts an email, a username or a phone number as the credential.
+  const result = await authStore.login(form.value.email.trim(), form.value.password)
   
   if (result.success) {
-    router.push({ name: 'home' })
+    router.push(redirectTarget())
   } else {
     loginError.value = result.error
   }
+}
+
+// A signed-in customer has no business on the login page.
+if (authStore.isAuthenticated) {
+  router.replace(redirectTarget())
 }
 </script>
 
@@ -90,7 +102,10 @@ const handleSubmit = async () => {
 
         <p class="mt-6 text-center text-gray-500">
           Don't have an account?
-          <RouterLink to="/register" class="text-primary-600 hover:text-primary-700 font-medium">
+          <RouterLink
+            :to="{ name: 'register', query: route.query.redirect ? { redirect: route.query.redirect } : {} }"
+            class="text-primary-600 hover:text-primary-700 font-medium"
+          >
             Sign up
           </RouterLink>
         </p>

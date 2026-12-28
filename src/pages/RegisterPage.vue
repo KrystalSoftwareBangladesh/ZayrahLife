@@ -1,16 +1,19 @@
 <script setup>
 import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { useRouter, RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
 
 const router = useRouter()
+const route = useRoute()
 const authStore = useAuthStore()
 
 const form = ref({
-  name: '',
+  firstName: '',
+  lastName: '',
   email: '',
+  phone: '',
   password: '',
   confirmPassword: ''
 })
@@ -18,17 +21,37 @@ const form = ref({
 const errors = ref({})
 const registerError = ref('')
 
+const redirectTarget = () => {
+  const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  return redirect.startsWith('/') ? redirect : { name: 'home' }
+}
+
 const validate = () => {
   errors.value = {}
   
-  if (!form.value.name) {
-    errors.value.name = 'Name is required'
+  if (!form.value.firstName.trim()) {
+    errors.value.firstName = 'First name is required'
   }
   
-  if (!form.value.email) {
+  if (!form.value.lastName.trim()) {
+    errors.value.lastName = 'Last name is required'
+  }
+  
+  if (!form.value.email.trim()) {
     errors.value.email = 'Email is required'
-  } else if (!/\S+@\S+\.\S+/.test(form.value.email)) {
+  } else if (!/\S+@\S+\.\S+/.test(form.value.email.trim())) {
     errors.value.email = 'Please enter a valid email'
+  }
+  
+  if (!form.value.phone.trim()) {
+    errors.value.phone = 'Phone number is required'
+  } else {
+    // Digits with an optional leading +, 7-15 digits in total (separators allowed).
+    const digits = form.value.phone.replace(/\D/g, '')
+    const hasPlus = form.value.phone.trim().startsWith('+')
+    if (digits.length < 7 || digits.length > 15 || (hasPlus && !/^\+[\d\s()-]+$/.test(form.value.phone.trim()))) {
+      errors.value.phone = 'Please enter a valid phone number'
+    }
   }
   
   if (!form.value.password) {
@@ -50,13 +73,25 @@ const handleSubmit = async () => {
   if (!validate()) return
   
   registerError.value = ''
-  const result = await authStore.register(form.value.name, form.value.email, form.value.password)
+  const result = await authStore.register({
+    first_name: form.value.firstName.trim(),
+    last_name: form.value.lastName.trim(),
+    email: form.value.email.trim(),
+    phone: form.value.phone.trim(),
+    password: form.value.password,
+    confirm_password: form.value.confirmPassword
+  })
   
   if (result.success) {
-    router.push({ name: 'home' })
+    router.push(redirectTarget())
   } else {
     registerError.value = result.error
   }
+}
+
+// A signed-in customer has no business on the register page.
+if (authStore.isAuthenticated) {
+  router.replace(redirectTarget())
 }
 </script>
 
@@ -70,13 +105,23 @@ const handleSubmit = async () => {
         </div>
 
         <form @submit.prevent="handleSubmit" class="space-y-6">
-          <BaseInput
-            v-model="form.name"
-            label="Full Name"
-            placeholder="John Doe"
-            :error="errors.name"
-            required
-          />
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <BaseInput
+              v-model="form.firstName"
+              label="First Name"
+              placeholder="John"
+              :error="errors.firstName"
+              required
+            />
+
+            <BaseInput
+              v-model="form.lastName"
+              label="Last Name"
+              placeholder="Doe"
+              :error="errors.lastName"
+              required
+            />
+          </div>
 
           <BaseInput
             v-model="form.email"
@@ -84,6 +129,15 @@ const handleSubmit = async () => {
             label="Email"
             placeholder="you@example.com"
             :error="errors.email"
+            required
+          />
+
+          <BaseInput
+            v-model="form.phone"
+            type="tel"
+            label="Phone"
+            placeholder="01XXXXXXXXX"
+            :error="errors.phone"
             required
           />
 
@@ -119,7 +173,10 @@ const handleSubmit = async () => {
 
         <p class="mt-6 text-center text-gray-500">
           Already have an account?
-          <RouterLink to="/login" class="text-primary-600 hover:text-primary-700 font-medium">
+          <RouterLink
+            :to="{ name: 'login', query: route.query.redirect ? { redirect: route.query.redirect } : {} }"
+            class="text-primary-600 hover:text-primary-700 font-medium"
+          >
             Sign in
           </RouterLink>
         </p>
