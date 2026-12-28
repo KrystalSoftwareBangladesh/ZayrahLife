@@ -1543,3 +1543,45 @@ export interface ApiError {
   status: number
   data?: unknown
 }
+
+// ── Account verification & contact preferences (issue #95) ──────
+// (one delimited block for the email/phone verification endpoints —
+// src/api/verification.ts — and the promotional-SMS preference,
+// which lives with the customer API in src/api/customers.ts)
+
+export interface EmailVerificationStatus {
+  /** `null` when the account has no email address. */
+  email: string | null
+  email_verified: boolean
+}
+
+export interface PhoneVerificationStatus {
+  /** `null` when the account has no phone number. */
+  phone: string | null
+  phone_verified: boolean
+}
+
+/** Confirms the latest code sent to the account's phone. */
+export interface PhoneVerificationConfirmRequest {
+  /** The 6-digit code from the verification SMS. */
+  code: string
+}
+
+/** The verification POSTs answer with a simple message envelope. */
+export interface VerificationMessageResponse {
+  message?: string
+}
+
+/** The signed-in customer's own promotional-SMS preference. */
+export interface SmsMarketingPreferences {
+  sms_marketing_opt_out: boolean
+  /** ISO timestamp of the last change; `null` when never changed. */
+  sms_marketing_changed_at: string | null
+  /** `CUSTOMER` or `STAFF`; `''` when never changed. */
+  sms_marketing_changed_by: 'CUSTOMER' | 'STAFF' | ''
+}
+
+export interface SmsMarketingPreferencesUpdate {
+  sms_marketing_opt_out: boolean
+}
+// ── End account verification & contact preferences (issue #95) ──
