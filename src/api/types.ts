@@ -2148,3 +2148,140 @@ export interface AnalyticsEnvelope<T> {
   data: T
 }
 // END issue#118 block
+
+// ── System tools (issue #120) ───────────────────────────────────
+// BEGIN issue#120 block
+// (one delimited block for the system-tools surface: request logs —
+// src/api/requestLogs.ts — and inventory movements — src/api/inventory.ts)
+
+/** Slim identity summary embedded in a request log row. */
+export interface RequestLogUserSummary {
+  id: number
+  full_name: string
+  email: string | null
+  username: string
+}
+
+/** One lean `GET /api/v1/request-logs/` row (no payload fields). */
+export interface RequestLog {
+  id: number
+  request_id: string
+  user: RequestLogUserSummary | null
+  is_authenticated: boolean
+  anonymous_id: string
+  ip_address: string | null
+  client_type: string
+  request_method: string
+  request_path: string
+  route_pattern: string
+  status_code: number
+  is_success: boolean
+  outcome: string
+  duration_ms: number
+  request_size_bytes: number
+  response_size_bytes: number
+  exception_type: string
+  created_at: string
+}
+
+/**
+ * `GET /api/v1/request-logs/{id}/`. The payload fields (`request_body`,
+ * `form_fields`, `response_body`, `error_details`, `traceback`) are
+ * permission-gated server-side and are *omitted* without their
+ * permission — callers must render them only when present.
+ */
+export interface RequestLogDetail extends RequestLog {
+  forwarded_for: string
+  user_agent: string
+  browser: string
+  browser_version: string
+  operating_system: string
+  operating_system_version: string
+  device_type: string
+  is_mobile: boolean
+  is_bot: boolean
+  bot_name: string
+  origin: string
+  referer: string
+  frontend_route: string
+  query_parameters: Record<string, unknown>
+  query_string: string
+  headers: Record<string, unknown>
+  is_multipart: boolean
+  files: unknown[]
+  file_count: number
+  total_file_size_bytes: number
+  started_at: string
+  completed_at: string | null
+  error_message: string
+  /** Permission-gated; omitted without `view_request_log_request_payload`. */
+  request_body?: unknown
+  /** Permission-gated; omitted without `view_request_log_request_payload`. */
+  form_fields?: Record<string, unknown>
+  /** Permission-gated; omitted without `view_request_log_response_payload`. */
+  response_body?: unknown
+  /** Permission-gated; omitted without `view_request_log_error_details`. */
+  error_details?: unknown
+  /** Permission-gated; omitted without `view_request_log_traceback`. */
+  traceback?: string
+}
+
+export interface RequestLogListParams {
+  page?: number
+  page_size?: number
+  /** Matches `request_id`, `request_path`, `route_pattern`, `error_message`, `exception_type`. */
+  search?: string
+  ordering?: string
+  user?: number
+  is_authenticated?: boolean
+  ip_address?: string
+  client_type?: string
+  request_method?: string
+  status_code?: number
+  /** Lower/upper bound of the status code range. */
+  status_code_min?: number
+  status_code_max?: number
+  /** Slow requests: at least / at most this many ms. */
+  min_duration_ms?: number
+  max_duration_ms?: number
+  /** Whether any error or exception was recorded. */
+  has_error?: boolean
+  error_message?: string
+  created_after?: string
+  created_before?: string
+  created_date?: string
+  created_hour?: number
+  request_path?: string
+  route_pattern?: string
+  outcome?: string
+  exception_type?: string
+}
+
+export type InventoryMovementType = 'PURCHASE' | 'SALE' | 'REFUND' | 'ADJUSTMENT' | 'OPENING'
+export type InventoryMovementReferenceType = 'PURCHASE' | 'ORDER' | 'RETURN' | 'MANUAL'
+
+/** One `GET /api/v1/inventory-movements/` row (read-only in the admin). */
+export interface InventoryMovement {
+  id: number
+  /** `ProductVariant.__str__` (StringRelatedField), not an object. */
+  product_variant: string | null
+  /** Positive for stock in, negative for stock out. */
+  quantity: number
+  movement_type: InventoryMovementType
+  reference_type: InventoryMovementReferenceType | null
+  reference_id: number | null
+  created_at: string
+  created_by: string | null
+}
+
+export interface InventoryMovementListParams {
+  page?: number
+  page_size?: number
+  ordering?: string
+  movement_type?: InventoryMovementType
+  /** Product id (`product_variant__product__id`). */
+  product?: number
+  /** Variant id (`product_variant__id`). */
+  variant?: number
+}
+// END issue#120 block

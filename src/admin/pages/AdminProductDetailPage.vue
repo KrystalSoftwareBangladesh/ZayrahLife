@@ -3,6 +3,7 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
+import ImageMaintenanceActions from '@/components/admin/ImageMaintenanceActions.vue'
 import { useInventoryStore } from '@/stores/admin/inventoryStore'
 import { useAdminProductImageStore } from '@/stores/admin/productImageStore'
 import type { ProductImageActionResult } from '@/stores/admin/productImageStore'
@@ -124,12 +125,6 @@ const setDefault = async (image: ProductImage): Promise<void> => {
 const optimizeImage = async (image: ProductImage): Promise<void> => {
   notice.value = ''
   const result = await imageStore.optimizeImage(image.id)
-  setFeedback(result)
-}
-
-const optimizeGallery = async (): Promise<void> => {
-  notice.value = ''
-  const result = await imageStore.optimizeGallery()
   setFeedback(result)
 }
 
@@ -270,13 +265,8 @@ watch(
             </p>
           </div>
           <div class="flex items-center gap-2">
-            <button
-              @click="optimizeGallery"
-              :disabled="imageStore.busy || imageStore.totalImages === 0"
-              class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Optimize all
-            </button>
+            <!-- Image maintenance (issue #120): bulk-optimize + resolution recalculation. -->
+            <ImageMaintenanceActions />
             <button
               @click="openUploadPicker"
               :disabled="imageStore.busy"
