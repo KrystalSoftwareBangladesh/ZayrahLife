@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import FormInput from '@/components/admin/FormInput.vue'
@@ -43,9 +43,42 @@ const publishTarget = ref<CampaignList | null>(null)
 const publishStartNow = ref(false)
 const publishError = ref('')
 
-const confirmAction = ref<{ type: 'cancel' | 'clone' | 'refresh'; campaign: CampaignList } | null>(null)
+const confirmAction = ref<{ type: 'cancel' | 'clone' | 'refresh' | 'delete'; campaign: CampaignList } | null>(null)
 const confirmRunning = ref(false)
 const actionError = ref('')
+
+const confirmCopy = computed(() => {
+  switch (confirmAction.value?.type) {
+    case 'cancel':
+      return {
+        title: 'Cancel Campaign',
+        message: 'End this campaign now? Prices, banners and its page stop applying; nothing is deleted.',
+        confirmText: 'Cancel Campaign',
+        variant: 'danger'
+      }
+    case 'clone':
+      return {
+        title: 'Clone Campaign',
+        message: 'Clone this campaign into a new draft with the same rule and selection (no dates)?',
+        confirmText: 'Clone',
+        variant: 'primary'
+      }
+    case 'delete':
+      return {
+        title: 'Delete Campaign',
+        message: 'Delete this draft campaign? This cannot be undone.',
+        confirmText: 'Delete',
+        variant: 'danger'
+      }
+    default:
+      return {
+        title: 'Refresh Products',
+        message: 'Re-resolve the product list of this campaign now? Products in another campaign are kept out.',
+        confirmText: 'Refresh',
+        variant: 'primary'
+      }
+  }
+})
 
 const columns = [
   { key: 'name', label: 'Campaign', width: '230px' },
@@ -84,6 +117,8 @@ const canEdit = (campaign: CampaignList) => ['DRAFT', 'SCHEDULED', 'LIVE'].inclu
 const canPublish = (campaign: CampaignList) => phaseOf(campaign) === 'DRAFT'
 const canRefresh = (campaign: CampaignList) => ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
 const canCancel = (campaign: CampaignList) => ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
+/** The API only deletes drafts; a published campaign is cancelled instead. */
+const canDelete = (campaign: CampaignList) => phaseOf(campaign) === 'DRAFT'
 
 const formatDateTime = (value: string | null) => {
   return value
@@ -204,7 +239,7 @@ const runPublish = async () => {
   }
 }
 
-const requestAction = (type: 'cancel' | 'clone' | 'refresh', campaign: CampaignList, event?: Event) => {
+const requestAction = (type: 'cancel' | 'clone' | 'refresh' | 'delete', campaign: CampaignList, event?: Event) => {
   event?.stopPropagation()
   actionError.value = ''
   confirmAction.value = { type, campaign }
@@ -228,6 +263,14 @@ const runConfirm = async () => {
     confirmRunning.value = false
     confirmAction.value = null
     if (!result.success) actionError.value = result.error || 'Failed to clone the campaign'
+    return
+  }
+
+  if (type === 'delete') {
+    const result = await campaignStore.removeCampaign(campaign.id)
+    confirmRunning.value = false
+    confirmAction.value = null
+    if (!result.success) actionError.value = result.error || 'Failed to delete the campaign'
     return
   }
 
@@ -366,6 +409,13 @@ const runConfirm = async () => {
           >
             Clone
           </button>
+          <button
+            v-if="canDelete(row)"
+            class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
+            @click="requestAction('delete', row)"
+          >
+            Delete
+          </button>
         </div>
       </template>
     </DataTable>
@@ -459,22 +509,10 @@ const runConfirm = async () => {
 
     <ConfirmModal
       :show="!!confirmAction"
-      :title="confirmAction?.type === 'cancel'
-        ? 'Cancel Campaign'
-        : confirmAction?.type === 'clone'
-          ? 'Clone Campaign'
-          : 'Refresh Products'"
-      :message="confirmAction?.type === 'cancel'
-        ? 'End this campaign now? Prices, banners and its page stop applying; nothing is deleted.'
-        : confirmAction?.type === 'clone'
-          ? 'Clone this campaign into a new draft with the same rule and selection (no dates)?'
-          : 'Re-resolve the product list of this campaign now? Products in another campaign are kept out.'"
-      :confirm-text="confirmAction?.type === 'cancel'
-        ? 'Cancel Campaign'
-        : confirmAction?.type === 'clone'
-          ? 'Clone'
-          : 'Refresh'"
-      :variant="confirmAction?.type === 'cancel' ? 'danger' : 'primary'"
+      :title="confirmCopy.title"
+      :message="confirmCopy.message"
+      :confirm-text="confirmCopy.confirmText"
+      :variant="confirmCopy.variant"
       @confirm="runConfirm"
       @cancel="confirmAction = null"
     />

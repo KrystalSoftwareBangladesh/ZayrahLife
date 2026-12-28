@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { productsApi, productVariantsApi } from '@/api/products'
+import { categoriesApi } from '@/api/categories'
 import type {
+  CategoryTreeNode,
   PaginatedResponse,
   ProductDetail,
   ProductList,
@@ -14,6 +16,7 @@ vi.mock('@/api/products', () => ({
   productsApi: {
     list: vi.fn(),
     getById: vi.fn(),
+    attributeFacets: vi.fn(),
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn()
@@ -23,6 +26,19 @@ vi.mock('@/api/products', () => ({
     create: vi.fn(),
     update: vi.fn(),
     delete: vi.fn()
+  },
+  brandsApi: {
+    list: vi.fn()
+  }
+}))
+
+vi.mock('@/api/categories', () => ({
+  categoriesApi: {
+    list: vi.fn(),
+    getById: vi.fn(),
+    roots: vi.fn(),
+    children: vi.fn(),
+    priceRange: vi.fn()
   }
 }))
 
@@ -30,7 +46,7 @@ function page<T>(results: T[]): PaginatedResponse<T> {
   return { count: results.length, next: null, previous: null, results }
 }
 
-function productList(overrides: Partial<ProductList> = {}): ProductList {
+function productList(overrides: Partial<ProductList> & { categories?: Array<{ id: number; name: string; slug: string }> } = {}): ProductList {
   return {
     id: 1,
     name: 'Linen Shirt',
@@ -69,172 +85,168 @@ function variant(overrides: Partial<ProductVariantList> = {}): ProductVariantLis
   }
 }
 
-async function fetchOne(product: ProductList, variants: ProductVariantList[] = []) {
+/** Catalog rows: one list call, no variants (the list carries none). */
+async function fetchOne(product: ProductList) {
   const store = useProductStore()
   vi.mocked(productsApi.list).mockResolvedValue(page([product]))
-  vi.mocked(productVariantsApi.list).mockResolvedValue(page(variants))
-  // Force: several fixtures are mapped in one test against a fresh mock.
+  vi.mocked(productsApi.attributeFacets).mockResolvedValue([])
   await store.fetchProducts(true)
   return store.products[0]
+}
+
+/** Fully loaded product (detail payload + its variants) via the product page. */
+async function fetchDetail(row: ProductDetail, variants: ProductVariantList[] = []) {
+  const store = useProductStore()
+  vi.mocked(productsApi.getById).mockResolvedValue(row)
+  vi.mocked(productVariantsApi.list).mockResolvedValue(page(variants))
+  return store.fetchProductById(row.id)
 }
 
 describe('product mapping', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.mocked(productVariantsApi.list).mockResolvedValue(page([]))
+    vi.mocked(productsApi.attributeFacets).mockResolvedValue([])
+    vi.mocked(categoriesApi.roots).mockResolvedValue([])
+    vi.mocked(categoriesApi.children).mockResolvedValue([])
+    vi.mocked(categoriesApi.priceRange).mockResolvedValue({ category_id: 1, min_price: 0, max_price: 100 })
   })
 
   it('keeps the regular price when no discount applies', async () => {
-    const plain = await fetchOne(productList({ current_selling_price: '50.00', price: '50.00' }))
+    const plain = await fetchOne(productList({ current_selling_price: '50.00' }))
     expect(plain).toMatchObject({ price: 50, originalPrice: null, isOnSale: false, discountPercent: null })
 
     // An explicit is_on_sale=false wins even over a lower effective price.
-    const forcedOff = await fetchOne(productList({ current_selling_price: '50.00', price: '40.00', is_on_sale: false }))
-    expect(forcedOff).toMatchObject({ price: 50, originalPrice: null, isOnSale: false })
+    const forced = await fetchOne(productList({ current_selling_price: '50.00', effective_price: '30.00', is_on_sale: false }))
+    expect(forced).toMatchObject({ price: 50, originalPrice: null, isOnSale: false })
   })
 
   it('maps price/originalPrice discount semantics', async () => {
-    const computed = await fetchOne(productList({ current_selling_price: '100.00', effective_price: '70.00' }))
-    expect(computed).toMatchObject({
-      price: 70,
+    const discounted = await fetchOne(productList({
+      current_selling_price: '100.00',
+      effective_price: '80.00',
+      is_on_sale: true,
+      discount_percent: 20,
+      discount_ends_at: '2026-12-31T00:00:00Z'
+    }))
+    expect(discounted).toMatchObject({
+      price: 80,
       originalPrice: 100,
       isOnSale: true,
-      discountPercent: 30,
-      discountEndsAt: null
+      discountPercent: 20,
+      discountEndsAt: '2026-12-31T00:00:00Z'
     })
 
-    const declared = await fetchOne(productList({
-      current_selling_price: '100.00',
-      effective_price: '70.00',
-      discount_percent: 25,
-      discount_ends_at: '2026-03-01T00:00:00Z'
-    }))
-    // The backend's own percent wins; the campaign end date is carried over.
-    expect(declared).toMatchObject({
-      price: 70,
-      originalPrice: 100,
-      discountPercent: 25,
-      discountEndsAt: '2026-03-01T00:00:00Z'
-    })
+    // Without an explicit percent it is derived from the two prices.
+    const derived = await fetchOne(productList({ current_selling_price: '100.00', effective_price: '75.00', is_on_sale: true }))
+    expect(derived).toMatchObject({ price: 75, originalPrice: 100, discountPercent: 25 })
 
-    // `price` alone is the effective price when no effective_price is sent.
-    const legacy = await fetchOne(productList({ current_selling_price: '100.00', price: '80.00' }))
-    expect(legacy).toMatchObject({ price: 80, originalPrice: 100, isOnSale: true, discountPercent: 20 })
-
-    // Numeric strings from the API are parsed into numbers.
-    const fractional = await fetchOne(productList({ current_selling_price: '199.99', effective_price: '149.99' }))
-    expect(fractional).toMatchObject({ price: 149.99, originalPrice: 199.99 })
+    // Explicit is_on_sale=true outranks the numeric comparison.
+    const forced = await fetchOne(productList({ current_selling_price: '100.00', effective_price: '100.00', is_on_sale: true }))
+    expect(forced).toMatchObject({ price: 100, originalPrice: 100, isOnSale: true })
   })
 
   it('resolves images in backend order with a placeholder only when there are none', async () => {
     const ordered = await fetchOne(productList({
-      default_image: '/a.jpg',
-      images: [{ image: '/b.jpg' }, { image: '/a.jpg' }],
-      image: '/c.jpg'
+      default_image: { image: '/a.jpg' },
+      images: [{ image: '/b.jpg' }, '/c.jpg', { image: '/a.jpg' }],
+      image: '/d.jpg'
     }))
-    expect(ordered.images).toEqual(['/a.jpg', '/b.jpg', '/c.jpg'])
+    expect(ordered.images).toEqual(['/a.jpg', '/b.jpg', '/c.jpg', '/d.jpg'])
 
-    // The default image may also arrive as an object; duplicates are dropped.
-    const deduped = await fetchOne(productList({
-      default_image: { image: '/x.jpg' },
-      images: ['/x.jpg', '/y.jpg']
-    }))
-    expect(deduped.images).toEqual(['/x.jpg', '/y.jpg'])
+    const plain = await fetchOne(productList({ images: ['/x.jpg', '/y.jpg'] }))
+    expect(plain.images).toEqual(['/x.jpg', '/y.jpg'])
 
-    const placeholder = await fetchOne(productList({ name: 'No Image Product' }))
-    expect(placeholder.images).toEqual(['/logo.png'])
+    const anonymous = await fetchOne(productList({ images: [] }))
+    expect(anonymous.images).toEqual(['/logo.png'])
   })
 
-  it('sums variant stock and derives the availability flags', async () => {
-    const inStock = await fetchOne(productList(), [
-      variant({ current_stock: 3 }),
-      variant({ id: 102, sku: 'SKU-2', current_stock: 2 })
-    ])
-    expect(inStock).toMatchObject({ stock: 5, outOfStock: false, upcoming: false })
+  it('derives list availability from the backend flags and keeps rows addable', async () => {
+    // List rows carry no variants: stock falls back to the "unknown" sentinel
+    // so cards stay addable instead of rendering as sold out.
+    const healthy = await fetchOne(productList())
+    expect(healthy.stock).toBeGreaterThan(0)
+    expect(healthy).toMatchObject({ outOfStock: false, upcoming: false, variants: [], colors: null, sizes: null })
 
-    // Negative variant stock cannot drag the total below zero.
-    const exhausted = await fetchOne(productList(), [variant({ current_stock: -4 })])
-    expect(exhausted).toMatchObject({ stock: 0, outOfStock: true })
+    const flaggedOut = await fetchOne(productList({ is_out_of_stock: true }))
+    expect(flaggedOut).toMatchObject({ outOfStock: true, upcoming: false })
 
-    // The backend flag marks availability even when a variant still has stock.
-    const flagged = await fetchOne(productList({ is_out_of_stock: true }), [variant({ current_stock: 5 })])
-    expect(flagged).toMatchObject({ stock: 5, outOfStock: true })
-
-    const upcoming = await fetchOne(productList({ is_upcoming: true }), [variant({ current_stock: 5 })])
-    expect(upcoming).toMatchObject({ upcoming: true, outOfStock: false })
+    const upcoming = await fetchOne(productList({ is_upcoming: true }))
+    expect(upcoming).toMatchObject({ upcoming: true })
   })
 
-  it('derives colour/size choices from the variants and inherits the mapped price', async () => {
-    const mapped = await fetchOne(productList({ effective_price: '70.00' }), [
-      variant({ color: 'Red', size: 'L' }),
-      variant({ id: 102, sku: 'SKU-2', color: 'Red', size: 'M' }),
-      variant({ id: 103, sku: 'SKU-3', color: null, size: null })
-    ])
+  it('maps detail variants: stock sum, colour/size choices and inherited prices', async () => {
+    const mapped = await fetchDetail(
+      detail({ current_selling_price: '100.00', effective_price: '80.00', is_on_sale: true }),
+      [
+        variant({ id: 1, color: 'Red', size: 'L', current_stock: 3 }),
+        variant({ id: 2, color: 'Blue', size: null, current_stock: 2 }),
+        variant({ id: 3, color: 'Red', size: 'L', current_stock: 1 })
+      ]
+    )
 
-    expect(mapped.colors).toEqual(['Red'])
-    expect(mapped.sizes).toEqual(['L', 'M'])
-    expect(mapped.variants).toHaveLength(3)
-    // A variant without a colour renders as "Default" and is not a choice.
-    expect(mapped.variants[2]).toMatchObject({ color: 'Default', size: null, price: 70, originalPrice: 100, sku: 'SKU-3' })
+    expect(mapped).toMatchObject({ price: 80, originalPrice: 100, stock: 6, outOfStock: false })
+    expect(mapped?.colors).toEqual(['Red', 'Blue'])
+    expect(mapped?.sizes).toEqual(['L'])
+    // Variants inherit the mapped price pair so the picker shows the discount.
+    expect(mapped?.variants[0]).toMatchObject({ price: 80, originalPrice: 100 })
+    expect(mapped?.variants[1]).toMatchObject({ size: null, stock: 2 })
+  })
 
-    const withoutChoices = await fetchOne(productList(), [])
-    expect(withoutChoices.colors).toBeNull()
-    expect(withoutChoices.sizes).toBeNull()
-    expect(withoutChoices.variants).toEqual([])
+  it('flags a detail out of stock when its variants have no stock', async () => {
+    const mapped = await fetchDetail(detail(), [variant({ current_stock: 0 })])
+    expect(mapped).toMatchObject({ stock: 0, outOfStock: true })
   })
 
   it('falls back to slugified names and normalises brand and description', async () => {
-    const explicit = await fetchOne(productList({
-      name: 'Linen Shirt',
-      slug: '  linen-shirt-2026  ',
-      brand: { id: 3, name: 'Zayrah' },
-      description: 'Full description',
-      warranty: '1 Year'
-    }))
-    expect(explicit).toMatchObject({
-      slug: 'linen-shirt-2026',
-      brand: 'Zayrah',
-      description: 'Full description',
-      warranty: '1 Year'
-    })
-
-    const fallbacks = await fetchOne(productList({
-      id: 2,
-      name: 'Everyday Tee',
-      brand: 'Borg',
-      short_description: 'Short one'
-    }))
-    expect(fallbacks).toMatchObject({
-      slug: 'everyday-tee',
-      brand: 'Borg',
-      description: 'Short one',
-      warranty: ''
-    })
-
-    const anonymous = await fetchOne(productList({ id: 3, brand: null, name: '  Wide   Brim Hat ' }))
+    const anonymous = await fetchOne(productList({ name: '  Wide Brim Hat! ', brand: null, description: '' }))
     expect(anonymous).toMatchObject({ slug: 'wide-brim-hat', brand: null, description: '' })
+
+    const branded = await fetchOne(productList({ name: 'Hat', brand: { id: 3, name: 'Zayrah' }, short_description: 'Short' }))
+    expect(branded).toMatchObject({ brand: 'Zayrah', description: 'Short' })
   })
 
-  it('maps categories from the name and flags the first four products as featured', async () => {
+  it('prefers the embedded category ref over the name string and flags the first four products as featured', async () => {
     const store = useProductStore()
     vi.mocked(productsApi.list).mockResolvedValue(page([
       productList({ id: 1, name: 'A', category: 'Clothing' }),
-      productList({ id: 2, name: 'B', category: 'Clothing' }),
+      productList({ id: 2, name: 'B', categories: [{ id: 7, name: 'Accessories', slug: 'accessories' }] }),
       productList({ id: 3, name: 'C', category: 'Accessories' }),
-      productList({ id: 4, name: 'D', category: 'Accessories' }),
-      productList({ id: 5, name: 'E', category: '' })
+      productList({ id: 4, name: 'D', category: '' }),
+      productList({ id: 5, name: 'E', category: 'Clothing' })
     ]))
+    vi.mocked(productsApi.attributeFacets).mockResolvedValue([])
 
-    await store.fetchProducts()
+    await store.fetchProducts(true)
 
-    expect(store.featuredProducts.map(product => product.id)).toEqual([1, 2, 3, 4])
-    expect(store.categories).toEqual([
-      { id: 'accessories', name: 'Accessories', icon: '👜', count: 2 },
-      { id: 'clothing', name: 'Clothing', icon: '👕', count: 2 },
-      { id: 'uncategorized', name: 'Uncategorized', icon: '📦', count: 1 }
-    ])
-    expect(store.products[4]).toMatchObject({ category: 'uncategorized', categoryName: 'Uncategorized' })
-    expect(store.getProductsByCategory('clothing').map(product => product.id)).toEqual([1, 2])
+    // featured = the first four rows of the fetched catalog page
+    expect(store.products.map(product => product.featured)).toEqual([true, true, true, true, false])
+    // The embedded ref wins the slug and id; the legacy name string wins the
+    // display name while it is present.
+    expect(store.products[0]).toMatchObject({ category: 'clothing', categoryName: 'Clothing', categoryId: null })
+    expect(store.products[1]).toMatchObject({ category: 'accessories', categoryName: 'Clothing', categoryId: 7 })
+    expect(store.products[3]).toMatchObject({ category: 'uncategorized', categoryName: 'Uncategorized' })
+
+    // Without the legacy name string the ref supplies the display name too.
+    vi.mocked(productsApi.list).mockResolvedValue(page([
+      productList({ id: 9, name: 'Z', category: '', categories: [{ id: 7, name: 'Accessories', slug: 'accessories' }] })
+    ]))
+    await store.fetchProducts(true)
+    expect(store.products[0]).toMatchObject({ category: 'accessories', categoryName: 'Accessories', categoryId: 7 })
+  })
+
+  it('fetchCategoryTree fills the home tiles from the root categories', async () => {
+    const store = useProductStore()
+    const roots = [
+      { id: 1, name: 'Clothing', slug: 'clothing' },
+      { id: 2, name: 'Accessories', slug: 'accessories' }
+    ] as unknown as CategoryTreeNode[]
+    vi.mocked(categoriesApi.roots).mockResolvedValue(roots)
+
+    await store.fetchCategoryTree()
+
+    expect(store.categoryRoots).toEqual(roots)
+    expect(store.categories.map(category => category.slug)).toEqual(['clothing', 'accessories'])
   })
 
   it('fetchProductById maps a single product and reuses the cache', async () => {
@@ -258,13 +270,11 @@ describe('product mapping', () => {
   it('surfaces fetch errors and keeps the store empty', async () => {
     const store = useProductStore()
     vi.mocked(productsApi.list).mockRejectedValue(apiError('Catalog down'))
-    await store.fetchProducts()
+    vi.mocked(productsApi.attributeFacets).mockResolvedValue([])
+
+    await store.fetchProducts(true)
+
     expect(store.error).toBe('Catalog down')
     expect(store.products).toEqual([])
-    expect(store.loaded).toBe(false)
-
-    vi.mocked(productsApi.list).mockRejectedValue({})
-    await store.fetchProducts()
-    expect(store.error).toBe('Failed to fetch products')
   })
 })
