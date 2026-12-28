@@ -5,11 +5,11 @@ This document is the authoritative inventory of all API operations integrated in
 ## Summary Statistics
 | Metric | Value |
 |---|---|
-| Total Unique Operations | 96 |
-| GET | 39 |
-| POST | 30 |
-| PATCH | 14 |
-| DELETE | 12 |
+| Total Unique Operations | 112 |
+| GET | 44 |
+| POST | 39 |
+| PATCH | 15 |
+| DELETE | 13 |
 | PUT | 1 |
 
 ## 1. API Architecture
@@ -34,8 +34,11 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/auth/register/` | POST | Auth | `authApi.register` |
 | `/api/v1/auth/logout/` | POST | Auth | `authApi.logout` (via `HttpClient`) |
 | `/api/v1/auth/refresh/` | POST | Auth | `HttpClient` (internal, on 401) |
+| `/api/v1/auth/password-reset/request/` | POST | Auth | `authApi.requestPasswordReset` |
+| `/api/v1/auth/password-reset/confirm/` | POST | Auth | `authApi.confirmPasswordReset` |
 | `/api/v1/users/me/` | GET | Auth | `authApi.getProfile` |
 | `/api/v1/users/me/` | PATCH | Auth | `authApi.updateProfile` |
+| `/api/v1/users/me/change-password/` | POST | Auth | `usersApi.changePassword` |
 | `/api/v1/customers/` | GET | Customers | `customersApi.list` |
 | `/api/v1/customers/` | POST | Customers | `customersApi.create` |
 | `/api/v1/customers/{id}/` | GET | Customers | `customersApi.getById` |
@@ -55,6 +58,7 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/product-variants/` | POST | Products | `productVariantsApi.create` |
 | `/api/v1/product-variants/{id}/` | PATCH | Products | `productVariantsApi.update` |
 | `/api/v1/product-variants/{id}/` | DELETE | Products | `productVariantsApi.delete` |
+| `/api/v1/brands/` | GET | Products | `brandsApi.list` (campaign selection picker) |
 | `/api/v1/products/{id}/reviews/` | GET | Reviews | `reviewsApi.list` (approved + the caller's own pending) |
 | `/api/v1/products/{id}/review-summary/` | GET | Reviews | `reviewsApi.summary` |
 | `/api/v1/products/{id}/review-eligibility/` | GET | Reviews | `reviewsApi.eligibility` (authenticated) |
@@ -73,6 +77,18 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/product-questions/{id}/answer/` | POST | Product Questions | `questionsApi.answer` (admin; saves + publishes) |
 | `/api/v1/product-questions/{id}/publish/` | POST | Product Questions | `questionsApi.publish` (admin; needs an answer) |
 | `/api/v1/product-questions/{id}/hide/` | POST | Product Questions | `questionsApi.hide` (admin) |
+| `/api/v1/campaigns/public/live/` | GET | Campaigns | `campaignsApi.listLive` (public) |
+| `/api/v1/campaigns/public/{slug}/` | GET | Campaigns | `campaignsApi.getPublic` (public) |
+| `/api/v1/campaigns/` | GET | Campaigns | `campaignsApi.list` (staff; `phase`, `state`, `search`) |
+| `/api/v1/campaigns/` | POST | Campaigns | `campaignsApi.create` (draft) |
+| `/api/v1/campaigns/{id}/` | GET | Campaigns | `campaignsApi.getById` |
+| `/api/v1/campaigns/{id}/` | PATCH | Campaigns | `campaignsApi.update` (live campaigns: restricted field set) |
+| `/api/v1/campaigns/{id}/` | DELETE | Campaigns | `campaignsApi.remove` (drafts only) |
+| `/api/v1/campaigns/{id}/preview/` | POST | Campaigns | `campaignsApi.preview` |
+| `/api/v1/campaigns/{id}/publish/` | POST | Campaigns | `campaignsApi.publish` (`{ start_now }`) |
+| `/api/v1/campaigns/{id}/refresh-products/` | POST | Campaigns | `campaignsApi.refreshProducts` |
+| `/api/v1/campaigns/{id}/cancel/` | POST | Campaigns | `campaignsApi.cancel` |
+| `/api/v1/campaigns/{id}/clone/` | POST | Campaigns | `campaignsApi.clone` |
 | `/api/v1/suppliers/` | GET | Suppliers | `suppliersApi.list` |
 | `/api/v1/suppliers/` | POST | Suppliers | `suppliersApi.create` |
 | `/api/v1/suppliers/{id}/` | GET | Suppliers | `suppliersApi.getById` |
@@ -162,7 +178,12 @@ This document is the authoritative inventory of all API operations integrated in
 - **Used By**:
   - Admin: `useAdminAuthStore.fetchProfile` (after login and on session restore; the profile is cached in `localStorage['adminUser']`). Admin privileges are derived from `groups` (`isAdmin` checks `groups.includes(1)`).
   - Storefront: `useAuthStore` (`src/stores/auth.ts`) loads the session profile (`restoreSession` on first protected navigation) and saves profile edits from `/profile` (`ProfilePage.vue`).
-- **Not integrated**: `/api/v1/auth/password-reset/request/` and `/api/v1/auth/password-reset/confirm/` (planned follow-up).
+- **Change password**: `POST /api/v1/users/me/change-password/` (`usersApi.changePassword` in [`src/api/users.ts`](../../src/api/users.ts)) with `{ old_password, new_password }` — the "Change Password" modal in the Account Actions section of `/profile`, validated client-side and surfaced through `formatApiError`.
+
+#### Password Reset
+- **Endpoints**: `/api/v1/auth/password-reset/request/` (`POST` `{ email }`) and `/api/v1/auth/password-reset/confirm/` (`POST` `{ uid, token, new_password, confirm_new_password }`)
+- **Response Structure**: a simple message envelope (`{ message? }` or `204`); the uid/token are taken from the emailed reset link.
+- **Used By**: `useAuthStore.requestPasswordReset` / `confirmPasswordReset` → `/forgot-password` (`ForgotPasswordPage.vue`: email form → "check your email" state with resend) and `/reset-password` (`ResetPasswordPage.vue`: reads `uid`/`token` from the query — with a `uidb64` fallback for the uid — new + confirm password, a dedicated invalid/expired-link state, and a success state). `LoginPage.vue` links into the flow. Invalid-token detection is heuristic (HTTP 401/403/404/410 or a token/expired-style message); other errors stay inline.
 
 ### Domain: Customers (`src/api/customers.ts`)
 
@@ -199,7 +220,7 @@ This document is the authoritative inventory of all API operations integrated in
 
 #### List Products
 - **Endpoint**: `/api/v1/products/` — `GET`
-- **Query Parameters**: `page`, `page_size`, `search`, `category` (single category id)
+- **Query Parameters**: `page`, `page_size`, `search`, `category` (single category id), `campaign` (campaign slug — the products of a live campaign; upcoming and out-of-stock products are excluded)
 - **Response Structure**: `PaginatedResponse<ProductList>` — `{ id, name, category (category name string), current_selling_price (the regular price) }` plus the catalog fields the storefront consumes: `slug`, `description` / `short_description`, `brand`, `images[]` / `default_image`, `price` / `effective_price` (what the customer pays), `discount_percent`, `discount_ends_at`, `is_on_sale`, `is_out_of_stock`, `is_upcoming`, `warranty`. The rich fields are declared optional in `src/api/types.ts` so slim payloads still map.
 - **Used By**:
   - Storefront: `useProductStore` (products) loads **all pages** (page size 100) and maps them via `mapApiProduct` into storefront view models: real images (`default_image`/`images`; the placeholder only when the product has none), description, the backend `slug`, brand and warranty; `price` is the effective price the customer pays and `originalPrice` is the regular price **while a discount applies** (with `discountPercent`/`discountEndsAt`, so `PriceDisplay` shows the discount on cards and the detail page); stock is summed from variants and the `is_out_of_stock`/`is_upcoming` flags are respected (unavailable products are marked and cannot be added). Consumed by `/` (`HomePage.vue`), `/products` (`ProductsPage.vue`), `/products/:id` (`ProductDetailPage.vue`).
@@ -210,6 +231,12 @@ This document is the authoritative inventory of all API operations integrated in
 - **Request Body** (`ProductCreateRequest`): `{ name, category?, current_selling_price, variants?: [{ sku, color?, size? }] }`; update sends changed fields (`ProductUpdateRequest`).
 - **Response Structure** (`ProductCreateUpdateResponse`): `{ id, name, category, current_selling_price, variants: [{ id, sku, color, size }] }`. Detail (`ProductDetail`) adds `price_histories: [{ price, changed_at, changed_by }]`, `is_active`, `created_at`, `updated_at`.
 - **Used By**: `useAdminProductStore` on `/admin/products`; `useProductStore.fetchProductById` for the storefront product page.
+
+#### List Brands
+- **Endpoint**: `/api/v1/brands/` — `GET` (`brandsApi.list` in [`src/api/products.ts`](../../src/api/products.ts))
+- **Query Parameters**: `page`, `page_size`, `search`, `ordering`
+- **Response Structure**: `PaginatedResponse<ProductBrandRef>` — `{ id, name }` rows.
+- **Used By**: the brand picker of the campaign selection editor on `/admin/campaigns`.
 
 ### Domain: Product Variants (`src/api/products.ts`, `productVariantsApi`)
 
@@ -231,6 +258,7 @@ This document is the authoritative inventory of all API operations integrated in
 #### Review Summary
 - **Endpoint**: `/api/v1/products/{id}/review-summary/` — `GET` (public)
 - **Response Structure**: `{ average_rating, total_reviews }` (approved reviews only). The product payload carries no rating fields, so this is the source for rating displays.
+- **Used By**: `ProductReviews.vue` on `/products/:id`, and the **product-card ratings** via a cached loader — `getSummaryCached`/`seedSummaryCache` in `src/api/reviews.ts` behind `src/composables/useRatingSummary.ts`: one request per product id per session with in-flight dedupe; cards show stars + count only when known (embedded payload fields are preferred if the backend ever provides them) and no star row otherwise.
 
 #### Review Eligibility
 - **Endpoint**: `/api/v1/products/{id}/review-eligibility/` — `GET` (authenticated)
@@ -268,6 +296,24 @@ This document is the authoritative inventory of all API operations integrated in
 - **Response Structure**: `AdminProductQuestion` — `product`, `question`, `answer`, `status`, `source`, `display_order`, `asker_name`, `asked_by`, `contact_email`, `contact_phone`, `answered_by`, `answered_at`, `created_at`, `updated_at`
 - **Behaviour**: `answer` saves the answer **and** publishes; `publish` needs an answer (`400` otherwise); `PATCH` cannot clear a published question's answer; `DELETE` is a soft delete (`204`). Staff FAQs (`POST` `{ product, question, answer, display_order? }`) are published at once.
 - **Used By**: `useAdminQuestionStore` (`src/stores/admin/questionStore.ts`) → `/admin/product-questions` (`AdminProductQuestionsPage.vue`): status/source/search filters, table, Answer modal (also edits an existing answer), confirmed Publish/Hide/Delete, and the Add FAQ form with a product picker.
+
+### Domain: Campaigns (`src/api/campaigns.ts`)
+
+The campaign **phase** (`DRAFT`/`SCHEDULED`/`LIVE`/`ENDED`/`CANCELLED`) always comes from the backend clock — the frontend never computes it.
+
+#### Public (storefront)
+- **Endpoints**: `/api/v1/campaigns/public/live/` (`GET`, live campaigns for the home strip/footer) and `/api/v1/campaigns/public/{slug}/` (`GET`, landing data incl. `ends_at` and `server_time`).
+- **Behaviour**: `404` before the start and after the end/cancel of a campaign. The landing countdown is anchored to `server_time`; when it expires the page re-fetches and lets the backend 404 flip it to the not-available state. A campaign's products come from the **products list** with the `campaign=<slug>` filter (see Products below).
+- **Used By**: `src/stores/campaigns.ts` → `src/components/campaign/CampaignStrip.vue` on `/` (renders nothing when there are no live campaigns) and `/campaign/:slug` (`CampaignPage.vue`).
+
+#### Staff: list, detail, create, edit, delete
+- **Endpoints**: `/api/v1/campaigns/` (`GET` list with `page`, `page_size`, `search`, `phase`, `state`, `ordering`; `POST` — always creates a **draft**, publishing is its own action), `/api/v1/campaigns/{id}/` (`GET`; `PATCH` only; `DELETE` deletes a **draft** only — a published campaign is cancelled instead).
+- **PATCH restrictions**: a **live** campaign accepts only `name`, `description`, `note`, `banners`, `cms_page`, `end_at`. The response is the detail plus `left_out` (products kept out by another campaign); a refused date change is a `400` whose `errors.conflicts` lists the clashing products.
+- **Selection**: a campaign's product selection is edited through the create/update payload (selection kinds incl. `BRAND`, for which the picker loads `GET /api/v1/brands/`).
+
+#### Staff actions
+- **Endpoints**: `.../{id}/preview/` (`POST`, no changes → `{ matched_count, discounted_count, skipped: [{ product_id, product_name, reason, campaign_name? }], dates_checked }`), `.../{id}/publish/` (`POST` `{ start_now }`), `.../{id}/refresh-products/` (`POST`, re-resolves the stored product list; scheduled or live only), `.../{id}/cancel/` (`POST`, ends a scheduled/live campaign now), `.../{id}/clone/` (`POST`, a new draft with the same rule/selection/links, no dates).
+- **Used By**: `useAdminCampaignStore` ([`src/stores/admin/campaignStore.ts`](../../src/stores/admin/campaignStore.ts)) → `/admin/campaigns` (`AdminCampaignsPage.vue` with `CampaignFormModal.vue` enforcing the live-edit whitelist and `CampaignPreviewModal.vue` showing matched/skipped/`left_out`). The former mock campaign store is deleted.
 
 ### Domain: Suppliers (`src/api/suppliers.ts`)
 
@@ -475,10 +521,9 @@ The sales endpoints are the **admin** order model (`/admin/orders`, `/admin/orde
 
 These features are intentionally mock/local today; no endpoint is called for them:
 
-- **Guest cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): signed-in customers sync with `/api/v1/cart/items/` (see the Cart domain above); guests keep a local cart that merges into the account cart on sign-in. Shipping/tax totals are still local heuristics — real pricing arrives with the checkout integration.
-- **Marketing campaigns** ([`src/stores/admin/campaignStore.ts`](../../src/stores/admin/campaignStore.ts)): backed by [`src/mock/admin/campaigns.ts`](../../src/mock/admin/campaigns.ts).
-- **Task board** ([`src/stores/admin/taskStore.ts`](../../src/stores/admin/taskStore.ts)): backed by [`src/mock/admin/tasks.ts`](../../src/mock/admin/tasks.ts).
-- **Seeded sample rows**: admin orders (`src/mock/admin/orders.ts`) seed `useAdminOrderStore` before the first successful fetch, and `supplierStore` keeps a local `purchaseOrders` list seeded from `src/mock/admin/suppliers.ts`. The storefront orders mock (`src/mock/orders.ts`) is no longer imported — customer orders come from the orders API.
+- **Guest cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): signed-in customers sync with `/api/v1/cart/items/` (see the Cart domain above); guests keep a local cart that merges into the account cart on sign-in. Shipping/tax totals are still local heuristics — real pricing arrives at checkout through `POST /api/v1/checkout/validate/`.
+- **Task board** ([`src/stores/admin/taskStore.ts`](../../src/stores/admin/taskStore.ts), `/admin/tasks`): a local demo board seeded from [`src/mock/admin/tasks.ts`](../../src/mock/admin/tasks.ts) — there is no tasks API. The UI labels it "Demo / local data" (resets on reload) and the sidebar carries a "Demo" badge.
+- Former mock seams are removed: the admin order/supplier stores no longer seed fabricated rows and the mock campaign store is gone (campaigns are API-backed). A few unused mock files may still exist under [`src/mock`](../../src/mock) but nothing imports them.
 
 ## 5. Type Coverage Analysis
 
@@ -493,11 +538,13 @@ These features are intentionally mock/local today; no endpoint is called for the
 ### Storefront
 | Route | Page | API-backed stores |
 |---|---|---|
-| `/` | `HomePage.vue` | `useProductStore` (products, variants) |
+| `/` | `HomePage.vue` | `useProductStore` (products, variants), `useCampaignStore` (live campaigns strip) |
+| `/campaign/:slug` | `CampaignPage.vue` | `useCampaignStore` (public landing + `products?campaign=`) |
 | `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants`; `/products/:id` also `useReviewStore` + `useQuestionStore` (reviews & Q&A) |
 | `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (cart API for signed-in customers, local for guests), `useCheckoutStore` (addresses, delivery options, checkout validate/confirm) |
 | `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (customer orders API: list, detail, cancel, invoice PDF) |
-| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`); `/profile` also uses `useAddressStore` (saved addresses) |
+| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`, change-password via `usersApi`); `/profile` also uses `useAddressStore` (saved addresses) |
+| `/forgot-password`, `/reset-password` | `ForgotPasswordPage.vue`, `ResetPasswordPage.vue` | `useAuthStore` (password reset request/confirm) |
 
 ### Admin (`/admin/*`, lazy-loaded, guarded by `meta.requiresAuth` in [`src/admin/router/index.ts`](../../src/admin/router/index.ts))
 | Route | Page | API-backed stores |
@@ -512,7 +559,8 @@ These features are intentionally mock/local today; no endpoint is called for the
 | `/admin/accounts` | `AdminAccountsPage.vue` | `useAccountStore`, `usePaymentMethodStore`, `useTransactionTypesStore` |
 | `/admin/reports` | `AdminReportsPage.vue` | order, inventory, account, customer stores |
 | `/admin/reviews`, `/admin/product-questions` | `AdminReviewsPage.vue`, `AdminProductQuestionsPage.vue` | `useAdminReviewStore`, `useAdminQuestionStore` (moderation) |
-| `/admin/campaigns`, `/admin/tasks` | campaign/task pages | mock-backed stores (see §4) |
+| `/admin/campaigns` | `AdminCampaignsPage.vue` | `useAdminCampaignStore` (campaigns API: list, create/edit, preview/publish/cancel/clone) |
+| `/admin/tasks` | `AdminTasksPage.vue` | local demo board (see §4) |
 
 ### Consumption Logic
 - Storefront and admin both assemble view state from several endpoints (e.g., a product page = products + variants; an admin sale = sales + statuses + payment methods).
