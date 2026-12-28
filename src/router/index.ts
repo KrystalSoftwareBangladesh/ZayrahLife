@@ -89,6 +89,17 @@ const routes = [
     name: 'blog-post',
     component: () => import('@/pages/blog/BlogPostPage.vue')
   },
+  {
+    path: '/wishlist',
+    name: 'wishlist',
+    component: () => import('@/pages/WishlistPage.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/verify-email',
+    name: 'verify-email',
+    component: () => import('@/pages/VerifyEmailPage.vue')
+  },
   // END blog-account routes
   {
     path: '/profile',

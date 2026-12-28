@@ -1,5 +1,6 @@
 import http from './http'
 import type {
+  EmailVerificationConfirmRequest,
   EmailVerificationStatus,
   PhoneVerificationConfirmRequest,
   PhoneVerificationStatus,
@@ -36,7 +37,21 @@ export const verificationApi = {
   /** Confirms the latest code; `400` on an unknown, expired or locked code. */
   async confirmPhoneVerification(data: PhoneVerificationConfirmRequest): Promise<VerificationMessageResponse> {
     return http.post<VerificationMessageResponse>('/api/v1/auth/phone-verification/confirm/', data)
+  },
+
+  // ── Email verification confirm (issue #107, /verify-email) ───
+  // BEGIN blog-account verify-email
+  /**
+   * Completes the emailed verification link (`/verify-email?token=…`).
+   * Open to guests: the link is the credential. `400` on an unknown,
+   * expired or already used token.
+   */
+  async confirmEmailVerification(data: EmailVerificationConfirmRequest): Promise<VerificationMessageResponse> {
+    return http.post<VerificationMessageResponse>('/api/v1/auth/email-verification/confirm/', data, {
+      skipAuth: true
+    })
   }
+  // END blog-account verify-email
 }
 
 export default verificationApi

@@ -2217,3 +2217,29 @@ export interface BlogPageResponse<T> extends PaginatedResponse<T> {
   current_page: number
 }
 // END issue#104 block
+
+// ── Wishlist (issue #107) ──────────────────────────────────────
+// BEGIN issue#107 wishlist block
+// One delimited block for the wishlist surface — src/api/wishlist.ts.
+
+/** Row of `GET /api/v1/wishlists/` — one wishlist line of the signed-in customer. */
+export interface WishlistItem {
+  /** Wishlist row id (removal is by row id, not by product id). */
+  id: number
+  product: ProductList
+  created_at: string
+}
+
+/** Body of `POST /api/v1/wishlists/`; re-adding a product is idempotent. */
+export interface WishlistAddRequest {
+  product: number
+}
+// END issue#107 wishlist block
+
+// ── Email verification confirm (issue #107) ────────────────────
+// BEGIN issue#107 verify-email block
+/** Body of `POST /api/v1/auth/email-verification/confirm/` (the emailed link). */
+export interface EmailVerificationConfirmRequest {
+  token: string
+}
+// END issue#107 verify-email block
