@@ -88,6 +88,15 @@ if (authStore.isAuthenticated) {
             required
           />
 
+          <div class="flex justify-end -mt-3">
+            <RouterLink
+              :to="{ name: 'forgot-password', query: route.query.redirect ? { redirect: route.query.redirect } : {} }"
+              class="text-sm text-primary-600 hover:text-primary-700 font-medium"
+            >
+              Forgot password?
+            </RouterLink>
+          </div>
+
           <p v-if="loginError" class="text-sm text-red-600">{{ loginError }}</p>
 
           <BaseButton
