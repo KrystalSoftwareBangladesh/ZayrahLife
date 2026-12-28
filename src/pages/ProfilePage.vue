@@ -1,7 +1,8 @@
-<script setup>
-import { ref, computed } from 'vue'
+<script setup lang="ts">
+import { ref, computed, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import type { UpdateSelfProfileRequest } from '@/api/types'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
 
@@ -13,53 +14,64 @@ const user = computed(() => authStore.user)
 
 const isEditing = ref(false)
 const isSaving = ref(false)
+const saveError = ref('')
 
 const profileForm = ref({
-  name: '',
-  email: '',
-  phone: '',
-  address: '',
-  city: '',
-  state: '',
-  zip: '',
-  country: 'USA'
+  firstName: '',
+  middleName: '',
+  lastName: '',
+  email: ''
 })
 
 const initForm = () => {
-  if (user.value) {
-    profileForm.value.name = user.value.name || ''
-    profileForm.value.email = user.value.email || ''
+  profileForm.value = {
+    firstName: user.value?.firstName || '',
+    middleName: user.value?.middleName || '',
+    lastName: user.value?.lastName || '',
+    email: user.value?.email || ''
   }
 }
 
-if (user.value) {
-  initForm()
-}
+watch(user, initForm, { immediate: true })
 
 const startEditing = () => {
   initForm()
+  saveError.value = ''
   isEditing.value = true
 }
 
 const cancelEditing = () => {
   isEditing.value = false
+  saveError.value = ''
 }
 
 const saveProfile = async () => {
+  saveError.value = ''
   isSaving.value = true
-  await new Promise(resolve => setTimeout(resolve, 800))
-  
-  if (authStore.user) {
-    authStore.user.name = profileForm.value.name
-    authStore.user.email = profileForm.value.email
+
+  const payload: UpdateSelfProfileRequest = {
+    first_name: profileForm.value.firstName.trim() || null,
+    middle_name: profileForm.value.middleName.trim() || null,
+    last_name: profileForm.value.lastName.trim() || null
   }
-  
+
+  // The backend accepts an email only while the account has none.
+  if (!user.value?.email && profileForm.value.email.trim()) {
+    payload.email = profileForm.value.email.trim()
+  }
+
+  const result = await authStore.updateProfile(payload)
   isSaving.value = false
-  isEditing.value = false
+
+  if (result.success) {
+    isEditing.value = false
+  } else {
+    saveError.value = result.error || 'Failed to update profile'
+  }
 }
 
-const logout = () => {
-  authStore.logout()
+const logout = async () => {
+  await authStore.logout()
   router.push({ name: 'home' })
 }
 </script>
@@ -74,7 +86,7 @@ const logout = () => {
       </svg>
       <h2 class="text-xl font-semibold text-gray-900 mb-2">Please sign in</h2>
       <p class="text-gray-500 mb-6">Sign in to view and manage your profile</p>
-      <RouterLink to="/login">
+      <RouterLink :to="{ name: 'login', query: { redirect: '/profile' } }">
         <BaseButton>Sign In</BaseButton>
       </RouterLink>
     </div>
@@ -88,8 +100,8 @@ const logout = () => {
             </div>
             <div class="text-white">
               <h2 class="text-2xl font-bold">{{ user?.name }}</h2>
-              <p class="text-primary-200">{{ user?.email }}</p>
-              <p class="text-sm text-primary-300 mt-1">Member since {{ new Date(user?.createdAt).toLocaleDateString() }}</p>
+              <p class="text-primary-200">{{ user?.email || 'No email on file' }}</p>
+              <p class="text-sm text-primary-300 mt-1">Username: {{ user?.username }}</p>
             </div>
           </div>
         </div>
@@ -105,48 +117,34 @@ const logout = () => {
           <form v-if="isEditing" @submit.prevent="saveProfile" class="space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
               <BaseInput
-                v-model="profileForm.name"
-                label="Full Name"
-                placeholder="Your name"
+                v-model="profileForm.firstName"
+                label="First Name"
+                placeholder="Your first name"
+                required
+              />
+              <BaseInput
+                v-model="profileForm.middleName"
+                label="Middle Name"
+                placeholder="Your middle name"
+              />
+              <BaseInput
+                v-model="profileForm.lastName"
+                label="Last Name"
+                placeholder="Your last name"
+                required
               />
               <BaseInput
                 v-model="profileForm.email"
                 label="Email"
                 type="email"
                 placeholder="your@email.com"
-              />
-              <BaseInput
-                v-model="profileForm.phone"
-                label="Phone"
-                type="tel"
-                placeholder="(555) 123-4567"
-              />
-              <BaseInput
-                v-model="profileForm.address"
-                label="Address"
-                placeholder="123 Main Street"
-              />
-              <BaseInput
-                v-model="profileForm.city"
-                label="City"
-                placeholder="New York"
-              />
-              <BaseInput
-                v-model="profileForm.state"
-                label="State"
-                placeholder="NY"
-              />
-              <BaseInput
-                v-model="profileForm.zip"
-                label="ZIP Code"
-                placeholder="10001"
-              />
-              <BaseInput
-                v-model="profileForm.country"
-                label="Country"
-                disabled
+                :disabled="!!user?.email"
               />
             </div>
+            <p v-if="user?.email" class="text-sm text-gray-500">
+              Email is set and cannot be changed here.
+            </p>
+            <p v-if="saveError" class="text-sm text-red-600">{{ saveError }}</p>
             <div class="flex gap-3 pt-4">
               <BaseButton type="submit" :loading="isSaving">Save Changes</BaseButton>
               <BaseButton type="button" variant="ghost" @click="cancelEditing">Cancel</BaseButton>
@@ -163,12 +161,8 @@ const logout = () => {
               <p class="font-medium text-gray-900">{{ user?.email || '-' }}</p>
             </div>
             <div>
-              <p class="text-sm text-gray-500">Phone</p>
-              <p class="font-medium text-gray-900">{{ profileForm.phone || 'Not set' }}</p>
-            </div>
-            <div>
-              <p class="text-sm text-gray-500">Address</p>
-              <p class="font-medium text-gray-900">{{ profileForm.address || 'Not set' }}</p>
+              <p class="text-sm text-gray-500">Username</p>
+              <p class="font-medium text-gray-900">{{ user?.username || '-' }}</p>
             </div>
           </div>
         </div>
@@ -182,7 +176,7 @@ const logout = () => {
             class="flex items-center gap-3 p-4 rounded-lg border border-gray-200 hover:border-primary-300 hover:bg-primary-50 transition-colors"
           >
             <svg class="w-6 h-6 text-primary-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002 2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
             </svg>
             <span class="font-medium text-gray-900">My Orders</span>
           </RouterLink>

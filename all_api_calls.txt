@@ -2,6 +2,7 @@ src/api/http.ts: const response = await fetch(`${this.baseUrl}/api/v1/auth/refre
 src/api/http.ts: let response = await fetch(url, { ...restConfig, headers })
 src/api/http.ts: response = await fetch(url, { ...restConfig, headers })
 src/api/auth.ts: const response = await http.post<LoginResponse>( '/api/v1/auth/login/', credentials, { skipAuth: true } )
+src/api/auth.ts: const response = await http.post<RegisterResponse>( '/api/v1/auth/register/', data, { skipAuth: true } )
 src/api/auth.ts: await http.post('/api/v1/auth/logout/', { refresh: refreshToken })
 src/api/auth.ts: return http.get<UserProfile>('/api/v1/users/me/')
 src/api/auth.ts: return http.patch<UserProfile>('/api/v1/users/me/', data)

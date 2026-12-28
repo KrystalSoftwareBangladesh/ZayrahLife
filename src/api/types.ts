@@ -8,6 +8,47 @@ export interface LoginRequest {
   password: string
 }
 
+export interface RegisterRequest {
+  email: string
+  password: string
+  confirm_password: string
+  first_name: string
+  middle_name?: string
+  last_name?: string
+  phone: string
+}
+
+export interface RegisterResponseData {
+  id: number
+  user_id: number
+  email: string
+  first_name: string
+  last_name: string
+  middle_name: string
+  phone: string
+  customer_type: string
+  created_at: string
+  /** JWT access token — the same session an equivalent login would start. */
+  access: string
+  /** JWT refresh token. */
+  refresh: string
+}
+
+export interface RegisterResponse {
+  message: string
+  data: RegisterResponseData
+}
+
+export interface UpdateSelfProfileRequest {
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  username?: string
+  /** Accepted by the backend only while the account has none; never a change. */
+  email?: string
+  phone?: string
+}
+
 export interface TokenRefreshRequest {
   refresh: string
 }
