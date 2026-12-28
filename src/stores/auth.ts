@@ -3,10 +3,12 @@ import { ref, computed } from 'vue'
 import { authApi } from '@/api/auth'
 import type {
   ApiError,
+  PasswordResetConfirmPayload,
   RegisterRequest,
   UpdateSelfProfileRequest,
   UserProfile
 } from '@/api/types'
+import { formatApiError } from '@/utils/apiErrors'
 
 export interface StorefrontUser {
   id: number
@@ -16,6 +18,13 @@ export interface StorefrontUser {
   firstName: string | null
   middleName: string | null
   lastName: string | null
+}
+
+/** Result of an auth store action; `status` is the backend HTTP status on failure. */
+export interface AuthActionResult {
+  success: boolean
+  error?: string
+  status?: number
 }
 
 function toUser(profile: UserProfile): StorefrontUser {
@@ -36,25 +45,6 @@ function toUser(profile: UserProfile): StorefrontUser {
     middleName: profile.middle_name || null,
     lastName
   }
-}
-
-function formatAuthError(err: unknown, fallback: string): string {
-  const apiError = err as ApiError
-  const data = apiError?.data as Record<string, unknown> | undefined
-  const detail = data?.detail ?? data?.message
-
-  if (typeof detail === 'string' && detail.trim()) return detail
-
-  // Field-level validation errors: { errors: { field: [msg] } } or { field: [msg] }
-  const source = (data?.errors ?? data) as Record<string, unknown> | undefined
-  if (source && typeof source === 'object') {
-    for (const value of Object.values(source)) {
-      if (Array.isArray(value) && typeof value[0] === 'string') return value[0]
-      if (typeof value === 'string' && value.trim()) return value
-    }
-  }
-
-  return apiError?.message || fallback
 }
 
 export const useAuthStore = defineStore('auth', () => {
@@ -79,7 +69,7 @@ export const useAuthStore = defineStore('auth', () => {
       await fetchProfile()
       return { success: true }
     } catch (err) {
-      const message = formatAuthError(err, 'Invalid credentials')
+      const message = formatApiError(err, 'Invalid credentials')
       error.value = message
       return { success: false, error: message }
     } finally {
@@ -97,9 +87,43 @@ export const useAuthStore = defineStore('auth', () => {
       await fetchProfile()
       return { success: true }
     } catch (err) {
-      const message = formatAuthError(err, 'Registration failed')
+      const message = formatApiError(err, 'Registration failed')
       error.value = message
       return { success: false, error: message }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  /** Starts the forgot-password flow: sends the reset mail to `email`. */
+  async function requestPasswordReset(email: string): Promise<AuthActionResult> {
+    isLoading.value = true
+    error.value = null
+
+    try {
+      await authApi.requestPasswordReset({ email })
+      return { success: true }
+    } catch (err) {
+      const message = formatApiError(err, 'Failed to send the reset email')
+      error.value = message
+      return { success: false, error: message, status: (err as ApiError)?.status }
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  /** Completes the forgot-password flow with the uid/token from the emailed link. */
+  async function confirmPasswordReset(payload: PasswordResetConfirmPayload): Promise<AuthActionResult> {
+    isLoading.value = true
+    error.value = null
+
+    try {
+      await authApi.confirmPasswordReset(payload)
+      return { success: true }
+    } catch (err) {
+      const message = formatApiError(err, 'Failed to reset your password')
+      error.value = message
+      return { success: false, error: message, status: (err as ApiError)?.status }
     } finally {
       isLoading.value = false
     }
@@ -126,7 +150,7 @@ export const useAuthStore = defineStore('auth', () => {
       user.value = toUser(profile)
       return { success: true }
     } catch (err) {
-      const message = formatAuthError(err, 'Failed to update profile')
+      const message = formatApiError(err, 'Failed to update profile')
       error.value = message
       return { success: false, error: message }
     } finally {
@@ -169,6 +193,8 @@ export const useAuthStore = defineStore('auth', () => {
     isAuthenticated,
     login,
     register,
+    requestPasswordReset,
+    confirmPasswordReset,
     logout,
     updateProfile,
     restoreSession
