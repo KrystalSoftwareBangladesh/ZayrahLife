@@ -374,6 +374,36 @@ export interface ReviewCreateRequest {
   body: string
 }
 
+// ── Rating summaries & self-service password change (issue #85) ─
+// BEGIN issue#85 block
+
+/**
+ * Rating fields if a product payload ever embeds them. The live product
+ * payload carries none, so `review-summary` stays the source; a summary is
+ * only treated as known when the review count is a real positive number.
+ */
+export interface EmbeddedRatingSummary {
+  average_rating?: number | null
+  total_reviews?: number | null
+  /** Mapped view-model naming (`useProductStore` products). */
+  rating?: number | null
+  reviewCount?: number | null
+}
+
+/** POST /api/v1/users/me/change-password/ body. */
+export interface ChangePasswordRequest {
+  old_password: string
+  new_password: string
+}
+
+/** Short acknowledgement; no specific payload shape is relied upon. */
+export interface ChangePasswordResponse {
+  message?: string
+  detail?: string
+}
+
+// END issue#85 block
+
 // ── Product questions ───────────────────────────────────────────
 
 export type ProductQuestionSource = 'CUSTOMER' | 'STAFF'
