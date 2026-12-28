@@ -1538,6 +1538,192 @@ export interface CampaignProductListParams extends ProductListParams {
   campaign?: string
 }
 
+// ─── Product images (issue #92) ─────────────────────────────────────────────
+// One block: the `product-images` surface (gallery per product, upload /
+// bulk-upload, set-default, reorder, replace, delete and optimize).
+
+/** Product identity embedded in a gallery row. */
+export interface ProductImageProductSummary {
+  id: number
+  name: string
+  slug: string
+}
+
+export interface ProductImageDimensions {
+  width: number
+  height: number
+}
+
+/** Shared shape of a gallery row (`ProductImageListSerializer`) and the fuller detail payload. */
+export interface ProductImage {
+  id: number
+  image: string
+  image_small: string | null
+  image_medium: string | null
+  alt_text: string | null
+  display_order: number
+  is_default: boolean
+  width: number
+  height: number
+  created_at: string
+  /** Product summary in list rows; the product name string in detail rows. */
+  product?: string | ProductImageProductSummary
+}
+
+/** A gallery row from `GET /products/{id}/product-images/` and the library list. */
+export interface ProductImageList extends ProductImage {
+  product: ProductImageProductSummary
+}
+
+/** Detail payload from retrieve/upload/replace/set-default; `product` is the product name. */
+export interface ProductImageDetail extends ProductImage {
+  product: string
+  is_active: boolean
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+export interface ProductImageListParams {
+  /** Comma-separated product IDs and/or slugs. */
+  products?: string
+  is_high_resolution?: boolean
+  is_ratio_mismatch?: boolean
+  page?: number
+  page_size?: number
+}
+
+/** Multipart upload fields for `POST /product-images/`. */
+export interface ProductImageUploadRequest {
+  product: number
+  image: File
+  alt_text?: string
+  display_order?: number
+  is_default?: boolean
+}
+
+/** One indexed item of `POST /product-images/bulk-upload/` (`images[i][image]`, …). */
+export interface ProductImageBulkUploadItem {
+  image: File
+  alt_text?: string
+  display_order?: number
+  is_default?: boolean
+}
+
+/** JSON `PATCH` metadata update; `is_default: true` also unsets the previous default. */
+export interface ProductImageUpdateRequest {
+  alt_text?: string
+  display_order?: number
+  is_default?: boolean
+}
+
+export interface ProductImageOptimization {
+  optimized: boolean
+  message?: string
+  original_dimensions: ProductImageDimensions
+  optimized_dimensions: ProductImageDimensions
+  original_size: number
+  optimized_size: number
+}
+
+export type ProductImageOptimizationStatus = 'optimized' | 'skipped' | 'failed' | 'not_found'
+
+export interface ProductImageBulkOptimizationEntry {
+  id: number
+  status: ProductImageOptimizationStatus
+  message?: string
+  original_dimensions?: ProductImageDimensions
+  optimized_dimensions?: ProductImageDimensions
+  original_size?: number
+  optimized_size?: number
+  optimized?: boolean
+}
+
+export interface ProductImageBulkOptimization {
+  total: number
+  optimized: number
+  skipped: number
+  failed: number
+  not_found: number
+  results: ProductImageBulkOptimizationEntry[]
+}
+
+export interface ProductImageBulkOptimizationRun {
+  run_id: string
+  queued: number
+}
+
+export interface ProductImageBulkOptimizationStatus {
+  run_id: string
+  total: number
+  processed: number
+  optimized: number
+  skipped: number
+  failed: number
+  not_found: number
+  completed: boolean
+  results: ProductImageBulkOptimizationEntry[]
+}
+
+/** Accepted with `202`; poll the status endpoint with the returned `run_id`. */
+export interface ProductImageResolutionRecalc {
+  run_id: string
+  queued: number
+  batches: number
+}
+
+export interface ProductImageResolutionRecalcStatus {
+  run_id: string
+  total: number
+  processed: number
+  updated: number
+  failed: number
+  completed: boolean
+}
+
+export interface ProductImageSummary {
+  total_products: number
+  total_product_images: number
+  high_resolution_images: number
+  ratio_mismatch_images: number
+}
+// ─── End product images (issue #92) ─────────────────────────────────────────
+// ── Public order tracking (issue#93) ────────────────────────────
+// (one delimited block for the public track-by-invoice endpoint; see src/api/orders.ts)
+
+export interface TrackedOrderItem {
+  product_name: string
+  variant_name: string | null
+  sku: string | null
+  quantity: number
+  unit_price: string | number
+  line_total: string | number
+}
+
+/** Shipping method as snapshotted onto the sale when it was placed. */
+export interface TrackedShippingMethodSnapshot {
+  name?: string | null
+  code?: string | null
+}
+
+/** `GET /api/v1/sales/track/{invoice_number}/` — public, whitelisted fields only. */
+export interface TrackedOrder {
+  invoice_number: string
+  sale_date: string
+  created_at: string
+  status: string
+  status_label: string
+  subtotal_amount: string | number
+  discount_amount: string | number
+  tax_amount: string | number
+  shipping_amount: string | number
+  total_amount: string | number
+  shipping_method_snapshot: TrackedShippingMethodSnapshot | string | null
+  items: TrackedOrderItem[]
+}
+
+// ── End public order tracking (issue#93) ─────────────────────────
+
 export interface ApiError {
   message: string
   status: number
@@ -1680,3 +1866,44 @@ export interface CmsPageListParams {
   page_size?: number
   search?: string
 }
+// ── Account verification & contact preferences (issue #95) ──────
+// (one delimited block for the email/phone verification endpoints —
+// src/api/verification.ts — and the promotional-SMS preference,
+// which lives with the customer API in src/api/customers.ts)
+
+export interface EmailVerificationStatus {
+  /** `null` when the account has no email address. */
+  email: string | null
+  email_verified: boolean
+}
+
+export interface PhoneVerificationStatus {
+  /** `null` when the account has no phone number. */
+  phone: string | null
+  phone_verified: boolean
+}
+
+/** Confirms the latest code sent to the account's phone. */
+export interface PhoneVerificationConfirmRequest {
+  /** The 6-digit code from the verification SMS. */
+  code: string
+}
+
+/** The verification POSTs answer with a simple message envelope. */
+export interface VerificationMessageResponse {
+  message?: string
+}
+
+/** The signed-in customer's own promotional-SMS preference. */
+export interface SmsMarketingPreferences {
+  sms_marketing_opt_out: boolean
+  /** ISO timestamp of the last change; `null` when never changed. */
+  sms_marketing_changed_at: string | null
+  /** `CUSTOMER` or `STAFF`; `''` when never changed. */
+  sms_marketing_changed_by: 'CUSTOMER' | 'STAFF' | ''
+}
+
+export interface SmsMarketingPreferencesUpdate {
+  sms_marketing_opt_out: boolean
+}
+// ── End account verification & contact preferences (issue #95) ──

@@ -73,6 +73,11 @@ const routes = [
     meta: { requiresAuth: true }
   },
   {
+    path: '/track-order',
+    name: 'track-order',
+    component: () => import('@/pages/TrackOrderPage.vue')
+  },
+  {
     path: '/profile',
     name: 'profile',
     component: () => import('@/pages/ProfilePage.vue'),
