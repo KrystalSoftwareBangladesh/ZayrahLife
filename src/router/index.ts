@@ -77,6 +77,19 @@ const routes = [
     name: 'track-order',
     component: () => import('@/pages/TrackOrderPage.vue')
   },
+  // ── Blog & account routes (issues #105/#107) — one delimited cluster ──
+  // BEGIN blog-account routes
+  {
+    path: '/blog',
+    name: 'blog',
+    component: () => import('@/pages/blog/BlogListPage.vue')
+  },
+  {
+    path: '/blog/:slug',
+    name: 'blog-post',
+    component: () => import('@/pages/blog/BlogPostPage.vue')
+  },
+  // END blog-account routes
   {
     path: '/profile',
     name: 'profile',
