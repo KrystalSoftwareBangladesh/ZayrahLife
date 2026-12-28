@@ -1543,3 +1543,140 @@ export interface ApiError {
   status: number
   data?: unknown
 }
+
+// ── Banners & CMS pages ─────────────────────────────────────────
+// (one delimited block for the campaign link pickers; see
+// src/api/banners.ts and src/api/cms.ts)
+
+/** Staff row of `GET /api/v1/banners/`. */
+export interface Banner {
+  id: number
+  /** Placement id. */
+  placement: number
+  title: string
+  subtitle: string
+  image: string
+  mobile_image: string | null
+  cta_text: string
+  cta_url: string
+  display_order: number
+  is_active: boolean
+  start_at: string | null
+  end_at: string | null
+  deleted_at: string | null
+  created_by: number | null
+  updated_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Row of `GET /api/v1/banners/available/` — a banner not yet used by a campaign. */
+export interface BannerStorefront {
+  id: number
+  title: string
+  subtitle: string
+  image: string
+  mobile_image: string | null
+  cta_text: string
+  cta_url: string
+  display_order: number
+}
+
+/** Row of `GET /api/v1/placements/` — where on the storefront a banner shows. */
+export interface BannerPlacement {
+  id: number
+  name: string
+  code: string
+  description: string
+  is_active: boolean
+  deleted_at: string | null
+  created_at: string
+  updated_at: string
+}
+
+/**
+ * `POST /api/v1/banners/` — sent as `multipart/form-data` because the image
+ * fields are files; `placement` and `image` are required.
+ */
+export interface BannerCreateRequest {
+  placement: number
+  image: File
+  title?: string
+  subtitle?: string
+  mobile_image?: File
+  cta_text?: string
+  cta_url?: string
+  display_order?: number
+  is_active?: boolean
+  start_at?: string | null
+  end_at?: string | null
+}
+
+/** `PATCH /api/v1/banners/{id}/`, also multipart; omitted fields keep their stored value. */
+export type BannerUpdateRequest = Partial<BannerCreateRequest>
+
+export interface BannerPlacementRequest {
+  name: string
+  code: string
+  description?: string
+  is_active?: boolean
+}
+
+export interface BannerReorderItem {
+  id: number
+  display_order: number
+}
+
+/** `POST /api/v1/banners/reorder/` — the new order of one placement's banners. */
+export interface BannerReorderRequest {
+  placement: number
+  banners: BannerReorderItem[]
+}
+
+export interface BannerReorderResponse {
+  detail: string
+}
+
+export interface BannerListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+  placement?: number
+  placement_code?: string
+}
+
+export interface PlacementListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+}
+
+/** Staff row of `GET /api/v1/cms/pages/` (drafts included; needs `view_cmspage`). */
+export interface CmsPageListRow {
+  id: number
+  title: string
+  slug: string
+  url_path: string
+  template_key: string
+  live: boolean
+  has_unpublished_changes: boolean
+  archived_at: string | null
+  last_published_at: string | null
+}
+
+/** A CMS page row (published) as the campaign `cms_page` picker shows it. */
+export interface CmsPageSummary {
+  id: number
+  title: string
+  slug: string
+  /** Resolved tree path — `url_path` on the staff rows, `path` on the public ones. */
+  path: string
+}
+
+export interface CmsPageListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
