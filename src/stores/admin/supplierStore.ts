@@ -10,8 +10,12 @@ import type {
   SupplierPaymentType,
   SupplierUpdateRequest
 } from '@/api/types'
+import { ADMIN_PERMISSIONS, useAdminPermissions } from '@/composables/useAdminPermissions'
 
 export const useSupplierStore = defineStore('adminSuppliers', () => {
+  // Permission seam for destructive actions (see useAdminPermissions docs).
+  const { can } = useAdminPermissions()
+
   const suppliers = ref<SupplierList[]>([])
   const currentSupplier = ref<SupplierDetail | null>(null)
   // No mock purchase-order seed: purchase orders live behind the purchases API
@@ -113,6 +117,11 @@ export const useSupplierStore = defineStore('adminSuppliers', () => {
   }
 
   async function deleteSupplier(id: number): Promise<boolean> {
+    if (!can(ADMIN_PERMISSIONS.deleteSupplier)) {
+      error.value = 'You do not have permission to delete suppliers.'
+      return false
+    }
+
     loading.value = true
     error.value = null
 

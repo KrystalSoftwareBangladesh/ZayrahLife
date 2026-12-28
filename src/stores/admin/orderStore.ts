@@ -19,6 +19,7 @@ import type {
   SaleStatusesResponse,
   SaleUpdateRequest
 } from '@/api/types'
+import { ADMIN_PERMISSIONS, useAdminPermissions } from '@/composables/useAdminPermissions'
 import { humanizeStatusLabel, normalizeStatusValue, statusValuesMatch } from '@/utils/status'
 
 interface OrderFilters {
@@ -285,6 +286,9 @@ function buildCreatePayload(data: NewOrder, customerId: number, items: SaleItemC
 }
 
 export const useOrderStore = defineStore('adminOrders', () => {
+  // Permission seam for destructive actions (see useAdminPermissions docs).
+  const { can } = useAdminPermissions()
+
   // No mock seed: the list starts empty and only ever contains rows fetched
   // from (or explicitly saved against) the sales API, so the admin never shows
   // fabricated orders while data is loading.
@@ -589,6 +593,11 @@ export const useOrderStore = defineStore('adminOrders', () => {
   }
 
   async function cancelOrder(identifier: string): Promise<boolean> {
+    if (!can(ADMIN_PERMISSIONS.changeSale)) {
+      error.value = 'You do not have permission to cancel orders.'
+      return false
+    }
+
     const nextStatus = statusOptions.value.find(option => statusValuesMatch(option.value, 'CANCELLED'))
     if (!nextStatus) return false
     return updateOrderStatus(identifier, nextStatus.value)
@@ -760,6 +769,11 @@ export const useOrderStore = defineStore('adminOrders', () => {
   async function deleteOrder(identifier: string): Promise<boolean> {
     const index = orders.value.findIndex(order => order.apiId === identifier || order.id === identifier)
     if (index < 0) return false
+
+    if (!can(ADMIN_PERMISSIONS.deleteSale)) {
+      error.value = 'You do not have permission to delete orders.'
+      return false
+    }
 
     if (!canDeleteOrder(identifier)) {
       error.value = 'Only pending orders can be deleted.'
