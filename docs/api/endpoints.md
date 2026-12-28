@@ -5,9 +5,9 @@ This document is the authoritative inventory of all API operations integrated in
 ## Summary Statistics
 | Metric | Value |
 |---|---|
-| Total Unique Operations | 62 |
+| Total Unique Operations | 63 |
 | GET | 24 |
-| POST | 16 |
+| POST | 17 |
 | PATCH | 11 |
 | DELETE | 10 |
 | PUT | 1 |
@@ -30,10 +30,11 @@ This document is the authoritative inventory of all API operations integrated in
 | Endpoint | Method | Domain | Service |
 |---|---|---|---|
 | `/api/v1/auth/login/` | POST | Auth | `authApi.login` (via `HttpClient`) |
+| `/api/v1/auth/register/` | POST | Auth | `authApi.register` |
 | `/api/v1/auth/logout/` | POST | Auth | `authApi.logout` (via `HttpClient`) |
 | `/api/v1/auth/refresh/` | POST | Auth | `HttpClient` (internal, on 401) |
 | `/api/v1/users/me/` | GET | Auth | `authApi.getProfile` |
-| `/api/v1/users/me/` | PATCH | Auth | `authApi.updateProfile` (defined; no caller yet) |
+| `/api/v1/users/me/` | PATCH | Auth | `authApi.updateProfile` |
 | `/api/v1/customers/` | GET | Customers | `customersApi.list` |
 | `/api/v1/customers/` | POST | Customers | `customersApi.create` |
 | `/api/v1/customers/{id}/` | GET | Customers | `customersApi.getById` |
@@ -98,9 +99,17 @@ This document is the authoritative inventory of all API operations integrated in
 
 #### Login
 - **Endpoint**: `/api/v1/auth/login/` — `POST` (`skipAuth: true`)
-- **Request Body**: `{ credential, password }` (`LoginRequest`)
+- **Request Body**: `{ credential, password }` (`LoginRequest`); the credential is an email, a username or a phone number.
 - **Response Structure**: `{ access, refresh }` — both tokens are stored in `localStorage`, then `GET /api/v1/users/me/` loads the profile.
-- **Used By**: `useAdminAuthStore.login` → `/admin/login` (`AdminLoginPage.vue`). The admin route guard in [`src/admin/router/index.ts`](../../src/admin/router/index.ts) requires an authenticated admin.
+- **Used By**:
+  - `useAdminAuthStore.login` → `/admin/login` (`AdminLoginPage.vue`). The admin route guard in [`src/admin/router/index.ts`](../../src/admin/router/index.ts) requires an authenticated admin.
+  - `useAuthStore.login` (storefront) → `/login` (`LoginPage.vue`), which forwards the email as the credential and honours the `?redirect=` query.
+
+#### Register
+- **Endpoint**: `/api/v1/auth/register/` — `POST` (`skipAuth: true`)
+- **Request Body** (`RegisterRequest`): `{ email, password, confirm_password, first_name, middle_name?, last_name?, phone }`
+- **Response Structure**: `RegisterResponse` — `{ message, data: { id, user_id, email, first_name, middle_name, last_name, phone, customer_type, created_at, access, refresh } }`. The response starts the same session a login would, so both tokens are stored immediately.
+- **Used By**: `useAuthStore.register` → `/register` (`RegisterPage.vue`).
 
 #### Logout
 - **Endpoint**: `/api/v1/auth/logout/` — `POST`
@@ -114,8 +123,12 @@ This document is the authoritative inventory of all API operations integrated in
 
 #### Get / Update Current User
 - **Endpoint**: `/api/v1/users/me/` — `GET` (`authApi.getProfile`) and `PATCH` (`authApi.updateProfile`)
+- **Request Body** (`UpdateSelfProfileRequest`): `{ first_name?, middle_name?, last_name?, username?, email?, phone? }` — `email`/`phone` are accepted by the backend only while the account has none.
 - **Response Structure**: `UserProfile` — `{ id, full_name, first_name, middle_name, last_name, email, username, groups }`
-- **Used By**: `useAdminAuthStore.fetchProfile` (after login and on session restore; the profile is cached in `localStorage['adminUser']`). Admin privileges are derived from `groups` (`isAdmin` checks `groups.includes(1)`). `authApi.updateProfile` currently has no caller.
+- **Used By**:
+  - Admin: `useAdminAuthStore.fetchProfile` (after login and on session restore; the profile is cached in `localStorage['adminUser']`). Admin privileges are derived from `groups` (`isAdmin` checks `groups.includes(1)`).
+  - Storefront: `useAuthStore` (`src/stores/auth.ts`) loads the session profile (`restoreSession` on first protected navigation) and saves profile edits from `/profile` (`ProfilePage.vue`).
+- **Not integrated**: `/api/v1/auth/password-reset/request/` and `/api/v1/auth/password-reset/confirm/` (planned follow-up).
 
 ### Domain: Customers (`src/api/customers.ts`)
 
@@ -295,8 +308,7 @@ This document is the authoritative inventory of all API operations integrated in
 
 These features are intentionally mock/local today; no endpoint is called for them:
 
-- **Storefront account** ([`src/stores/auth.ts`](../../src/stores/auth.ts)): login/register are client-side simulations (`LoginPage.vue`, `RegisterPage.vue`, `ProfilePage.vue`). The real auth API is only used by the admin side.
-- **Cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): in-memory items with hardcoded shipping/tax rules (`CartPage.vue`, `CheckoutPage.vue`, `ProductCard.vue`, `AppHeader.vue`).
+- **Cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): in-memory items with hardcoded shipping/tax rules (`CartPage.vue`, `CheckoutPage.vue`, `ProductCard.vue`, `AppHeader.vue`). A server-side cart is a later integration phase.
 - **Marketing campaigns** ([`src/stores/admin/campaignStore.ts`](../../src/stores/admin/campaignStore.ts)): backed by [`src/mock/admin/campaigns.ts`](../../src/mock/admin/campaigns.ts).
 - **Task board** ([`src/stores/admin/taskStore.ts`](../../src/stores/admin/taskStore.ts)): backed by [`src/mock/admin/tasks.ts`](../../src/mock/admin/tasks.ts).
 - **Seeded sample rows**: storefront orders (`src/mock/orders.ts`) and admin orders (`src/mock/admin/orders.ts`) seed the stores before the first successful fetch; `supplierStore` keeps a local `purchaseOrders` list seeded from `src/mock/admin/suppliers.ts`. A checkout that cannot map customer/variants keeps the order **locally only** (`isLocalOnly`).
@@ -317,7 +329,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 | `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants` |
 | `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (local), `useOrderStore` (customers + sales on checkout) |
 | `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (sales) |
-| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (local mock) |
+| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`) |
 
 ### Admin (`/admin/*`, lazy-loaded, guarded by `meta.requiresAuth` in [`src/admin/router/index.ts`](../../src/admin/router/index.ts))
 | Route | Page | API-backed stores |
