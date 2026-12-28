@@ -22,7 +22,7 @@ import {
   type TaskPriority,
   type TaskStatus
 } from '@/mock/admin/tasks'
-import { useTaskStore } from '@/stores/admin/taskStore'
+import { useTaskStore, TASK_BOARD_IS_DEMO } from '@/stores/admin/taskStore'
 
 type ViewMode = 'board' | 'backlog'
 type DepartmentFilter = TaskDepartment | 'all'
@@ -63,6 +63,9 @@ interface SpaceForm {
 }
 
 const taskStore = useTaskStore()
+
+// The board is local demo data (no tasks API exists yet) — see useTaskStore.
+const isDemoBoard = computed(() => TASK_BOARD_IS_DEMO)
 
 const viewMode = ref<ViewMode>('board')
 const isCreateModalOpen = ref(false)
@@ -837,6 +840,30 @@ function submitSpaceForm() {
 
 <template>
   <div class="space-y-6">
+    <section
+      v-if="isDemoBoard"
+      class="rounded-3xl border border-amber-200 bg-amber-50 p-5 shadow-sm"
+      aria-label="Demo data notice"
+    >
+      <div class="flex items-start gap-3">
+        <span
+          class="inline-flex items-center rounded-full bg-amber-500 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-white"
+        >
+          Demo / local data
+        </span>
+        <div>
+          <h2 class="text-sm font-semibold text-amber-900">
+            This board is a local demo — not backend data
+          </h2>
+          <p class="mt-1 text-sm leading-6 text-amber-800">
+            There is no tasks API in the backend. Spaces, sprints and tasks here are seeded local
+            demo data kept in browser memory only. Anything you create, move or delete is not
+            persisted — the board resets to its seeded state when you reload the page.
+          </p>
+        </div>
+      </div>
+    </section>
+
     <div class="grid gap-6 xl:grid-cols-[320px_minmax(0,1fr)]">
       <aside class="space-y-6">
         <section class="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -976,6 +1003,12 @@ function submitSpaceForm() {
                   class="inline-flex items-center rounded-full bg-primary-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-primary-700"
                 >
                   {{ currentSpace?.key || 'SPACE' }}
+                </span>
+                <span
+                  v-if="isDemoBoard"
+                  class="inline-flex items-center rounded-full bg-amber-100 px-3 py-1 text-xs font-semibold uppercase tracking-[0.18em] text-amber-700"
+                >
+                  Demo data
                 </span>
                 <span
                   class="inline-flex items-center rounded-full bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600"

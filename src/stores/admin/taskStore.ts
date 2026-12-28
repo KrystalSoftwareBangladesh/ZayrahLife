@@ -15,6 +15,18 @@ import {
   type TaskStatus
 } from '@/mock/admin/tasks'
 
+/**
+ * Tasks board data source: LOCAL DEMO ONLY.
+ *
+ * There is no tasks API in the backend. The board is seeded from
+ * `src/mock/admin/tasks.ts` and lives entirely in browser memory inside this
+ * store: tasks, sprints and spaces created or edited here are never persisted
+ * and reset on page reload. The tasks page labels the board as demo data
+ * accordingly — keep that labelling honest if this store is ever wired to a
+ * real API.
+ */
+export const TASK_BOARD_IS_DEMO = true
+
 interface CreateTaskPayload {
   title: string
   description: string
