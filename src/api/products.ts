@@ -1,11 +1,12 @@
 import http from './http'
 import type {
+  CampaignProductListParams,
   PaginatedResponse,
+  ProductBrandRef,
   ProductCreateRequest,
   ProductCreateUpdateResponse,
   ProductDetail,
   ProductList,
-  ProductListParams,
   ProductUpdateRequest,
   ProductVariantCreateRequest,
   ProductVariantList,
@@ -13,13 +14,14 @@ import type {
   ProductVariantUpdateRequest
 } from './types'
 
-function buildProductQueryString(params: ProductListParams): string {
+function buildProductQueryString(params: CampaignProductListParams): string {
   const query = new URLSearchParams()
 
   if (params.page) query.set('page', String(params.page))
   if (params.page_size) query.set('page_size', String(params.page_size))
   if (params.search) query.set('search', params.search)
   if (params.category !== undefined) query.set('category', String(params.category))
+  if (params.campaign) query.set('campaign', params.campaign)
 
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
@@ -38,7 +40,7 @@ function buildVariantQueryString(params: ProductVariantListParams): string {
 }
 
 export const productsApi = {
-  async list(params: ProductListParams = {}): Promise<PaginatedResponse<ProductList>> {
+  async list(params: CampaignProductListParams = {}): Promise<PaginatedResponse<ProductList>> {
     const queryString = buildProductQueryString(params)
     return http.get<PaginatedResponse<ProductList>>(`/api/v1/products/${queryString}`)
   },
@@ -76,6 +78,18 @@ export const productVariantsApi = {
 
   async delete(id: number): Promise<void> {
     return http.delete(`/api/v1/product-variants/${id}/`)
+  }
+}
+
+/** Brands (product domain); used e.g. for campaign selection pickers. */
+export const brandsApi = {
+  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<ProductBrandRef>> {
+    const query = new URLSearchParams()
+    if (params.page) query.set('page', String(params.page))
+    if (params.page_size) query.set('page_size', String(params.page_size))
+    if (params.search) query.set('search', params.search)
+    const queryStr = query.toString()
+    return http.get<PaginatedResponse<ProductBrandRef>>(`/api/v1/brands/${queryStr ? `?${queryStr}` : ''}`)
   }
 }
 
