@@ -108,6 +108,11 @@ const adminRoutes = [
         name: 'admin-attributes',
         component: () => import('@/admin/pages/AdminAttributesPage.vue')
       },
+      {
+        path: 'analytics',
+        name: 'admin-analytics',
+        component: () => import('@/admin/pages/AdminAnalyticsPage.vue')
+      },
       // ── End admin platform cluster ────────────────────────────────
     ]
   }

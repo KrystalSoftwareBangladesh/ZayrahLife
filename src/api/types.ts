@@ -2092,3 +2092,59 @@ export interface AttributeValueUpdateRequest {
   display_order?: number
 }
 // END issue#116 block
+
+// ── Analytics (issue #118) ─────────────────────────────────────
+// BEGIN issue#118 block
+// (one delimited block for the analytics surface — src/api/analytics.ts)
+
+/** `POST /api/v1/analytics/heartbeat/` body. */
+export interface VisitorHeartbeatRequest {
+  /** Client-generated, non-persistent id (sessionStorage); 1–64 chars. */
+  session_id: string
+}
+
+/** `GET /api/v1/analytics/live-visitors/` payload (`{ success, data }`). */
+export interface LiveVisitorsReport {
+  /** Distinct visitor sessions with a heartbeat in the last 90 seconds. */
+  count: number
+  as_of: string
+}
+
+export interface TrafficPeriod {
+  days: number
+  start_date: string
+  end_date: string
+}
+
+export interface TrafficChannel {
+  channel: string
+  sessions: number
+}
+
+export interface TrafficCountry {
+  country: string
+  sessions: number
+}
+
+/**
+ * `GET /api/v1/analytics/traffic/?days=` payload (GA4). `configured:
+ * false` — answered with HTTP 503 — is real data ("not connected"),
+ * not an error state; `error` then carries the reason.
+ */
+export interface TrafficReport {
+  configured: boolean
+  error?: string | null
+  period: TrafficPeriod
+  total_sessions: number
+  /** Percentage (0–100, two decimals). */
+  conversion_rate: number
+  channels: TrafficChannel[]
+  countries: TrafficCountry[]
+}
+
+/** Both analytics reports answer wrapped in `{ success, data }`. */
+export interface AnalyticsEnvelope<T> {
+  success: boolean
+  data: T
+}
+// END issue#118 block
