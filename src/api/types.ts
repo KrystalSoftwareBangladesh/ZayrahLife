@@ -1538,6 +1538,157 @@ export interface CampaignProductListParams extends ProductListParams {
   campaign?: string
 }
 
+// ─── Product images (issue #92) ─────────────────────────────────────────────
+// One block: the `product-images` surface (gallery per product, upload /
+// bulk-upload, set-default, reorder, replace, delete and optimize).
+
+/** Product identity embedded in a gallery row. */
+export interface ProductImageProductSummary {
+  id: number
+  name: string
+  slug: string
+}
+
+export interface ProductImageDimensions {
+  width: number
+  height: number
+}
+
+/** Shared shape of a gallery row (`ProductImageListSerializer`) and the fuller detail payload. */
+export interface ProductImage {
+  id: number
+  image: string
+  image_small: string | null
+  image_medium: string | null
+  alt_text: string | null
+  display_order: number
+  is_default: boolean
+  width: number
+  height: number
+  created_at: string
+  /** Product summary in list rows; the product name string in detail rows. */
+  product?: string | ProductImageProductSummary
+}
+
+/** A gallery row from `GET /products/{id}/product-images/` and the library list. */
+export interface ProductImageList extends ProductImage {
+  product: ProductImageProductSummary
+}
+
+/** Detail payload from retrieve/upload/replace/set-default; `product` is the product name. */
+export interface ProductImageDetail extends ProductImage {
+  product: string
+  is_active: boolean
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+export interface ProductImageListParams {
+  /** Comma-separated product IDs and/or slugs. */
+  products?: string
+  is_high_resolution?: boolean
+  is_ratio_mismatch?: boolean
+  page?: number
+  page_size?: number
+}
+
+/** Multipart upload fields for `POST /product-images/`. */
+export interface ProductImageUploadRequest {
+  product: number
+  image: File
+  alt_text?: string
+  display_order?: number
+  is_default?: boolean
+}
+
+/** One indexed item of `POST /product-images/bulk-upload/` (`images[i][image]`, …). */
+export interface ProductImageBulkUploadItem {
+  image: File
+  alt_text?: string
+  display_order?: number
+  is_default?: boolean
+}
+
+/** JSON `PATCH` metadata update; `is_default: true` also unsets the previous default. */
+export interface ProductImageUpdateRequest {
+  alt_text?: string
+  display_order?: number
+  is_default?: boolean
+}
+
+export interface ProductImageOptimization {
+  optimized: boolean
+  message?: string
+  original_dimensions: ProductImageDimensions
+  optimized_dimensions: ProductImageDimensions
+  original_size: number
+  optimized_size: number
+}
+
+export type ProductImageOptimizationStatus = 'optimized' | 'skipped' | 'failed' | 'not_found'
+
+export interface ProductImageBulkOptimizationEntry {
+  id: number
+  status: ProductImageOptimizationStatus
+  message?: string
+  original_dimensions?: ProductImageDimensions
+  optimized_dimensions?: ProductImageDimensions
+  original_size?: number
+  optimized_size?: number
+  optimized?: boolean
+}
+
+export interface ProductImageBulkOptimization {
+  total: number
+  optimized: number
+  skipped: number
+  failed: number
+  not_found: number
+  results: ProductImageBulkOptimizationEntry[]
+}
+
+export interface ProductImageBulkOptimizationRun {
+  run_id: string
+  queued: number
+}
+
+export interface ProductImageBulkOptimizationStatus {
+  run_id: string
+  total: number
+  processed: number
+  optimized: number
+  skipped: number
+  failed: number
+  not_found: number
+  completed: boolean
+  results: ProductImageBulkOptimizationEntry[]
+}
+
+/** Accepted with `202`; poll the status endpoint with the returned `run_id`. */
+export interface ProductImageResolutionRecalc {
+  run_id: string
+  queued: number
+  batches: number
+}
+
+export interface ProductImageResolutionRecalcStatus {
+  run_id: string
+  total: number
+  processed: number
+  updated: number
+  failed: number
+  completed: boolean
+}
+
+export interface ProductImageSummary {
+  total_products: number
+  total_product_images: number
+  high_resolution_images: number
+  ratio_mismatch_images: number
+}
+// ─── End product images (issue #92) ─────────────────────────────────────────
+
 export interface ApiError {
   message: string
   status: number
