@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAddressStore } from '@/stores/addresses'
+import { useContactVerification } from '@/composables/useContactVerification'
 import { usersApi } from '@/api/users'
 import type { UpdateSelfProfileRequest, CustomerAddress, CustomerAddressCreateRequest } from '@/api/types'
 import AddressForm from '@/components/account/AddressForm.vue'
@@ -31,8 +32,43 @@ const addressError = ref('')
 const shippingAddresses = computed(() => addressStore.shippingAddresses)
 const billingAddresses = computed(() => addressStore.billingAddresses)
 
+const {
+  emailStatus,
+  emailLoading,
+  emailSending,
+  emailError,
+  emailSuccess,
+  emailVerified,
+  phoneStatus,
+  phoneLoading,
+  phoneSending,
+  phoneConfirming,
+  phoneError,
+  phoneSuccess,
+  phoneVerified,
+  codeFormOpen,
+  code,
+  codeError,
+  smsPreferences,
+  smsLoading,
+  smsSaving,
+  smsError,
+  smsSuccess,
+  smsChangedByLabel,
+  smsOptIn,
+  load: loadContactVerification,
+  sendEmailVerification,
+  sendPhoneCode,
+  openCodeForm,
+  closeCodeForm,
+  confirmPhoneCode
+} = useContactVerification()
+
 onMounted(() => {
-  if (authStore.isAuthenticated) void addressStore.fetchAddresses()
+  if (authStore.isAuthenticated) {
+    void addressStore.fetchAddresses()
+    void loadContactVerification()
+  }
 })
 
 const profileForm = ref({
@@ -136,6 +172,12 @@ const formatAddressLine = (address: CustomerAddress) => {
 
 const formatAddressLocality = (address: CustomerAddress) => {
   return [address.city, address.state, address.postcode].filter(Boolean).join(', ')
+}
+
+const formatPreferenceDate = (value: string | null) => {
+  return value
+    ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+    : ''
 }
 
 // ── Change password (self-service) ──────────────────────────────
@@ -295,6 +337,146 @@ const submitPasswordChange = async () => {
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-semibold text-gray-900">Email Verification</h3>
+          <span
+            v-if="emailStatus"
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+            :class="emailVerified ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'"
+          >
+            {{ emailVerified ? 'Verified' : 'Not verified' }}
+          </span>
+        </div>
+
+        <div v-if="emailLoading && !emailStatus" class="text-gray-500">Loading verification status…</div>
+
+        <template v-else-if="emailStatus">
+          <p v-if="emailStatus.email" class="font-medium text-gray-900">{{ emailStatus.email }}</p>
+          <p v-else class="text-gray-600">
+            No email address is on file for this account.
+            <span class="block text-sm text-gray-500 mt-1">
+              Add one with Edit Profile above — email verification needs an address on file.
+            </span>
+          </p>
+
+          <p v-if="emailVerified" class="mt-3 text-sm text-green-700">
+            Your email address is verified.
+          </p>
+
+          <template v-else-if="emailStatus.email">
+            <p class="mt-2 text-sm text-gray-500">
+              Verification happens through a link sent to your email address.
+            </p>
+            <div class="mt-3">
+              <BaseButton size="sm" :loading="emailSending" @click="sendEmailVerification">
+                Send verification
+              </BaseButton>
+            </div>
+          </template>
+
+          <p v-if="emailSuccess" class="mt-3 text-sm text-green-600">{{ emailSuccess }}</p>
+          <p v-if="emailError" class="mt-3 text-sm text-red-600">{{ emailError }}</p>
+        </template>
+
+        <p v-else-if="emailError" class="text-sm text-red-600">{{ emailError }}</p>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm p-6">
+        <div class="flex items-center justify-between mb-4">
+          <h3 class="text-lg font-semibold text-gray-900">Phone Verification</h3>
+          <span
+            v-if="phoneStatus"
+            class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium"
+            :class="phoneVerified ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'"
+          >
+            {{ phoneVerified ? 'Verified' : 'Not verified' }}
+          </span>
+        </div>
+
+        <div v-if="phoneLoading && !phoneStatus" class="text-gray-500">Loading verification status…</div>
+
+        <template v-else-if="phoneStatus">
+          <p v-if="phoneStatus.phone" class="font-medium text-gray-900">{{ phoneStatus.phone }}</p>
+          <p v-else class="text-gray-600">
+            No phone number is on file for this account.
+            <span class="block text-sm text-gray-500 mt-1">
+              Verification codes can't be sent until a phone number is added to your account.
+            </span>
+          </p>
+
+          <p v-if="phoneVerified" class="mt-3 text-sm text-green-700">
+            Your phone number is verified.
+          </p>
+
+          <template v-else-if="phoneStatus.phone">
+            <p class="mt-2 text-sm text-gray-500">
+              We'll text a 6-digit code to the number above. It expires 10 minutes after it is sent.
+            </p>
+            <div class="mt-3 flex flex-wrap gap-3">
+              <BaseButton size="sm" :loading="phoneSending" @click="sendPhoneCode">
+                Send code
+              </BaseButton>
+              <BaseButton size="sm" variant="outline" @click="openCodeForm">
+                Enter code
+              </BaseButton>
+            </div>
+
+            <form v-if="codeFormOpen" class="mt-4 max-w-xs space-y-3" @submit.prevent="confirmPhoneCode">
+              <BaseInput
+                v-model="code"
+                label="Verification code"
+                placeholder="6-digit code"
+                required
+                :disabled="phoneConfirming"
+                :error="codeError"
+              />
+              <div class="flex gap-3">
+                <BaseButton type="submit" size="sm" :loading="phoneConfirming">Confirm code</BaseButton>
+                <BaseButton type="button" size="sm" variant="ghost" @click="closeCodeForm">Cancel</BaseButton>
+              </div>
+            </form>
+          </template>
+
+          <p v-if="phoneSuccess" class="mt-3 text-sm text-green-600">{{ phoneSuccess }}</p>
+          <p v-if="phoneError" class="mt-3 text-sm text-red-600">{{ phoneError }}</p>
+        </template>
+
+        <p v-else-if="phoneError" class="text-sm text-red-600">{{ phoneError }}</p>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm p-6">
+        <h3 class="text-lg font-semibold text-gray-900 mb-4">Communication Preferences</h3>
+
+        <div v-if="smsLoading && !smsPreferences" class="text-gray-500">Loading your preference…</div>
+
+        <template v-else-if="smsPreferences">
+          <label class="flex items-start gap-3">
+            <input
+              v-model="smsOptIn"
+              type="checkbox"
+              class="mt-1 h-4 w-4 rounded border-gray-300 text-primary-700 focus:ring-primary-600"
+              :disabled="smsSaving"
+            />
+            <span>
+              <span class="font-medium text-gray-900">Send me promotional SMS messages</span>
+              <span class="block text-sm text-gray-500 mt-1">
+                Promotions and offers only. Order updates and verification codes are always sent.
+              </span>
+            </span>
+          </label>
+
+          <p v-if="smsPreferences.sms_marketing_changed_at" class="mt-3 text-xs text-gray-500">
+            Last changed {{ formatPreferenceDate(smsPreferences.sms_marketing_changed_at) }}<template v-if="smsChangedByLabel"> by {{ smsChangedByLabel }}</template>.
+          </p>
+
+          <p v-if="smsSuccess" class="mt-3 text-sm text-green-600">{{ smsSuccess }}</p>
+          <p v-if="smsError" class="mt-3 text-sm text-red-600">{{ smsError }}</p>
+        </template>
+
+        <p v-else-if="smsError" class="text-sm text-red-600">{{ smsError }}</p>
       </div>
 
       <div class="bg-white rounded-xl shadow-sm p-6">

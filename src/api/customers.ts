@@ -5,7 +5,9 @@ import type {
   CustomerCreateRequest,
   CustomerUpdateRequest,
   CustomerListParams,
-  PaginatedResponse
+  PaginatedResponse,
+  SmsMarketingPreferences,
+  SmsMarketingPreferencesUpdate
 } from './types'
 
 function buildQueryString(params: CustomerListParams): string {
@@ -42,6 +44,18 @@ export const customersApi = {
 
   async delete(id: number): Promise<void> {
     return http.delete(`/api/v1/customers/${id}/`)
+  },
+
+  // ── Promotional SMS preference (self-service) ─────────────────
+
+  /** The signed-in customer's own promotional-SMS preference. */
+  async getSmsPreferences(): Promise<SmsMarketingPreferences> {
+    return http.get<SmsMarketingPreferences>('/api/v1/customers/me/sms-preferences/')
+  },
+
+  /** Updates the opt-out flag; the backend records who changed it and when. */
+  async updateSmsPreferences(data: SmsMarketingPreferencesUpdate): Promise<SmsMarketingPreferences> {
+    return http.patch<SmsMarketingPreferences>('/api/v1/customers/me/sms-preferences/', data)
   }
 }
 
