@@ -15,14 +15,14 @@ export async function flushAll(rounds = 3): Promise<void> {
 
 export interface Deferred<T> {
   promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (reason: unknown) => void
+  resolve: (_value: T) => void
+  reject: (_reason: unknown) => void
 }
 
 /** A promise the test resolves/rejects by hand, for ordering assertions. */
 export function deferred<T>(): Deferred<T> {
-  let resolve!: (value: T) => void
-  let reject!: (reason: unknown) => void
+  let resolve!: (_value: T) => void
+  let reject!: (_reason: unknown) => void
   const promise = new Promise<T>((res, rej) => {
     resolve = res
     reject = rej

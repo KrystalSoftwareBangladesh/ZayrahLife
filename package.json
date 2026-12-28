@@ -13,8 +13,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --max-warnings 0",
-    "lint:fix": "eslint src --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --fix",
+    "lint": "eslint src tests --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --max-warnings 0",
+    "lint:fix": "eslint src tests --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --fix",
     "type-check": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
   },
   "dependencies": {
