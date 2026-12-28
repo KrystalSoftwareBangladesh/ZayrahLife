@@ -22,6 +22,9 @@ export interface ProductWithVariants {
   featured: boolean
   rating: number
   reviewCount: number
+  /** Product-level flags from the backend (manual out-of-stock / upcoming). */
+  outOfStock?: boolean
+  upcoming?: boolean
 }
 
 export function useProductVariants(product: Ref<ProductWithVariants | null>) {
@@ -88,10 +91,14 @@ export function useProductVariants(product: Ref<ProductWithVariants | null>) {
   const currentStock = computed(() => selectedVariant.value?.stock || 0)
   const currentSku = computed(() => selectedVariant.value?.sku || '')
 
-  const isInStock = computed(() => currentStock.value > 0)
-  const isLowStock = computed(() => currentStock.value > 0 && currentStock.value <= 5)
+  const isInStock = computed(() =>
+    currentStock.value > 0 && product.value?.outOfStock !== true && product.value?.upcoming !== true
+  )
+  const isLowStock = computed(() => currentStock.value > 0 && currentStock.value <= 5 && isInStock.value)
 
   const stockLabel = computed(() => {
+    if (product.value?.upcoming) return 'Coming Soon'
+    if (product.value?.outOfStock) return 'Out of Stock'
     if (!isInStock.value) return 'Out of Stock'
     if (isLowStock.value) return `Only ${currentStock.value} left in stock!`
     return `In Stock (${currentStock.value} available)`

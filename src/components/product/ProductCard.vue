@@ -15,7 +15,11 @@ const props = defineProps({
 const router = useRouter()
 const cartStore = useCartStore()
 
-const isLowStock = computed(() => props.product.stock <= 5)
+const isLowStock = computed(() => props.product.stock > 0 && props.product.stock <= 5 && !isOutOfStock.value)
+const isUpcoming = computed(() => props.product.upcoming === true)
+const isOutOfStock = computed(() =>
+  props.product.outOfStock === true || (props.product.stock ?? 0) <= 0
+)
 const defaultVariant = computed(() => {
   const variants = props.product.variants || []
   return variants.find(variant => variant.stock > 0) || variants[0] || null
@@ -27,6 +31,7 @@ const goToProduct = () => {
 
 const addToCart = (e) => {
   e.stopPropagation()
+  if (isOutOfStock.value || isUpcoming.value) return
   const variant = defaultVariant.value
   cartStore.addItem(
     props.product,
@@ -54,10 +59,22 @@ const addToCart = (e) => {
         v-if="product.originalPrice"
         class="absolute top-3 left-3 px-2 py-1 text-xs font-semibold text-white bg-red-500 rounded-full"
       >
-        SALE
+        {{ product.discountPercent ? `SALE -${product.discountPercent}%` : 'SALE' }}
       </div>
       <div
-        v-if="isLowStock"
+        v-else-if="isUpcoming"
+        class="absolute top-3 left-3 px-2 py-1 text-xs font-semibold text-white bg-primary-600 rounded-full"
+      >
+        Coming Soon
+      </div>
+      <div
+        v-if="isOutOfStock && !isUpcoming"
+        class="absolute top-3 right-3 px-2 py-1 text-xs font-semibold text-white bg-gray-700 rounded-full"
+      >
+        Out of Stock
+      </div>
+      <div
+        v-else-if="isLowStock"
         class="absolute top-3 right-3 px-2 py-1 text-xs font-semibold text-orange-700 bg-orange-100 rounded-full"
       >
         Low Stock
@@ -86,7 +103,9 @@ const addToCart = (e) => {
       
       <div class="flex items-center justify-between">
         <PriceDisplay :price="product.price" :original-price="product.originalPrice" size="sm" />
-        <BaseButton size="sm" @click="addToCart">Add</BaseButton>
+        <BaseButton size="sm" :disabled="isOutOfStock || isUpcoming" @click="addToCart">
+          {{ isUpcoming ? 'Soon' : isOutOfStock ? 'Sold Out' : 'Add' }}
+        </BaseButton>
       </div>
     </div>
   </div>
