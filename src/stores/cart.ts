@@ -236,6 +236,13 @@ export const useCartStore = defineStore('cart', () => {
     cleared.forEach(scheduleSync)
   }
 
+  /** Clears the local cart only — for after checkout, when the backend has
+   *  already emptied the server cart. */
+  function clearLocal() {
+    items.value = []
+    error.value = null
+  }
+
   // Cart state follows the account session:
   // - signed in: the server cart is the source of truth (survives reloads)
   // - signed out: local cart only; it merges into the account cart on sign-in
@@ -300,6 +307,7 @@ export const useCartStore = defineStore('cart', () => {
     addItem,
     removeItem,
     updateQuantity,
-    clearCart
+    clearCart,
+    clearLocal
   }
 })
