@@ -182,9 +182,9 @@ This document is the authoritative inventory of all API operations integrated in
 #### List Products
 - **Endpoint**: `/api/v1/products/` — `GET`
 - **Query Parameters**: `page`, `page_size`, `search`, `category` (single category id)
-- **Response Structure**: `PaginatedResponse<ProductList>` — `{ id, name, category (category name string), current_selling_price }`
+- **Response Structure**: `PaginatedResponse<ProductList>` — `{ id, name, category (category name string), current_selling_price (the regular price) }` plus the catalog fields the storefront consumes: `slug`, `description` / `short_description`, `brand`, `images[]` / `default_image`, `price` / `effective_price` (what the customer pays), `discount_percent`, `discount_ends_at`, `is_on_sale`, `is_out_of_stock`, `is_upcoming`, `warranty`. The rich fields are declared optional in `src/api/types.ts` so slim payloads still map.
 - **Used By**:
-  - Storefront: `useProductStore` (products) loads **all pages** (page size 100) and maps them to storefront view models — `mapApiProduct` derives `price` from `current_selling_price`, builds the slug from the name, counts stock from variants, and currently uses a placeholder image. Consumed by `/` (`HomePage.vue`), `/products` (`ProductsPage.vue`), `/products/:id` (`ProductDetailPage.vue`).
+  - Storefront: `useProductStore` (products) loads **all pages** (page size 100) and maps them via `mapApiProduct` into storefront view models: real images (`default_image`/`images`; the placeholder only when the product has none), description, the backend `slug`, brand and warranty; `price` is the effective price the customer pays and `originalPrice` is the regular price **while a discount applies** (with `discountPercent`/`discountEndsAt`, so `PriceDisplay` shows the discount on cards and the detail page); stock is summed from variants and the `is_out_of_stock`/`is_upcoming` flags are respected (unavailable products are marked and cannot be added). Consumed by `/` (`HomePage.vue`), `/products` (`ProductsPage.vue`), `/products/:id` (`ProductDetailPage.vue`).
   - Admin: `useAdminProductStore` (`/admin/products`), `useInventoryStore` (stock roll-ups on dashboard, orders, reports and product detail), `usePurchaseStore` (product picker for purchase items).
 
 #### Get / Create / Update / Delete Product

@@ -20,12 +20,19 @@ interface StorefrontProduct {
   description: string
   price: number
   originalPrice: number | null
+  discountPercent: number | null
+  discountEndsAt: string | null
+  isOnSale: boolean
   category: string
   categoryName: string
+  brand: string | null
+  warranty: string
   images: string[]
   colors: string[] | null
   sizes: string[] | null
   stock: number
+  outOfStock: boolean
+  upcoming: boolean
   featured: boolean
   rating: number
   reviewCount: number
@@ -62,17 +69,49 @@ function slugify(value: string): string {
 
 function toVariant(
   variant: ProductVariantList,
-  fallbackPrice: number
+  fallbackPrice: number,
+  fallbackOriginalPrice: number | null
 ): StorefrontProductVariant {
   return {
     id: variant.id,
     color: variant.color || 'Default',
     size: variant.size,
     price: fallbackPrice,
-    originalPrice: null,
+    originalPrice: fallbackOriginalPrice,
     stock: variant.current_stock ?? 0,
     sku: variant.sku
   }
+}
+
+function firstImageUrl(value: unknown): string {
+  if (typeof value === 'string' && value) return value
+  if (value && typeof value === 'object') {
+    const image = (value as { image?: unknown }).image
+    if (typeof image === 'string' && image) return image
+  }
+  return ''
+}
+
+/** Real product images, in backend order; the placeholder only when there are none. */
+function normalizeImages(product: ProductList | ProductDetail): string[] {
+  const images: string[] = []
+
+  const candidates: unknown[] = [product.default_image]
+  if (Array.isArray(product.images)) candidates.push(...product.images)
+  candidates.push(product.image)
+
+  for (const candidate of candidates) {
+    const url = firstImageUrl(candidate)
+    if (url && !images.includes(url)) images.push(url)
+  }
+
+  return images.length > 0 ? images : ['/logo.png']
+}
+
+function toBrandName(brand: ProductList['brand']): string | null {
+  if (!brand) return null
+  if (typeof brand === 'string') return brand
+  return brand.name || null
 }
 
 function buildCategoryStats(products: StorefrontProduct[]): StorefrontCategory[] {
@@ -103,8 +142,21 @@ function mapApiProduct(
 ): StorefrontProduct {
   const categoryName = product.category || 'Uncategorized'
   const category = slugify(categoryName) || 'uncategorized'
-  const price = toNumber(product.current_selling_price)
-  const mappedVariants = variants.map(variant => toVariant(variant, price))
+
+  // `current_selling_price` is the regular price; `price`/`effective_price` is
+  // what the customer pays (lower only while a discount applies).
+  const regularPrice = toNumber(product.current_selling_price ?? product.price)
+  const paidPrice = toNumber(product.effective_price ?? product.price ?? product.current_selling_price)
+  const isOnSale = typeof product.is_on_sale === 'boolean'
+    ? product.is_on_sale
+    : paidPrice > 0 && paidPrice < regularPrice
+  const price = isOnSale ? paidPrice : regularPrice
+  const originalPrice = isOnSale ? regularPrice : null
+  const discountPercent = product.discount_percent ?? (
+    isOnSale && regularPrice > 0 ? Math.round((1 - price / regularPrice) * 100) : null
+  )
+
+  const mappedVariants = variants.map(variant => toVariant(variant, price, originalPrice))
   const colors = Array.from(
     new Set(
       mappedVariants
@@ -124,16 +176,23 @@ function mapApiProduct(
   return {
     id: product.id,
     name: product.name,
-    slug: slugify(product.name),
-    description: '',
+    slug: product.slug?.trim() || slugify(product.name),
+    description: product.description || product.short_description || '',
     price,
-    originalPrice: null,
+    originalPrice,
+    discountPercent,
+    discountEndsAt: product.discount_ends_at || null,
+    isOnSale,
     category,
     categoryName,
-    images: ['/logo.png'],
+    brand: toBrandName(product.brand),
+    warranty: product.warranty || '',
+    images: normalizeImages(product),
     colors: colors.length ? colors : null,
     sizes: sizes.length ? sizes : null,
     stock,
+    outOfStock: product.is_out_of_stock === true || stock <= 0,
+    upcoming: product.is_upcoming === true,
     featured,
     rating: 0,
     reviewCount: 0,
