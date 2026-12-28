@@ -1,13 +1,16 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
-import type { UpdateSelfProfileRequest } from '@/api/types'
+import { useAddressStore } from '@/stores/addresses'
+import type { UpdateSelfProfileRequest, CustomerAddress, CustomerAddressCreateRequest } from '@/api/types'
+import AddressForm from '@/components/account/AddressForm.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()
+const addressStore = useAddressStore()
 
 const isLoggedIn = computed(() => authStore.isAuthenticated)
 const user = computed(() => authStore.user)
@@ -15,6 +18,19 @@ const user = computed(() => authStore.user)
 const isEditing = ref(false)
 const isSaving = ref(false)
 const saveError = ref('')
+
+const addressFormOpen = ref(false)
+const editingAddress = ref<CustomerAddress | null>(null)
+const addressTypeForCreate = ref('SHIPPING')
+const addressSaving = ref(false)
+const addressError = ref('')
+
+const shippingAddresses = computed(() => addressStore.shippingAddresses)
+const billingAddresses = computed(() => addressStore.billingAddresses)
+
+onMounted(() => {
+  if (authStore.isAuthenticated) void addressStore.fetchAddresses()
+})
 
 const profileForm = ref({
   firstName: '',
@@ -73,6 +89,50 @@ const saveProfile = async () => {
 const logout = async () => {
   await authStore.logout()
   router.push({ name: 'home' })
+}
+
+const startAddAddress = (type: string) => {
+  editingAddress.value = null
+  addressTypeForCreate.value = type
+  addressError.value = ''
+  addressFormOpen.value = true
+}
+
+const startEditAddress = (address: CustomerAddress) => {
+  editingAddress.value = address
+  addressError.value = ''
+  addressFormOpen.value = true
+}
+
+const cancelAddressForm = () => {
+  addressFormOpen.value = false
+  editingAddress.value = null
+  addressError.value = ''
+}
+
+const saveAddress = async (payload: CustomerAddressCreateRequest) => {
+  addressSaving.value = true
+  addressError.value = ''
+
+  const result = editingAddress.value
+    ? await addressStore.updateAddress(editingAddress.value.id, payload)
+    : await addressStore.addAddress(payload)
+
+  addressSaving.value = false
+
+  if (result.success) {
+    cancelAddressForm()
+  } else {
+    addressError.value = result.error || 'Failed to save the address'
+  }
+}
+
+const formatAddressLine = (address: CustomerAddress) => {
+  return [address.address_1, address.address_2].filter(Boolean).join(', ')
+}
+
+const formatAddressLocality = (address: CustomerAddress) => {
+  return [address.city, address.state, address.postcode].filter(Boolean).join(', ')
 }
 </script>
 
@@ -166,6 +226,93 @@ const logout = async () => {
             </div>
           </div>
         </div>
+      </div>
+
+      <div class="bg-white rounded-xl shadow-sm p-6">
+        <div class="flex items-center justify-between mb-6">
+          <h3 class="text-lg font-semibold text-gray-900">Saved Addresses</h3>
+          <BaseButton
+            v-if="!addressFormOpen"
+            variant="outline"
+            size="sm"
+            @click="startAddAddress('SHIPPING')"
+          >
+            Add Address
+          </BaseButton>
+        </div>
+
+        <AddressForm
+          v-if="addressFormOpen"
+          class="mb-6"
+          :address="editingAddress"
+          :address-type="editingAddress ? editingAddress.address_type : addressTypeForCreate"
+          allow-type-change
+          :saving="addressSaving"
+          :error="addressError"
+          @submit="saveAddress"
+          @cancel="cancelAddressForm"
+        />
+
+        <div v-if="addressStore.loading && shippingAddresses.length === 0 && billingAddresses.length === 0" class="text-gray-500">
+          Loading addresses…
+        </div>
+
+        <div v-else-if="shippingAddresses.length === 0 && billingAddresses.length === 0" class="text-gray-500">
+          No saved addresses yet. Add one for faster checkout.
+        </div>
+
+        <div v-else class="space-y-6">
+          <div v-if="shippingAddresses.length > 0">
+            <h4 class="text-sm font-semibold text-gray-500 uppercase mb-2">Shipping</h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div
+                v-for="address in shippingAddresses"
+                :key="address.id"
+                class="p-4 border border-gray-200 rounded-lg"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <p class="font-medium text-gray-900">{{ address.first_name }} {{ address.last_name }}</p>
+                    <p class="text-sm text-gray-600">{{ formatAddressLine(address) }}</p>
+                    <p class="text-sm text-gray-600">{{ formatAddressLocality(address) }}</p>
+                    <p class="text-sm text-gray-600">{{ address.country }}</p>
+                    <p v-if="address.phone" class="text-sm text-gray-500">{{ address.phone }}</p>
+                    <p v-if="address.shipping_zone_name" class="text-xs text-gray-500 mt-1">
+                      Delivery area: {{ address.shipping_zone_name }}
+                    </p>
+                  </div>
+                  <BaseButton variant="ghost" size="sm" @click="startEditAddress(address)">Edit</BaseButton>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="billingAddresses.length > 0">
+            <h4 class="text-sm font-semibold text-gray-500 uppercase mb-2">Billing</h4>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div
+                v-for="address in billingAddresses"
+                :key="address.id"
+                class="p-4 border border-gray-200 rounded-lg"
+              >
+                <div class="flex items-start justify-between gap-3">
+                  <div>
+                    <p class="font-medium text-gray-900">{{ address.first_name }} {{ address.last_name }}</p>
+                    <p class="text-sm text-gray-600">{{ formatAddressLine(address) }}</p>
+                    <p class="text-sm text-gray-600">{{ formatAddressLocality(address) }}</p>
+                    <p class="text-sm text-gray-600">{{ address.country }}</p>
+                    <p v-if="address.phone" class="text-sm text-gray-500">{{ address.phone }}</p>
+                  </div>
+                  <BaseButton variant="ghost" size="sm" @click="startEditAddress(address)">Edit</BaseButton>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <p class="mt-4 text-xs text-gray-500">
+          Need an address removed? Update it instead — the API keeps addresses for order history.
+        </p>
       </div>
 
       <div class="bg-white rounded-xl shadow-sm p-6">
