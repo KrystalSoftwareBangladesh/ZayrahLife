@@ -25,6 +25,9 @@ import { RouterLink } from 'vue-router'
             <li>
               <RouterLink to="/cart" class="hover:text-gold-400 transition-colors">Cart</RouterLink>
             </li>
+            <li>
+              <RouterLink to="/track-order" class="hover:text-gold-400 transition-colors">Track Order</RouterLink>
+            </li>
           </ul>
         </div>
         

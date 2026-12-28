@@ -1688,6 +1688,41 @@ export interface ProductImageSummary {
   ratio_mismatch_images: number
 }
 // ─── End product images (issue #92) ─────────────────────────────────────────
+// ── Public order tracking (issue#93) ────────────────────────────
+// (one delimited block for the public track-by-invoice endpoint; see src/api/orders.ts)
+
+export interface TrackedOrderItem {
+  product_name: string
+  variant_name: string | null
+  sku: string | null
+  quantity: number
+  unit_price: string | number
+  line_total: string | number
+}
+
+/** Shipping method as snapshotted onto the sale when it was placed. */
+export interface TrackedShippingMethodSnapshot {
+  name?: string | null
+  code?: string | null
+}
+
+/** `GET /api/v1/sales/track/{invoice_number}/` — public, whitelisted fields only. */
+export interface TrackedOrder {
+  invoice_number: string
+  sale_date: string
+  created_at: string
+  status: string
+  status_label: string
+  subtotal_amount: string | number
+  discount_amount: string | number
+  tax_amount: string | number
+  shipping_amount: string | number
+  total_amount: string | number
+  shipping_method_snapshot: TrackedShippingMethodSnapshot | string | null
+  items: TrackedOrderItem[]
+}
+
+// ── End public order tracking (issue#93) ─────────────────────────
 
 export interface ApiError {
   message: string
