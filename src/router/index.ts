@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import adminRoutes, { setupAdminGuard } from '@/admin/router'
+import { useAuthStore } from '@/stores/auth'
 
 const routes = [
   {
@@ -25,12 +26,14 @@ const routes = [
   {
     path: '/checkout',
     name: 'checkout',
-    component: () => import('@/pages/CheckoutPage.vue')
+    component: () => import('@/pages/CheckoutPage.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/invoice/:orderId',
     name: 'invoice',
-    component: () => import('@/pages/InvoicePage.vue')
+    component: () => import('@/pages/InvoicePage.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/login',
@@ -45,17 +48,20 @@ const routes = [
   {
     path: '/orders',
     name: 'orders',
-    component: () => import('@/pages/OrdersPage.vue')
+    component: () => import('@/pages/OrdersPage.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/orders/:id',
     name: 'order-detail',
-    component: () => import('@/pages/OrderDetailPage.vue')
+    component: () => import('@/pages/OrderDetailPage.vue'),
+    meta: { requiresAuth: true }
   },
   {
     path: '/profile',
     name: 'profile',
-    component: () => import('@/pages/ProfilePage.vue')
+    component: () => import('@/pages/ProfilePage.vue'),
+    meta: { requiresAuth: true }
   },
   ...adminRoutes
 ]
@@ -69,6 +75,19 @@ const router = createRouter({
 })
 
 setupAdminGuard(router)
+
+// Storefront: customer-only routes require a signed-in profile.
+router.beforeEach(async (to) => {
+  const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
+  if (!requiresAuth) return true
+
+  const authStore = useAuthStore()
+  await authStore.restoreSession()
+
+  if (authStore.isAuthenticated) return true
+
+  return { name: 'login', query: { redirect: to.fullPath } }
+})
 
 router.onError((error, to) => {
   const message = error instanceof Error ? error.message : String(error)
