@@ -24,9 +24,16 @@ const getStatusClass = (status) => {
     case 'delivered':
       return 'bg-green-100 text-green-700'
     case 'shipped':
+    case 'out_of_delivery':
+    case 'packaged':
       return 'bg-blue-100 text-blue-700'
     case 'processing':
+    case 'confirmed':
       return 'bg-yellow-100 text-yellow-700'
+    case 'returned':
+      return 'bg-red-100 text-red-700'
+    case 'cancelled':
+      return 'bg-gray-200 text-gray-600'
     default:
       return 'bg-gray-100 text-gray-700'
   }
@@ -73,7 +80,7 @@ onMounted(() => {
           <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
             <div>
               <div class="flex items-center gap-3">
-                <h2 class="text-lg font-semibold text-gray-900">{{ order.id }}</h2>
+                <h2 class="text-lg font-semibold text-gray-900">{{ order.invoiceNumber || order.id }}</h2>
                 <span :class="['px-2 py-1 text-xs font-medium rounded-full', getStatusClass(order.status)]">
                   {{ order.statusLabel }}
                 </span>
@@ -82,23 +89,7 @@ onMounted(() => {
             </div>
             <div class="text-right">
               <p class="text-lg font-bold text-gray-900">৳{{ order.total.toFixed(2) }}</p>
-              <p class="text-sm text-gray-500">{{ order.items.length }} item(s)</p>
-            </div>
-          </div>
-
-          <div class="flex flex-wrap gap-3 mb-4">
-            <div
-              v-for="item in order.items.slice(0, 3)"
-              :key="item.productId"
-              class="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center text-gray-400 text-xs"
-            >
-              {{ item.name.substring(0, 2).toUpperCase() }}
-            </div>
-            <div
-              v-if="order.items.length > 3"
-              class="w-16 h-16 rounded-lg bg-gray-100 flex items-center justify-center text-gray-500 text-sm font-medium"
-            >
-              +{{ order.items.length - 3 }}
+              <p class="text-sm text-gray-500">{{ order.itemCount }} item(s)</p>
             </div>
           </div>
 

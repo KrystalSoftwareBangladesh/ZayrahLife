@@ -23,8 +23,43 @@ const formatDate = (dateStr) => {
   })
 }
 
+const getStatusClass = (status) => {
+  switch (status) {
+    case 'delivered':
+      return 'bg-green-100 text-green-700'
+    case 'shipped':
+    case 'out_of_delivery':
+    case 'packaged':
+      return 'bg-blue-100 text-blue-700'
+    case 'processing':
+    case 'confirmed':
+      return 'bg-yellow-100 text-yellow-700'
+    case 'returned':
+      return 'bg-red-100 text-red-700'
+    case 'cancelled':
+      return 'bg-gray-200 text-gray-600'
+    default:
+      return 'bg-gray-100 text-gray-700'
+  }
+}
+
 const printInvoice = () => {
   window.print()
+}
+
+const downloading = ref(false)
+const downloadError = ref('')
+
+const downloadPdf = async () => {
+  if (!order.value) return
+  downloadError.value = ''
+  downloading.value = true
+  const result = await orderStore.downloadInvoice(order.value.id)
+  downloading.value = false
+
+  if (!result.success) {
+    downloadError.value = result.error || 'Failed to download the invoice'
+  }
 }
 </script>
 
@@ -38,17 +73,10 @@ const printInvoice = () => {
             <p class="text-gray-500">Invoice</p>
           </div>
           <div class="text-right">
-            <p class="text-2xl font-bold text-gray-900">{{ order.id }}</p>
+            <p class="text-2xl font-bold text-gray-900">{{ order.invoiceNumber || order.id }}</p>
             <p class="text-gray-500">{{ formatDate(order.date) }}</p>
             <span
-              :class="[
-                'inline-block mt-2 px-3 py-1 text-sm font-medium rounded-full',
-                {
-                  'bg-green-100 text-green-700': order.status === 'delivered',
-                  'bg-blue-100 text-blue-700': order.status === 'shipped',
-                  'bg-yellow-100 text-yellow-700': order.status === 'processing'
-                }
-              ]"
+              :class="['inline-block mt-2 px-3 py-1 text-sm font-medium rounded-full', getStatusClass(order.status)]"
             >
               {{ order.statusLabel }}
             </span>
@@ -58,21 +86,27 @@ const printInvoice = () => {
         <div class="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
           <div>
             <h3 class="text-sm font-semibold text-gray-500 uppercase mb-2">Bill To</h3>
-            <p class="font-medium text-gray-900">{{ order.shippingAddress.name }}</p>
-            <p class="text-gray-600">{{ order.shippingAddress.street }}</p>
-            <p class="text-gray-600">
-              {{ order.shippingAddress.city }}, {{ order.shippingAddress.state }} {{ order.shippingAddress.zip }}
-            </p>
-            <p class="text-gray-600">{{ order.shippingAddress.country }}</p>
+            <template v-if="order.billingAddress || order.shippingAddress">
+              <p class="font-medium text-gray-900">{{ (order.billingAddress || order.shippingAddress).name }}</p>
+              <p class="text-gray-600">{{ (order.billingAddress || order.shippingAddress).street }}</p>
+              <p class="text-gray-600">
+                {{ (order.billingAddress || order.shippingAddress).city }}, {{ (order.billingAddress || order.shippingAddress).state }} {{ (order.billingAddress || order.shippingAddress).zip }}
+              </p>
+              <p class="text-gray-600">{{ (order.billingAddress || order.shippingAddress).country }}</p>
+            </template>
+            <p v-else class="text-gray-500">-</p>
           </div>
           <div>
             <h3 class="text-sm font-semibold text-gray-500 uppercase mb-2">Ship To</h3>
-            <p class="font-medium text-gray-900">{{ order.shippingAddress.name }}</p>
-            <p class="text-gray-600">{{ order.shippingAddress.street }}</p>
-            <p class="text-gray-600">
-              {{ order.shippingAddress.city }}, {{ order.shippingAddress.state }} {{ order.shippingAddress.zip }}
-            </p>
-            <p class="text-gray-600">{{ order.shippingAddress.country }}</p>
+            <template v-if="order.shippingAddress">
+              <p class="font-medium text-gray-900">{{ order.shippingAddress.name }}</p>
+              <p class="text-gray-600">{{ order.shippingAddress.street }}</p>
+              <p class="text-gray-600">
+                {{ order.shippingAddress.city }}, {{ order.shippingAddress.state }} {{ order.shippingAddress.zip }}
+              </p>
+              <p class="text-gray-600">{{ order.shippingAddress.country }}</p>
+            </template>
+            <p v-else class="text-gray-500">-</p>
           </div>
         </div>
 
@@ -116,6 +150,10 @@ const printInvoice = () => {
               <span>Shipping</span>
               <span>{{ order.shipping === 0 ? 'FREE' : `৳${order.shipping.toFixed(2)}` }}</span>
             </div>
+            <div v-if="order.discount > 0" class="flex justify-between py-2 text-green-600">
+              <span>Discount</span>
+              <span>-৳{{ order.discount.toFixed(2) }}</span>
+            </div>
             <div class="flex justify-between py-2 text-gray-600">
               <span>Tax</span>
               <span>৳{{ order.tax.toFixed(2) }}</span>
@@ -138,13 +176,17 @@ const printInvoice = () => {
         </div>
       </div>
 
-      <div class="px-8 pb-8 flex gap-4 print:hidden">
+      <div class="px-8 pb-8 flex flex-wrap items-center gap-4 print:hidden">
         <BaseButton @click="printInvoice">
           Print Invoice
+        </BaseButton>
+        <BaseButton variant="outline" :loading="downloading" @click="downloadPdf">
+          Download PDF
         </BaseButton>
         <RouterLink to="/orders">
           <BaseButton variant="outline">View All Orders</BaseButton>
         </RouterLink>
+        <p v-if="downloadError" class="text-sm text-red-600">{{ downloadError }}</p>
       </div>
     </div>
 
