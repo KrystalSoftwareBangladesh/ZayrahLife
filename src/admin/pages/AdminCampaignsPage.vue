@@ -1,208 +1,482 @@
-<script setup>
-import { computed } from 'vue'
-import StatCard from '@/components/admin/StatCard.vue'
+<script setup lang="ts">
+import { onMounted, onUnmounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
-import { useCampaignStore } from '@/stores/admin/campaignStore'
+import FormInput from '@/components/admin/FormInput.vue'
+import FormModal from '@/components/admin/FormModal.vue'
+import ConfirmModal from '@/components/admin/ConfirmModal.vue'
+import CampaignFormModal from '@/components/campaign/CampaignFormModal.vue'
+import CampaignPreviewModal from '@/components/campaign/CampaignPreviewModal.vue'
+import {
+  useAdminCampaignStore,
+  CAMPAIGN_PHASES,
+  type CampaignResultSummary
+} from '@/stores/admin/campaignStore'
+import type {
+  CampaignConflict,
+  CampaignCreateRequest,
+  CampaignDetail,
+  CampaignList,
+  CampaignPhase,
+  CampaignPublishResult,
+  CampaignUpdateRequest
+} from '@/api/types'
 
-const campaignStore = useCampaignStore()
+const campaignStore = useAdminCampaignStore()
+
+const searchQuery = ref('')
+const phaseFilter = ref<CampaignPhase | ''>('')
+const searchTimeout = ref<number | null>(null)
+
+const showFormModal = ref(false)
+const selectedCampaign = ref<CampaignDetail | null>(null)
+const submitting = ref(false)
+const formError = ref('')
+const formConflicts = ref<CampaignConflict[]>([])
+
+const showResultModal = ref(false)
+const resultTitle = ref('')
+const resultSummary = ref<CampaignResultSummary | null>(null)
+
+const showPublishModal = ref(false)
+const publishTarget = ref<CampaignList | null>(null)
+const publishStartNow = ref(false)
+const publishError = ref('')
+
+const confirmAction = ref<{ type: 'cancel' | 'clone' | 'refresh'; campaign: CampaignList } | null>(null)
+const confirmRunning = ref(false)
+const actionError = ref('')
 
 const columns = [
-  { key: 'name', label: 'Campaign' },
-  { key: 'platform', label: 'Platform', width: '120px' },
-  { key: 'status', label: 'Status', width: '100px' },
-  { key: 'budget', label: 'Budget', width: '100px' },
-  { key: 'spend', label: 'Spend', width: '100px' },
-  { key: 'orders', label: 'Orders', width: '80px' },
-  { key: 'revenue', label: 'Revenue', width: '120px' },
-  { key: 'roas', label: 'ROAS', width: '80px' }
+  { key: 'name', label: 'Campaign', width: '230px' },
+  { key: 'rule', label: 'Rule', width: '110px' },
+  { key: 'window', label: 'Window', width: '210px' },
+  { key: 'products', label: 'Products', width: '150px' },
+  { key: 'phase', label: 'Phase', width: '120px' },
+  { key: 'actions', label: 'Actions', width: '320px' }
 ]
 
-const stats = computed(() => [
-  {
-    title: 'Total Budget',
-    value: `৳${campaignStore.totalBudget.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    icon: 'M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z',
-    color: 'blue'
-  },
-  {
-    title: 'Total Spend',
-    value: `৳${campaignStore.totalSpend.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z',
-    color: 'yellow'
-  },
-  {
-    title: 'Campaign Revenue',
-    value: `৳${campaignStore.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 })}`,
-    icon: 'M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-    color: 'green'
-  },
-  {
-    title: 'Overall ROAS',
-    value: `${campaignStore.overallROAS}x`,
-    icon: 'M13 7h8m0 0v8m0-8l-8 8-4-4-6 6',
-    color: 'purple'
-  }
-])
+onMounted(() => {
+  void campaignStore.fetchCampaigns()
+})
 
-const getPlatformClass = (platform) => {
-  const classes = {
-    'Facebook': 'bg-blue-100 text-blue-700',
-    'Instagram': 'bg-pink-100 text-pink-700',
-    'Google Ads': 'bg-red-100 text-red-700',
-    'Email': 'bg-gray-100 text-gray-700'
-  }
-  return classes[platform] || 'bg-gray-100 text-gray-700'
+onUnmounted(() => {
+  if (searchTimeout.value) clearTimeout(searchTimeout.value)
+})
+
+const applyFilters = () => {
+  void campaignStore.fetchCampaigns({
+    search: searchQuery.value.trim() || undefined,
+    phase: phaseFilter.value || undefined,
+    page: 1
+  })
 }
 
-const getRoasClass = (roas) => {
-  if (roas >= 3) return 'text-green-600 font-bold'
-  if (roas >= 2) return 'text-yellow-600 font-medium'
-  return 'text-red-600'
+const handleSearch = () => {
+  if (searchTimeout.value) clearTimeout(searchTimeout.value)
+  searchTimeout.value = window.setTimeout(applyFilters, 400)
+}
+
+// The phase is always the backend's own computed field — never derived here.
+const phaseOf = (campaign: CampaignList): CampaignPhase => campaign.phase
+
+const canEdit = (campaign: CampaignList) => ['DRAFT', 'SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
+const canPublish = (campaign: CampaignList) => phaseOf(campaign) === 'DRAFT'
+const canRefresh = (campaign: CampaignList) => ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
+const canCancel = (campaign: CampaignList) => ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
+
+const formatDateTime = (value: string | null) => {
+  return value
+    ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    : '-'
+}
+
+const formatRule = (campaign: CampaignList) => {
+  return campaign.discount_type === 'PERCENTAGE'
+    ? `${Number(campaign.discount_value)}% off`
+    : `৳${Number(campaign.discount_value)} off`
+}
+
+const summaryFromPublish = (result: CampaignPublishResult): CampaignResultSummary => ({
+  matched: result.product_count,
+  discounted: result.discounted_count,
+  skipped: result.left_out,
+  datesChecked: null
+})
+
+const openCreateModal = () => {
+  selectedCampaign.value = null
+  formError.value = ''
+  formConflicts.value = []
+  actionError.value = ''
+  showFormModal.value = true
+}
+
+const openEditModal = async (campaign: CampaignList) => {
+  actionError.value = ''
+  const detail = await campaignStore.fetchCampaignDetail(campaign.id)
+  if (!detail) return
+  selectedCampaign.value = detail
+  formError.value = ''
+  formConflicts.value = []
+  showFormModal.value = true
+}
+
+const handleRowClick = (campaign: CampaignList) => {
+  if (canEdit(campaign)) void openEditModal(campaign)
+  else void openPreview(campaign)
+}
+
+const handleFormSubmit = async (payload: CampaignCreateRequest | CampaignUpdateRequest) => {
+  submitting.value = true
+  formError.value = ''
+  formConflicts.value = []
+
+  if (selectedCampaign.value) {
+    const result = await campaignStore.updateCampaign(selectedCampaign.value.id, payload)
+    submitting.value = false
+    if (result.success && result.result) {
+      showFormModal.value = false
+      if (result.result.left_out.length > 0) {
+        resultTitle.value = 'Products kept out'
+        resultSummary.value = {
+          matched: result.result.product_count,
+          discounted: result.result.discounted_count,
+          skipped: result.result.left_out,
+          datesChecked: null
+        }
+        showResultModal.value = true
+      }
+    } else {
+      formError.value = result.error || 'Failed to save the campaign'
+      formConflicts.value = result.conflicts ?? []
+    }
+    return
+  }
+
+  const result = await campaignStore.createCampaign(payload as CampaignCreateRequest)
+  submitting.value = false
+  if (result.success) {
+    showFormModal.value = false
+  } else {
+    formError.value = result.error || 'Failed to create the campaign'
+  }
+}
+
+const openPreview = async (campaign: CampaignList) => {
+  actionError.value = ''
+  const result = await campaignStore.previewCampaign(campaign.id)
+  if (result.success && result.result) {
+    resultTitle.value = `Preview — ${campaign.name}`
+    resultSummary.value = {
+      matched: result.result.matched_count,
+      discounted: result.result.discounted_count,
+      skipped: result.result.skipped,
+      datesChecked: result.result.dates_checked
+    }
+    showResultModal.value = true
+  } else {
+    actionError.value = result.error || 'Failed to preview the campaign'
+  }
+}
+
+const openPublishModal = (campaign: CampaignList) => {
+  publishTarget.value = campaign
+  publishStartNow.value = !campaign.start_at
+  publishError.value = ''
+  showPublishModal.value = true
+}
+
+const runPublish = async () => {
+  if (!publishTarget.value) return
+  publishError.value = ''
+  const result = await campaignStore.publishCampaign(publishTarget.value.id, {
+    start_now: publishStartNow.value
+  })
+  if (result.success && result.result) {
+    showPublishModal.value = false
+    resultTitle.value = `Published — ${publishTarget.value.name}`
+    resultSummary.value = summaryFromPublish(result.result)
+    showResultModal.value = true
+  } else {
+    publishError.value = result.error || 'Failed to publish the campaign'
+    formConflicts.value = result.conflicts ?? []
+  }
+}
+
+const requestAction = (type: 'cancel' | 'clone' | 'refresh', campaign: CampaignList, event?: Event) => {
+  event?.stopPropagation()
+  actionError.value = ''
+  confirmAction.value = { type, campaign }
+}
+
+const runConfirm = async () => {
+  if (!confirmAction.value || confirmRunning.value) return
+  confirmRunning.value = true
+  const { type, campaign } = confirmAction.value
+
+  if (type === 'cancel') {
+    const result = await campaignStore.cancelCampaign(campaign.id)
+    confirmRunning.value = false
+    confirmAction.value = null
+    if (!result.success) actionError.value = result.error || 'Failed to cancel the campaign'
+    return
+  }
+
+  if (type === 'clone') {
+    const result = await campaignStore.cloneCampaign(campaign.id)
+    confirmRunning.value = false
+    confirmAction.value = null
+    if (!result.success) actionError.value = result.error || 'Failed to clone the campaign'
+    return
+  }
+
+  const result = await campaignStore.refreshProducts(campaign.id)
+  confirmRunning.value = false
+  confirmAction.value = null
+  if (result.success && result.result) {
+    resultTitle.value = `Products refreshed — ${campaign.name}`
+    resultSummary.value = summaryFromPublish(result.result)
+    showResultModal.value = true
+  } else {
+    actionError.value = result.error || 'Failed to refresh the campaign products'
+  }
 }
 </script>
 
 <template>
   <div class="space-y-6">
-    <div>
-      <h1 class="text-2xl font-bold text-gray-900">Campaigns</h1>
-      <p class="text-gray-500 mt-1">Track marketing campaign performance and ROI</p>
-    </div>
-
-    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-      <StatCard
-        v-for="stat in stats"
-        :key="stat.title"
-        :title="stat.title"
-        :value="stat.value"
-        :icon="stat.icon"
-        :color="stat.color"
-      />
-    </div>
-
-    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-semibold text-gray-900">All Campaigns</h2>
-        <div class="text-sm text-gray-500">
-          {{ campaignStore.activeCampaigns.length }} active campaigns
-        </div>
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Campaigns</h1>
+        <p class="text-gray-500 mt-1">Run sales campaigns and merchandise the storefront</p>
       </div>
-
-      <DataTable
-        :columns="columns"
-        :data="campaignStore.campaigns"
+      <button
+        class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
+        @click="openCreateModal"
       >
-        <template #name="{ row }">
-          <div>
-            <p class="font-medium text-gray-900">{{ row.name }}</p>
-            <p class="text-xs text-gray-500">{{ row.startDate }} - {{ row.endDate }}</p>
-          </div>
-        </template>
-        <template #platform="{ value }">
-          <span :class="getPlatformClass(value)" class="px-2 py-1 text-xs font-medium rounded">
-            {{ value }}
-          </span>
-        </template>
-        <template #status="{ value }">
-          <StatusBadge :status="value" size="sm" />
-        </template>
-        <template #budget="{ value }">
-          ৳{{ value.toLocaleString() }}
-        </template>
-        <template #spend="{ row }">
-          <div>
-            <span class="font-medium">৳{{ row.spend.toLocaleString() }}</span>
-            <div class="w-full bg-gray-200 rounded-full h-1.5 mt-1">
-              <div
-                class="bg-primary-600 h-1.5 rounded-full"
-                :style="{ width: `${(row.spend / row.budget) * 100}%` }"
-              ></div>
-            </div>
-          </div>
-        </template>
-        <template #revenue="{ value }">
-          <span class="font-medium text-green-600">৳{{ value.toLocaleString() }}</span>
-        </template>
-        <template #roas="{ value }">
-          <span :class="getRoasClass(value)">{{ value }}x</span>
-        </template>
-      </DataTable>
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+        </svg>
+        New Campaign
+      </button>
     </div>
 
-    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 class="text-lg font-semibold text-gray-900 mb-4">Performance Metrics</h3>
-        <div class="space-y-4">
-          <div class="flex justify-between items-center">
-            <span class="text-gray-500">Total Impressions</span>
-            <span class="font-semibold">
-              {{ campaignStore.campaigns.reduce((sum, c) => sum + c.impressions, 0).toLocaleString() }}
-            </span>
-          </div>
-          <div class="flex justify-between items-center">
-            <span class="text-gray-500">Total Clicks</span>
-            <span class="font-semibold">
-              {{ campaignStore.campaigns.reduce((sum, c) => sum + c.clicks, 0).toLocaleString() }}
-            </span>
-          </div>
-          <div class="flex justify-between items-center">
-            <span class="text-gray-500">Total Conversions</span>
-            <span class="font-semibold">
-              {{ campaignStore.campaigns.reduce((sum, c) => sum + c.conversions, 0).toLocaleString() }}
-            </span>
-          </div>
-          <div class="flex justify-between items-center">
-            <span class="text-gray-500">Average CTR</span>
-            <span class="font-semibold">
-              {{ (campaignStore.campaigns.reduce((sum, c) => sum + c.ctr, 0) / campaignStore.campaigns.length).toFixed(2) }}%
-            </span>
-          </div>
-          <div class="flex justify-between items-center">
-            <span class="text-gray-500">Average CPC</span>
-            <span class="font-semibold">
-              ৳{{ (campaignStore.campaigns.reduce((sum, c) => sum + c.cpc, 0) / campaignStore.campaigns.length).toFixed(2) }}
-            </span>
-          </div>
-        </div>
-      </div>
+    <div v-if="campaignStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
+      {{ actionError || campaignStore.error }}
+    </div>
 
-      <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
-        <h3 class="text-lg font-semibold text-gray-900 mb-4">ROI Analysis</h3>
-        <div class="space-y-4">
-          <div>
-            <div class="flex justify-between text-sm mb-1">
-              <span class="text-gray-500">Total Investment</span>
-              <span class="font-medium text-red-600">
-                -৳{{ campaignStore.totalSpend.toLocaleString('en-US', { minimumFractionDigits: 2 }) }}
-              </span>
-            </div>
-          </div>
-          <div>
-            <div class="flex justify-between text-sm mb-1">
-              <span class="text-gray-500">Total Returns</span>
-              <span class="font-medium text-green-600">
-                +৳{{ campaignStore.totalRevenue.toLocaleString('en-US', { minimumFractionDigits: 2 }) }}
-              </span>
-            </div>
-          </div>
-          <div class="pt-4 border-t">
-            <div class="flex justify-between">
-              <span class="font-medium text-gray-900">Net Profit from Campaigns</span>
-              <span class="font-bold text-lg text-green-600">
-                ৳{{ (campaignStore.totalRevenue - campaignStore.totalSpend).toLocaleString('en-US', { minimumFractionDigits: 2 }) }}
-              </span>
-            </div>
-          </div>
-          <div class="pt-4 border-t">
-            <div class="flex justify-between items-center">
-              <span class="text-gray-500">Overall ROI</span>
-              <span class="font-bold text-2xl" :class="(campaignStore.totalRevenue - campaignStore.totalSpend) / campaignStore.totalSpend * 100 >= 100 ? 'text-green-600' : 'text-yellow-600'">
-                {{ (((campaignStore.totalRevenue - campaignStore.totalSpend) / campaignStore.totalSpend) * 100).toFixed(0) }}%
-              </span>
-            </div>
-          </div>
+    <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
+      <div class="flex flex-wrap items-end gap-4">
+        <div class="flex-1 min-w-[200px] max-w-md">
+          <FormInput
+            v-model="searchQuery"
+            placeholder="Search by name or slug..."
+            @input="handleSearch"
+          />
+        </div>
+        <div>
+          <label class="block text-sm font-medium text-gray-700 mb-1">Phase</label>
+          <select
+            v-model="phaseFilter"
+            class="w-40 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
+            @change="applyFilters"
+          >
+            <option value="">All</option>
+            <option v-for="option in CAMPAIGN_PHASES" :key="option.value" :value="option.value">
+              {{ option.label }}
+            </option>
+          </select>
+        </div>
+        <div class="text-sm text-gray-500 ml-auto">
+          {{ campaignStore.pagination.count }} campaigns
         </div>
       </div>
     </div>
+
+    <DataTable
+      :columns="columns"
+      :data="campaignStore.campaigns"
+      :loading="campaignStore.loading"
+      @row-click="handleRowClick"
+    >
+      <template #name="{ row }">
+        <div>
+          <p class="font-medium text-gray-900">{{ row.name }}</p>
+          <p class="text-xs text-gray-500">/campaign/{{ row.slug }}</p>
+        </div>
+      </template>
+      <template #rule="{ row }">
+        {{ formatRule(row) }}
+      </template>
+      <template #window="{ row }">
+        <div class="text-xs">
+          <p>{{ formatDateTime(row.start_at) }}</p>
+          <p class="text-gray-500">to {{ formatDateTime(row.end_at) }}</p>
+        </div>
+      </template>
+      <template #products="{ row }">
+        <div>
+          <p class="font-medium">{{ row.product_count }}</p>
+          <p class="text-xs text-gray-500">{{ row.discounted_count }} discounted</p>
+        </div>
+      </template>
+      <template #phase="{ row }">
+        <StatusBadge :status="phaseOf(row)" size="sm" />
+      </template>
+      <template #actions="{ row }">
+        <div class="flex flex-wrap items-center gap-1.5" @click.stop>
+          <button
+            class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
+            @click="openPreview(row)"
+          >
+            Preview
+          </button>
+          <button
+            v-if="canEdit(row)"
+            class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
+            @click="openEditModal(row)"
+          >
+            Edit
+          </button>
+          <button
+            v-if="canPublish(row)"
+            class="px-2.5 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700"
+            @click="openPublishModal(row)"
+          >
+            Publish
+          </button>
+          <button
+            v-if="canRefresh(row)"
+            class="px-2.5 py-1 text-xs font-medium text-white bg-cyan-600 rounded hover:bg-cyan-700"
+            @click="requestAction('refresh', row)"
+          >
+            Refresh
+          </button>
+          <button
+            v-if="canCancel(row)"
+            class="px-2.5 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700"
+            @click="requestAction('cancel', row)"
+          >
+            Cancel
+          </button>
+          <button
+            class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
+            @click="requestAction('clone', row)"
+          >
+            Clone
+          </button>
+        </div>
+      </template>
+    </DataTable>
+
+    <div v-if="campaignStore.pagination.count > campaignStore.pagination.pageSize" class="flex justify-center gap-2">
+      <button
+        :disabled="!campaignStore.pagination.hasPrevious"
+        class="px-3 py-1 border rounded disabled:opacity-50"
+        @click="campaignStore.setPage(campaignStore.pagination.page - 1)"
+      >
+        Previous
+      </button>
+      <span class="px-3 py-1">
+        Page {{ campaignStore.pagination.page }} of {{ Math.ceil(campaignStore.pagination.count / campaignStore.pagination.pageSize) }}
+      </span>
+      <button
+        :disabled="!campaignStore.pagination.hasNext"
+        class="px-3 py-1 border rounded disabled:opacity-50"
+        @click="campaignStore.setPage(campaignStore.pagination.page + 1)"
+      >
+        Next
+      </button>
+    </div>
+
+    <CampaignFormModal
+      :show="showFormModal"
+      :campaign="selectedCampaign"
+      :submitting="submitting"
+      :error="formError"
+      :conflicts="formConflicts"
+      @close="showFormModal = false"
+      @submit="handleFormSubmit"
+    />
+
+    <CampaignPreviewModal
+      :show="showResultModal"
+      :title="resultTitle"
+      :summary="resultSummary"
+      @close="showResultModal = false"
+    />
+
+    <FormModal
+      :show="showPublishModal"
+      title="Publish Campaign"
+      @close="showPublishModal = false"
+      @submit="runPublish"
+    >
+      <div class="space-y-4">
+        <p class="text-sm text-gray-700">
+          Publish "{{ publishTarget?.name }}"? Its products are re-resolved and its
+          prices start applying for the campaign window.
+        </p>
+        <label class="flex items-center gap-2 text-sm text-gray-700">
+          <input
+            v-model="publishStartNow"
+            type="checkbox"
+            class="rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+          />
+          Start now instead of the scheduled start
+        </label>
+        <p
+          v-if="publishTarget && !publishStartNow && !publishTarget.start_at"
+          class="text-sm text-red-600"
+        >
+          This campaign has no start date — choose "Start now" or edit the campaign first.
+        </p>
+        <p v-if="publishError" class="text-sm text-red-600">{{ publishError }}</p>
+        <ul v-if="formConflicts.length > 0" class="text-sm text-red-600 list-disc list-inside">
+          <li v-for="conflict in formConflicts" :key="conflict.product_id">
+            {{ conflict.product_name }} — already in "{{ conflict.campaign_name }}"
+          </li>
+        </ul>
+      </div>
+
+      <template #actions>
+        <button
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
+          @click="showPublishModal = false"
+        >
+          Cancel
+        </button>
+        <button
+          type="submit"
+          class="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700"
+        >
+          Publish
+        </button>
+      </template>
+    </FormModal>
+
+    <ConfirmModal
+      :show="!!confirmAction"
+      :title="confirmAction?.type === 'cancel'
+        ? 'Cancel Campaign'
+        : confirmAction?.type === 'clone'
+          ? 'Clone Campaign'
+          : 'Refresh Products'"
+      :message="confirmAction?.type === 'cancel'
+        ? 'End this campaign now? Prices, banners and its page stop applying; nothing is deleted.'
+        : confirmAction?.type === 'clone'
+          ? 'Clone this campaign into a new draft with the same rule and selection (no dates)?'
+          : 'Re-resolve the product list of this campaign now? Products in another campaign are kept out.'"
+      :confirm-text="confirmAction?.type === 'cancel'
+        ? 'Cancel Campaign'
+        : confirmAction?.type === 'clone'
+          ? 'Clone'
+          : 'Refresh'"
+      :variant="confirmAction?.type === 'cancel' ? 'danger' : 'primary'"
+      @confirm="runConfirm"
+      @cancel="confirmAction = null"
+    />
   </div>
 </template>
