@@ -49,6 +49,32 @@ export interface UpdateSelfProfileRequest {
   phone?: string
 }
 
+/** The product as embedded in a cart line. Shaped loosely on purpose: the
+ *  cart endpoint embeds a full product representation, of which the storefront
+ *  only needs identity, price and an image. */
+export interface CartProductRef {
+  id: number
+  name: string
+  current_selling_price?: string | number | null
+  price?: string | number | null
+  image?: string | null
+  default_image?: string | { image?: string } | null
+  images?: Array<string | { image?: string }>
+  stock?: number
+  current_stock?: number
+}
+
+export interface CartItemResponse {
+  id: number
+  quantity: number
+  product: CartProductRef
+}
+
+/** The list endpoint may answer with a bare array, `{ results }` or `{ items }`. */
+export type CartItemsEnvelope =
+  | CartItemResponse[]
+  | { results?: CartItemResponse[]; items?: CartItemResponse[] }
+
 export interface TokenRefreshRequest {
   refresh: string
 }
