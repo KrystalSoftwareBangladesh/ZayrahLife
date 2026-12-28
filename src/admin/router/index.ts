@@ -113,8 +113,21 @@ const adminRoutes = [
         path: 'email/campaigns',
         name: 'admin-email-campaigns',
         component: () => import('@/admin/pages/AdminEmailCampaignsPage.vue')
-      }
+      },
       // ── End email marketing admin routes (issue#109) ─────────────
+
+      // ── SMS marketing admin routes (issue#111) ──────────────────
+      {
+        path: 'sms/templates',
+        name: 'admin-sms-templates',
+        component: () => import('@/admin/pages/AdminSmsTemplatesPage.vue')
+      },
+      {
+        path: 'sms/campaigns',
+        name: 'admin-sms-campaigns',
+        component: () => import('@/admin/pages/AdminSmsCampaignsPage.vue')
+      }
+      // ── End SMS marketing admin routes (issue#111) ───────────────
     ]
   }
 ]

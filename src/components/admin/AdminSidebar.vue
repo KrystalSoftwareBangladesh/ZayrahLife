@@ -20,8 +20,13 @@ const menuItems = [
   { name: 'Campaigns', path: '/admin/campaigns', icon: 'M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z' },
   // ── Email marketing nav (issue#109) ────────────────────────────
   { name: 'Email Templates', path: '/admin/email/templates', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
-  { name: 'Email Campaigns', path: '/admin/email/campaigns', icon: 'M11 19a8 8 0 100-16 8 8 0 000 16zm1-8v6m-3-3h6' }
+  { name: 'Email Campaigns', path: '/admin/email/campaigns', icon: 'M11 19a8 8 0 100-16 8 8 0 000 16zm1-8v6m-3-3h6' },
   // ── End email marketing nav (issue#109) ────────────────────────
+
+  // ── SMS marketing nav (issue#111) ──────────────────────────────
+  { name: 'SMS Templates', path: '/admin/sms/templates', icon: 'M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8-1.38 0-2.67-.32-3.83-.89L3 21l1.32-4.16C3.5 15.5 3 13.82 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
+  { name: 'SMS Campaigns', path: '/admin/sms/campaigns', icon: 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8' }
+  // ── End SMS marketing nav (issue#111) ──────────────────────────
 ]
 
 const isActive = (path) => {
