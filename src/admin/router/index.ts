@@ -88,6 +88,11 @@ const adminRoutes = [
         component: () => import('@/admin/pages/AdminReviewsPage.vue')
       },
       {
+        path: 'product-questions',
+        name: 'admin-product-questions',
+        component: () => import('@/admin/pages/AdminProductQuestionsPage.vue')
+      },
+      {
         path: 'campaigns',
         name: 'admin-campaigns',
         component: () => import('@/admin/pages/AdminCampaignsPage.vue')
