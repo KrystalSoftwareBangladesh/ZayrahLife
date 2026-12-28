@@ -19,6 +19,11 @@ const routes = [
     component: () => import('@/pages/ProductDetailPage.vue')
   },
   {
+    path: '/campaign/:slug',
+    name: 'campaign',
+    component: () => import('@/pages/CampaignPage.vue')
+  },
+  {
     path: '/cart',
     name: 'cart',
     component: () => import('@/pages/CartPage.vue')

@@ -4,6 +4,7 @@ import { RouterLink } from 'vue-router'
 import { useProductStore } from '@/stores/products'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
+import CampaignStrip from '@/components/campaign/CampaignStrip.vue'
 
 const productStore = useProductStore()
 
@@ -39,6 +40,8 @@ onMounted(() => {
         </div>
       </div>
     </section>
+
+    <CampaignStrip />
 
     <section class="py-16 bg-white">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
