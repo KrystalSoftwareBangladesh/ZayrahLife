@@ -378,6 +378,89 @@ export interface ProductQuestionCreateRequest {
   phone?: string
 }
 
+// ── Admin moderation (reviews & questions) ──────────────────────
+
+export interface AdminReviewProductRef {
+  id: number
+  name: string
+  slug?: string
+}
+
+export interface AdminReviewUserRef {
+  id: number
+  full_name: string
+  email?: string
+  username?: string
+}
+
+export interface AdminReview {
+  id: number
+  rating: number
+  title: string
+  body: string
+  /** 1 Pending, 2 Approved, 3 Rejected. */
+  status: number | string
+  status_label?: string
+  is_verified_purchase: boolean
+  created_at: string
+  updated_at?: string
+  product: AdminReviewProductRef | null
+  reviewer: AdminReviewUserRef | null
+  approved_at?: string | null
+  approved_by?: { id: number; full_name: string } | null
+}
+
+export interface AdminReviewListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  /** 1 Pending, 2 Approved, 3 Rejected. */
+  status?: number
+  rating?: number
+  product?: number
+}
+
+export interface AdminProductQuestion {
+  id: number
+  product: AdminReviewProductRef | null
+  question: string
+  answer: string | null
+  status: ProductQuestionStatus
+  source: ProductQuestionSource
+  display_order?: number
+  asker_name?: string
+  asked_by?: AdminReviewUserRef | null
+  contact_email?: string | null
+  contact_phone?: string | null
+  answered_by?: { id: number; full_name: string } | null
+  answered_at?: string | null
+  created_at: string
+  updated_at?: string
+}
+
+export interface AdminProductQuestionListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: ProductQuestionStatus
+  source?: ProductQuestionSource
+  product?: number
+}
+
+/** Creates a staff FAQ; it is published at once. */
+export interface AdminProductQuestionCreateRequest {
+  product: number
+  question: string
+  answer?: string
+  display_order?: number
+}
+
+export interface AdminProductQuestionUpdateRequest {
+  question?: string
+  answer?: string
+  display_order?: number
+}
+
 export interface TokenRefreshRequest {
   refresh: string
 }

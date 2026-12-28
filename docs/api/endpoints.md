@@ -5,11 +5,11 @@ This document is the authoritative inventory of all API operations integrated in
 ## Summary Statistics
 | Metric | Value |
 |---|---|
-| Total Unique Operations | 84 |
-| GET | 35 |
-| POST | 24 |
-| PATCH | 13 |
-| DELETE | 11 |
+| Total Unique Operations | 96 |
+| GET | 39 |
+| POST | 30 |
+| PATCH | 14 |
+| DELETE | 12 |
 | PUT | 1 |
 
 ## 1. API Architecture
@@ -59,8 +59,20 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/products/{id}/review-summary/` | GET | Reviews | `reviewsApi.summary` |
 | `/api/v1/products/{id}/review-eligibility/` | GET | Reviews | `reviewsApi.eligibility` (authenticated) |
 | `/api/v1/reviews/` | POST | Reviews | `reviewsApi.create` (Pending until moderation) |
+| `/api/v1/reviews/` | GET | Reviews | `reviewsApi.listAll` (admin; `search`, `status` 1/2/3, `rating`, `product`) |
+| `/api/v1/reviews/{id}/` | GET | Reviews | `reviewsApi.getById` (admin) |
+| `/api/v1/reviews/{id}/approve/` | POST | Reviews | `reviewsApi.approve` (admin) |
+| `/api/v1/reviews/{id}/reject/` | POST | Reviews | `reviewsApi.reject` (admin) |
 | `/api/v1/products/{id}/questions/` | GET | Product Questions | `questionsApi.list` (published + the asker's own pending) |
 | `/api/v1/products/{id}/questions/` | POST | Product Questions | `questionsApi.ask` (guest or signed-in) |
+| `/api/v1/product-questions/` | GET | Product Questions | `questionsApi.listAll` (admin; `search`, `status`, `source`, `product`) |
+| `/api/v1/product-questions/` | POST | Product Questions | `questionsApi.createFaq` (admin staff FAQ, published at once) |
+| `/api/v1/product-questions/{id}/` | GET | Product Questions | `questionsApi.getById` (admin) |
+| `/api/v1/product-questions/{id}/` | PATCH | Product Questions | `questionsApi.update` (admin) |
+| `/api/v1/product-questions/{id}/` | DELETE | Product Questions | `questionsApi.remove` (admin, soft delete) |
+| `/api/v1/product-questions/{id}/answer/` | POST | Product Questions | `questionsApi.answer` (admin; saves + publishes) |
+| `/api/v1/product-questions/{id}/publish/` | POST | Product Questions | `questionsApi.publish` (admin; needs an answer) |
+| `/api/v1/product-questions/{id}/hide/` | POST | Product Questions | `questionsApi.hide` (admin) |
 | `/api/v1/suppliers/` | GET | Suppliers | `suppliersApi.list` |
 | `/api/v1/suppliers/` | POST | Suppliers | `suppliersApi.create` |
 | `/api/v1/suppliers/{id}/` | GET | Suppliers | `suppliersApi.getById` |
@@ -230,6 +242,13 @@ This document is the authoritative inventory of all API operations integrated in
 - **Behaviour**: created **Pending** — public only after moderation. `400` when the customer has not purchased the product or already reviewed it; field errors arrive as `{ errors: { rating|title|body: [...] } }`.
 - **Used By**: `useReviewStore` (via `src/stores/reviews.ts`) and `src/components/product/ProductReviews.vue` on `/products/:id` — the summary block, the review list (load-more), and the write-a-review form which is rendered only when `can_review` (the reason is shown otherwise, guests are pointed to sign-in).
 
+#### Admin moderation
+- **Endpoints**: `/api/v1/reviews/` (`GET`), `/api/v1/reviews/{id}/` (`GET`), `/api/v1/reviews/{id}/approve/` and `/api/v1/reviews/{id}/reject/` (`POST`)
+- **Query Parameters** (list): `page`, `page_size`, `search` (title, body, customer name), `status` (1 Pending, 2 Approved, 3 Rejected), `rating`, `product`
+- **Response Structure**: `AdminReview` — the storefront fields plus `product { id, name, slug }`, `reviewer { id, full_name, email, username }`, `approved_at`, `approved_by { id, full_name }`, `updated_at`. Soft-deleted rows are excluded; the actions answer `200 { detail }`.
+- **Behaviour**: approving a rejected review is refused (`400`) when the customer has a newer active review; a rejected review lets the customer submit a new one. There is no delete.
+- **Used By**: `useAdminReviewStore` (`src/stores/admin/reviewStore.ts`) → `/admin/reviews` (`AdminReviewsPage.vue`): status/rating/search filters, review table and detail modal, confirmed Approve/Reject actions.
+
 ### Domain: Product Questions (`src/api/questions.ts`)
 
 #### Product Questions (list)
@@ -242,6 +261,13 @@ This document is the authoritative inventory of all API operations integrated in
 - **Request Body**: signed in — `{ question }`; guest — `{ question, name, email?, phone? }` with at least one of `email`/`phone`.
 - **Behaviour**: created **Pending**; public only once staff answer it. Field errors arrive as `{ errors: { question|name|email|phone|contact: [...] } }`. Rate limited — `429` after 5/hour per guest, 20/hour per signed-in user.
 - **Used By**: `useQuestionStore` (via `src/stores/questions.ts`) and `src/components/product/ProductQuestions.vue` on `/products/:id` — the Q&A list (load-more, pending badge) and the ask form (guest contact fields shown only when signed out).
+
+#### Admin moderation
+- **Endpoints**: `/api/v1/product-questions/` (`GET`, `POST` staff FAQ), `/api/v1/product-questions/{id}/` (`GET`, `PATCH`, `DELETE`), `.../{id}/answer/`, `.../{id}/publish/`, `.../{id}/hide/` (`POST`)
+- **Query Parameters** (list): `page`, `page_size`, `search` (question, answer, asker name, contact email/phone, product name), `status` (`PENDING`/`PUBLISHED`/`HIDDEN`), `source` (`CUSTOMER`/`STAFF`), `product`
+- **Response Structure**: `AdminProductQuestion` — `product`, `question`, `answer`, `status`, `source`, `display_order`, `asker_name`, `asked_by`, `contact_email`, `contact_phone`, `answered_by`, `answered_at`, `created_at`, `updated_at`
+- **Behaviour**: `answer` saves the answer **and** publishes; `publish` needs an answer (`400` otherwise); `PATCH` cannot clear a published question's answer; `DELETE` is a soft delete (`204`). Staff FAQs (`POST` `{ product, question, answer, display_order? }`) are published at once.
+- **Used By**: `useAdminQuestionStore` (`src/stores/admin/questionStore.ts`) → `/admin/product-questions` (`AdminProductQuestionsPage.vue`): status/source/search filters, table, Answer modal (also edits an existing answer), confirmed Publish/Hide/Delete, and the Add FAQ form with a product picker.
 
 ### Domain: Suppliers (`src/api/suppliers.ts`)
 
@@ -485,6 +511,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 | `/admin/suppliers` | `AdminSuppliersPage.vue` | `useSupplierStore`, `useCategoryStore` |
 | `/admin/accounts` | `AdminAccountsPage.vue` | `useAccountStore`, `usePaymentMethodStore`, `useTransactionTypesStore` |
 | `/admin/reports` | `AdminReportsPage.vue` | order, inventory, account, customer stores |
+| `/admin/reviews`, `/admin/product-questions` | `AdminReviewsPage.vue`, `AdminProductQuestionsPage.vue` | `useAdminReviewStore`, `useAdminQuestionStore` (moderation) |
 | `/admin/campaigns`, `/admin/tasks` | campaign/task pages | mock-backed stores (see §4) |
 
 ### Consumption Logic

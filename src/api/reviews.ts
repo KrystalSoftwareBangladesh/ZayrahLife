@@ -1,5 +1,7 @@
 import http from './http'
 import type {
+  AdminReview,
+  AdminReviewListParams,
   PaginatedResponse,
   ProductReview,
   ProductReviewSummary,
@@ -7,10 +9,11 @@ import type {
   ReviewEligibility
 } from './types'
 
-function buildQuery(params: { page?: number; page_size?: number }): string {
+function buildQuery(params: object): string {
   const query = new URLSearchParams()
-  if (params.page) query.set('page', String(params.page))
-  if (params.page_size) query.set('page_size', String(params.page_size))
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  })
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
 }
@@ -34,6 +37,27 @@ export const reviewsApi = {
   /** Creates a Pending review; public only after moderation. */
   async create(data: ReviewCreateRequest): Promise<ProductReview> {
     return http.post<ProductReview>('/api/v1/reviews/', data)
+  },
+
+  // ── Admin moderation ──────────────────────────────────────────
+
+  /** Admin review list (soft-deleted rows excluded). */
+  async listAll(params: AdminReviewListParams = {}): Promise<PaginatedResponse<AdminReview>> {
+    return http.get<PaginatedResponse<AdminReview>>(`/api/v1/reviews/${buildQuery(params)}`)
+  },
+
+  async getById(id: number): Promise<AdminReview> {
+    return http.get<AdminReview>(`/api/v1/reviews/${id}/`)
+  },
+
+  /** Approves a review (refused when the customer has a newer active review). */
+  async approve(id: number): Promise<{ detail?: string }> {
+    return http.post<{ detail?: string }>(`/api/v1/reviews/${id}/approve/`)
+  },
+
+  /** Rejects a review; the customer may then submit a new one. */
+  async reject(id: number): Promise<{ detail?: string }> {
+    return http.post<{ detail?: string }>(`/api/v1/reviews/${id}/reject/`)
   }
 }
 
