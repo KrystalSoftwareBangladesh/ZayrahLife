@@ -1,5 +1,12 @@
 import http from './http'
-import type { LoginRequest, TokenPair, UserProfile } from './types'
+import type {
+  LoginRequest,
+  RegisterRequest,
+  RegisterResponse,
+  TokenPair,
+  UpdateSelfProfileRequest,
+  UserProfile
+} from './types'
 
 interface LoginResponse {
   access: string
@@ -13,10 +20,24 @@ export const authApi = {
       credentials,
       { skipAuth: true }
     )
-    
+
     localStorage.setItem('accessToken', response.access)
     localStorage.setItem('refreshToken', response.refresh)
-    
+
+    return response
+  },
+
+  async register(data: RegisterRequest): Promise<RegisterResponse> {
+    const response = await http.post<RegisterResponse>(
+      '/api/v1/auth/register/',
+      data,
+      { skipAuth: true }
+    )
+
+    // The register response starts the same session a login would.
+    localStorage.setItem('accessToken', response.data.access)
+    localStorage.setItem('refreshToken', response.data.refresh)
+
     return response
   },
 
@@ -35,7 +56,7 @@ export const authApi = {
     return http.get<UserProfile>('/api/v1/users/me/')
   },
 
-  async updateProfile(data: Partial<UserProfile>): Promise<UserProfile> {
+  async updateProfile(data: UpdateSelfProfileRequest): Promise<UserProfile> {
     return http.patch<UserProfile>('/api/v1/users/me/', data)
   }
 }
