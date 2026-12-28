@@ -85,7 +85,7 @@ const addToCart = (e) => {
       <p class="text-sm text-gray-500 mb-1">{{ product.categoryName }}</p>
       <h3 class="font-semibold text-gray-900 mb-2 line-clamp-2">{{ product.name }}</h3>
       
-      <div class="flex items-center gap-1 mb-3">
+      <div v-if="product.reviewCount > 0" class="flex items-center gap-1 mb-3">
         <div class="flex">
           <svg
             v-for="i in 5"

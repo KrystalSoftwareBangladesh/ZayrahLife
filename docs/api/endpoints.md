@@ -5,9 +5,9 @@ This document is the authoritative inventory of all API operations integrated in
 ## Summary Statistics
 | Metric | Value |
 |---|---|
-| Total Unique Operations | 78 |
-| GET | 31 |
-| POST | 22 |
+| Total Unique Operations | 84 |
+| GET | 35 |
+| POST | 24 |
 | PATCH | 13 |
 | DELETE | 11 |
 | PUT | 1 |
@@ -55,6 +55,12 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/product-variants/` | POST | Products | `productVariantsApi.create` |
 | `/api/v1/product-variants/{id}/` | PATCH | Products | `productVariantsApi.update` |
 | `/api/v1/product-variants/{id}/` | DELETE | Products | `productVariantsApi.delete` |
+| `/api/v1/products/{id}/reviews/` | GET | Reviews | `reviewsApi.list` (approved + the caller's own pending) |
+| `/api/v1/products/{id}/review-summary/` | GET | Reviews | `reviewsApi.summary` |
+| `/api/v1/products/{id}/review-eligibility/` | GET | Reviews | `reviewsApi.eligibility` (authenticated) |
+| `/api/v1/reviews/` | POST | Reviews | `reviewsApi.create` (Pending until moderation) |
+| `/api/v1/products/{id}/questions/` | GET | Product Questions | `questionsApi.list` (published + the asker's own pending) |
+| `/api/v1/products/{id}/questions/` | POST | Product Questions | `questionsApi.ask` (guest or signed-in) |
 | `/api/v1/suppliers/` | GET | Suppliers | `suppliersApi.list` |
 | `/api/v1/suppliers/` | POST | Suppliers | `suppliersApi.create` |
 | `/api/v1/suppliers/{id}/` | GET | Suppliers | `suppliersApi.getById` |
@@ -202,6 +208,40 @@ This document is the authoritative inventory of all API operations integrated in
 - **Used By**:
   - Storefront: `useProductStore` loads variants per product; `useProductVariants` (`src/composables/useProductVariants.ts`) drives the color/size/quantity picker on `ProductDetailPage.vue`.
   - Admin: `useAdminProductStore` (variant CRUD), `useInventoryStore` (stock per variant), `usePurchaseStore` (variant picker; purchase items reference `product_variant_id`).
+
+### Domain: Reviews (`src/api/reviews.ts`)
+
+#### Product Reviews (list)
+- **Endpoint**: `/api/v1/products/{id}/reviews/` — `GET`
+- **Query Parameters**: `page`, `page_size`
+- **Response Structure**: `PaginatedResponse<ProductReview>` — `{ id, rating, title, body, status (1 Pending / 2 Approved / 3 Rejected), status_label, is_verified_purchase, created_at, created_by: { id, full_name } }`. Public read: approved reviews plus the caller's own pending one (the session is sent when signed in).
+
+#### Review Summary
+- **Endpoint**: `/api/v1/products/{id}/review-summary/` — `GET` (public)
+- **Response Structure**: `{ average_rating, total_reviews }` (approved reviews only). The product payload carries no rating fields, so this is the source for rating displays.
+
+#### Review Eligibility
+- **Endpoint**: `/api/v1/products/{id}/review-eligibility/` — `GET` (authenticated)
+- **Response Structure**: `{ can_review, reason: 'NOT_PURCHASED' | 'ALREADY_REVIEWED' | null }` — only a customer with an order of the product (not cancelled or returned) may review it, once.
+
+#### Create Review
+- **Endpoint**: `/api/v1/reviews/` — `POST` (authenticated)
+- **Request Body**: `{ product, rating (1-5), title, body }`
+- **Behaviour**: created **Pending** — public only after moderation. `400` when the customer has not purchased the product or already reviewed it; field errors arrive as `{ errors: { rating|title|body: [...] } }`.
+- **Used By**: `useReviewStore` (via `src/stores/reviews.ts`) and `src/components/product/ProductReviews.vue` on `/products/:id` — the summary block, the review list (load-more), and the write-a-review form which is rendered only when `can_review` (the reason is shown otherwise, guests are pointed to sign-in).
+
+### Domain: Product Questions (`src/api/questions.ts`)
+
+#### Product Questions (list)
+- **Endpoint**: `/api/v1/products/{id}/questions/` — `GET`
+- **Query Parameters**: `page`, `page_size`
+- **Response Structure**: `PaginatedResponse<ProductQuestion>` — `{ id, question, answer, asker_name, source ('CUSTOMER' | 'STAFF'), status ('PUBLISHED' | 'PENDING' | 'HIDDEN'), created_at, answered_at }`. Public read: published questions plus the asker's own pending ones.
+
+#### Ask a Question
+- **Endpoint**: `/api/v1/products/{id}/questions/` — `POST` (no auth required)
+- **Request Body**: signed in — `{ question }`; guest — `{ question, name, email?, phone? }` with at least one of `email`/`phone`.
+- **Behaviour**: created **Pending**; public only once staff answer it. Field errors arrive as `{ errors: { question|name|email|phone|contact: [...] } }`. Rate limited — `429` after 5/hour per guest, 20/hour per signed-in user.
+- **Used By**: `useQuestionStore` (via `src/stores/questions.ts`) and `src/components/product/ProductQuestions.vue` on `/products/:id` — the Q&A list (load-more, pending badge) and the ask form (guest contact fields shown only when signed out).
 
 ### Domain: Suppliers (`src/api/suppliers.ts`)
 
@@ -428,7 +468,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 | Route | Page | API-backed stores |
 |---|---|---|
 | `/` | `HomePage.vue` | `useProductStore` (products, variants) |
-| `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants` |
+| `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants`; `/products/:id` also `useReviewStore` + `useQuestionStore` (reviews & Q&A) |
 | `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (cart API for signed-in customers, local for guests), `useCheckoutStore` (addresses, delivery options, checkout validate/confirm) |
 | `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (customer orders API: list, detail, cancel, invoice PDF) |
 | `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`); `/profile` also uses `useAddressStore` (saved addresses) |

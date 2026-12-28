@@ -315,6 +315,69 @@ export interface AvailableShippingZone {
   display_order: number
 }
 
+// ── Product reviews ─────────────────────────────────────────────
+
+export interface ReviewAuthor {
+  id: number
+  full_name: string
+}
+
+export interface ProductReview {
+  id: number
+  rating: number
+  title: string
+  body: string
+  /** 1 Pending, 2 Approved, 3 Rejected (numeric on the storefront API). */
+  status: number | string
+  status_label?: string
+  is_verified_purchase: boolean
+  created_at: string
+  created_by: ReviewAuthor | null
+}
+
+export interface ProductReviewSummary {
+  average_rating: number | null
+  total_reviews: number
+}
+
+export type ReviewEligibilityReason = 'NOT_PURCHASED' | 'ALREADY_REVIEWED' | null
+
+export interface ReviewEligibility {
+  can_review: boolean
+  reason: ReviewEligibilityReason
+}
+
+export interface ReviewCreateRequest {
+  product: number
+  rating: number
+  title: string
+  body: string
+}
+
+// ── Product questions ───────────────────────────────────────────
+
+export type ProductQuestionSource = 'CUSTOMER' | 'STAFF'
+export type ProductQuestionStatus = 'PUBLISHED' | 'PENDING' | 'HIDDEN'
+
+export interface ProductQuestion {
+  id: number
+  question: string
+  answer: string | null
+  asker_name: string
+  source: ProductQuestionSource
+  status: ProductQuestionStatus
+  created_at: string
+  answered_at: string | null
+}
+
+/** Signed-in askers send `question` only; guests must leave a contact. */
+export interface ProductQuestionCreateRequest {
+  question: string
+  name?: string
+  email?: string
+  phone?: string
+}
+
 export interface TokenRefreshRequest {
   refresh: string
 }
