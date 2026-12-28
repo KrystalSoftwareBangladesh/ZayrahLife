@@ -3,10 +3,13 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAddressStore } from '@/stores/addresses'
+import { usersApi } from '@/api/users'
 import type { UpdateSelfProfileRequest, CustomerAddress, CustomerAddressCreateRequest } from '@/api/types'
 import AddressForm from '@/components/account/AddressForm.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
+import BaseModal from '@/components/common/BaseModal.vue'
+import { formatApiError } from '@/utils/apiErrors'
 
 const router = useRouter()
 const authStore = useAuthStore()
@@ -133,6 +136,72 @@ const formatAddressLine = (address: CustomerAddress) => {
 
 const formatAddressLocality = (address: CustomerAddress) => {
   return [address.city, address.state, address.postcode].filter(Boolean).join(', ')
+}
+
+// ── Change password (self-service) ──────────────────────────────
+
+const passwordModalOpen = ref(false)
+const passwordSaving = ref(false)
+const passwordError = ref('')
+const passwordSuccess = ref('')
+const passwordForm = ref({ oldPassword: '', newPassword: '', confirmPassword: '' })
+const passwordFieldErrors = ref<{ oldPassword?: string; newPassword?: string; confirmPassword?: string }>({})
+
+const resetPasswordForm = () => {
+  passwordForm.value = { oldPassword: '', newPassword: '', confirmPassword: '' }
+  passwordFieldErrors.value = {}
+  passwordError.value = ''
+}
+
+const openPasswordModal = () => {
+  resetPasswordForm()
+  passwordSuccess.value = ''
+  passwordModalOpen.value = true
+}
+
+const closePasswordModal = () => {
+  passwordModalOpen.value = false
+  resetPasswordForm()
+}
+
+const validatePasswordForm = () => {
+  const errors: typeof passwordFieldErrors.value = {}
+  const { oldPassword, newPassword, confirmPassword } = passwordForm.value
+
+  if (!oldPassword.trim()) errors.oldPassword = 'Enter your current password.'
+  if (!newPassword) {
+    errors.newPassword = 'Enter a new password.'
+  } else if (newPassword.length < 6) {
+    errors.newPassword = 'Password must be at least 6 characters'
+  }
+  if (!confirmPassword) {
+    errors.confirmPassword = 'Confirm the new password.'
+  } else if (confirmPassword !== newPassword) {
+    errors.confirmPassword = 'Passwords do not match.'
+  }
+
+  passwordFieldErrors.value = errors
+  return Object.keys(errors).length === 0
+}
+
+const submitPasswordChange = async () => {
+  passwordError.value = ''
+  passwordSuccess.value = ''
+  if (!validatePasswordForm()) return
+
+  passwordSaving.value = true
+  try {
+    await usersApi.changePassword({
+      old_password: passwordForm.value.oldPassword,
+      new_password: passwordForm.value.newPassword
+    })
+    closePasswordModal()
+    passwordSuccess.value = 'Your password has been updated.'
+  } catch (err) {
+    passwordError.value = formatApiError(err, 'Failed to change the password')
+  } finally {
+    passwordSaving.value = false
+  }
 }
 </script>
 
@@ -350,9 +419,53 @@ const formatAddressLocality = (address: CustomerAddress) => {
 
       <div class="bg-white rounded-xl shadow-sm p-6">
         <h3 class="text-lg font-semibold text-gray-900 mb-4">Account Actions</h3>
-        <BaseButton variant="danger" @click="logout">
-          Sign Out
-        </BaseButton>
+        <div class="flex flex-wrap items-center gap-3">
+          <BaseButton variant="outline" @click="openPasswordModal">
+            Change Password
+          </BaseButton>
+          <BaseButton variant="danger" @click="logout">
+            Sign Out
+          </BaseButton>
+        </div>
+        <p v-if="passwordSuccess" class="mt-4 text-sm text-green-600">{{ passwordSuccess }}</p>
+
+        <BaseModal :show="passwordModalOpen" title="Change Password" @close="closePasswordModal">
+          <form class="space-y-4" @submit.prevent="submitPasswordChange">
+            <BaseInput
+              v-model="passwordForm.oldPassword"
+              type="password"
+              label="Current Password"
+              placeholder="Your current password"
+              required
+              :error="passwordFieldErrors.oldPassword || ''"
+            />
+            <BaseInput
+              v-model="passwordForm.newPassword"
+              type="password"
+              label="New Password"
+              placeholder="At least 6 characters"
+              required
+              :error="passwordFieldErrors.newPassword || ''"
+            />
+            <BaseInput
+              v-model="passwordForm.confirmPassword"
+              type="password"
+              label="Confirm New Password"
+              placeholder="Repeat the new password"
+              required
+              :error="passwordFieldErrors.confirmPassword || ''"
+            />
+            <p v-if="passwordError" class="text-sm text-red-600">{{ passwordError }}</p>
+          </form>
+          <template #footer>
+            <div class="flex gap-3">
+              <BaseButton :loading="passwordSaving" @click="submitPasswordChange">
+                Update Password
+              </BaseButton>
+              <BaseButton variant="ghost" @click="closePasswordModal">Cancel</BaseButton>
+            </div>
+          </template>
+        </BaseModal>
       </div>
     </div>
   </div>
