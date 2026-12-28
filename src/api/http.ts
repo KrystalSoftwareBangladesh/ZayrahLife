@@ -96,7 +96,7 @@ class HttpClient {
     }
   }
 
-  private async requestRaw(endpoint: string, config: RequestConfig = {}): Promise<Response> {
+  private async requestRaw(endpoint: string, config: RequestConfig = {}): Promise<globalThis.Response> {
     const { skipAuth = false, headers: customHeaders = {}, ...restConfig } = config
 
     const headers: Record<string, string> = {
