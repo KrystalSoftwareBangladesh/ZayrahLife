@@ -229,6 +229,20 @@ export const useAdminCampaignStore = defineStore('adminCampaigns', () => {
     }
   }
 
+  /** Deletes a draft; the backend refuses a published campaign (it is cancelled instead). */
+  async function removeCampaign(id: number): Promise<CampaignActionResult<void>> {
+    error.value = null
+    try {
+      await campaignsApi.remove(id)
+      await fetchCampaigns({ page: pagination.value.page })
+      return { success: true }
+    } catch (err) {
+      const message = formatApiError(err, 'Failed to delete the campaign')
+      error.value = message
+      return { success: false, error: message }
+    }
+  }
+
   return {
     campaigns,
     loading,
@@ -248,6 +262,7 @@ export const useAdminCampaignStore = defineStore('adminCampaigns', () => {
     publishCampaign,
     refreshProducts,
     cancelCampaign,
-    cloneCampaign
+    cloneCampaign,
+    removeCampaign
   }
 })
