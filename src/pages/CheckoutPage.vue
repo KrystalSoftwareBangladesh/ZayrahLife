@@ -3,8 +3,8 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useCheckoutStore } from '@/stores/checkout'
+import AddressForm from '@/components/account/AddressForm.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
-import BaseInput from '@/components/common/BaseInput.vue'
 import OrderSummary from '@/components/cart/OrderSummary.vue'
 
 const router = useRouter()
@@ -12,21 +12,7 @@ const cartStore = useCartStore()
 const checkoutStore = useCheckoutStore()
 
 const showAddressForm = ref(false)
-const addressErrors = ref({})
 const checkoutError = ref('')
-
-const addressForm = ref({
-  firstName: '',
-  lastName: '',
-  phone: '',
-  address1: '',
-  address2: '',
-  city: '',
-  state: '',
-  postcode: '',
-  country: 'Bangladesh',
-  shippingZone: null
-})
 
 const isEmpty = computed(() => cartStore.items.length === 0)
 
@@ -72,55 +58,12 @@ watch(
   }
 )
 
-const validateAddressForm = () => {
-  addressErrors.value = {}
-  const form = addressForm.value
-
-  if (!form.firstName.trim()) addressErrors.value.firstName = 'Required'
-  if (!form.lastName.trim()) addressErrors.value.lastName = 'Required'
-  if (!form.phone.trim()) addressErrors.value.phone = 'Required'
-  if (!form.address1.trim()) addressErrors.value.address1 = 'Required'
-  if (!form.city.trim()) addressErrors.value.city = 'Required'
-  if (!form.state.trim()) addressErrors.value.state = 'Required'
-  if (!form.postcode.trim()) addressErrors.value.postcode = 'Required'
-  if (!form.shippingZone) addressErrors.value.shippingZone = 'Required'
-
-  return Object.keys(addressErrors.value).length === 0
-}
-
-const saveAddress = async () => {
-  if (!validateAddressForm()) return
-
+const saveAddress = async (payload) => {
   checkoutError.value = ''
-  const form = addressForm.value
-  const result = await checkoutStore.addAddress({
-    address_type: 'SHIPPING',
-    first_name: form.firstName.trim(),
-    last_name: form.lastName.trim(),
-    phone: form.phone.trim(),
-    address_1: form.address1.trim(),
-    address_2: form.address2.trim() || undefined,
-    city: form.city.trim(),
-    state: form.state.trim(),
-    postcode: form.postcode.trim(),
-    country: form.country.trim(),
-    shipping_zone: form.shippingZone
-  })
+  const result = await checkoutStore.addAddress(payload)
 
   if (result.success) {
     showAddressForm.value = false
-    addressForm.value = {
-      firstName: '',
-      lastName: '',
-      phone: '',
-      address1: '',
-      address2: '',
-      city: '',
-      state: '',
-      postcode: '',
-      country: 'Bangladesh',
-      shippingZone: null
-    }
   } else {
     checkoutError.value = result.error || 'Failed to save the address'
   }
@@ -192,38 +135,15 @@ const placeOrder = async () => {
             No saved addresses yet. Add one to continue.
           </p>
 
-          <form v-if="showAddressForm" class="grid grid-cols-1 md:grid-cols-2 gap-4 border-t pt-4" @submit.prevent="saveAddress">
-            <BaseInput v-model="addressForm.firstName" label="First Name" required :error="addressErrors.firstName" />
-            <BaseInput v-model="addressForm.lastName" label="Last Name" required :error="addressErrors.lastName" />
-            <BaseInput v-model="addressForm.phone" label="Phone" type="tel" required :error="addressErrors.phone" />
-            <BaseInput v-model="addressForm.postcode" label="Postcode" required :error="addressErrors.postcode" />
-            <div class="md:col-span-2">
-              <BaseInput v-model="addressForm.address1" label="Address Line 1" required :error="addressErrors.address1" />
-            </div>
-            <div class="md:col-span-2">
-              <BaseInput v-model="addressForm.address2" label="Address Line 2 (optional)" />
-            </div>
-            <BaseInput v-model="addressForm.city" label="City" required :error="addressErrors.city" />
-            <BaseInput v-model="addressForm.state" label="State / Division" required :error="addressErrors.state" />
-            <BaseInput v-model="addressForm.country" label="Country" required />
-            <div>
-              <label class="block text-sm font-medium text-gray-700 mb-1">Delivery Area</label>
-              <select
-                v-model="addressForm.shippingZone"
-                class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
-                :class="addressErrors.shippingZone ? 'border-red-400' : ''"
-              >
-                <option :value="null" disabled>Select an area</option>
-                <option v-for="zone in checkoutStore.availableZones" :key="zone.id" :value="zone.id">
-                  {{ zone.name }}
-                </option>
-              </select>
-              <p v-if="addressErrors.shippingZone" class="mt-1 text-sm text-red-600">{{ addressErrors.shippingZone }}</p>
-            </div>
-            <div class="md:col-span-2">
-              <BaseButton type="submit" :loading="checkoutStore.loading">Save Address</BaseButton>
-            </div>
-          </form>
+          <AddressForm
+            v-if="showAddressForm"
+            class="border-t pt-4"
+            address-type="SHIPPING"
+            :saving="checkoutStore.loading"
+            :error="''"
+            @submit="saveAddress"
+            @cancel="showAddressForm = false"
+          />
         </div>
 
         <div class="bg-white rounded-xl shadow-sm p-6">

@@ -304,8 +304,11 @@ The checkout flow runs entirely against the **server cart** — the request carr
 - **Endpoints**: `/api/v1/customer-addresses/` (`GET`, `POST`), `/api/v1/customer-addresses/{id}/` (`PATCH`)
 - **Query Parameters** (list): none required; the response is paginated or a bare array and is normalised in the service.
 - **Request Body** (`CustomerAddressCreateRequest`): `{ address_type ('SHIPPING' | 'BILLING'), first_name, last_name, company?, address_1, address_2?, city, state, postcode, country, phone, shipping_zone? }` — `shipping_zone` is the delivery area (shipping zone id) and must be active. Update accepts any subset.
-- **Response Structure**: `CustomerAddress` — the payload fields plus `id`, `shipping_zone_name`, `shipping_zone_code`, `created_at`.
-- **Used By**: `useCheckoutStore` on `/checkout` — the saved-address picker (split into SHIPPING/BILLING lists) and the inline "add new address" form. Profile-based address management is a later phase.
+- **Response Structure**: `CustomerAddress` — the payload fields plus `id`, `shipping_zone_name`, `shipping_zone_code`, `created_at`. There is **no DELETE** route: addresses are updated, not removed (the profile says so in its UI).
+- **Used By**: `useAddressStore` (`src/stores/addresses.ts`), shared by the checkout flow and the profile:
+  - `/checkout` (`CheckoutPage.vue` via `useCheckoutStore`): the saved-address picker (SHIPPING/BILLING split) and creating a delivery address.
+  - `/profile` (`ProfilePage.vue`): the "Saved Addresses" section — list, create and **edit** (the `PATCH` above).
+  - The create/edit form is one shared component, `src/components/account/AddressForm.vue`.
 
 ### Domain: Shipping options (`src/api/shipping.ts`)
 
@@ -317,7 +320,7 @@ The checkout flow runs entirely against the **server cart** — the request carr
 #### Available Delivery Areas
 - **Endpoint**: `/api/v1/shipping/zones/available/` — `GET`
 - **Response Structure**: `AvailableShippingZone[]` — `{ id, name, code, description, is_default, display_order }`
-- **Used By**: `useCheckoutStore.loadAvailableZones` — the "Delivery Area" select of the new-address form on `/checkout`.
+- **Used By**: `useAddressStore.fetchZones` — the "Delivery Area" select of the shared `AddressForm` (profile and checkout).
 
 ### Domain: Sales (`src/api/sales.ts`)
 
@@ -428,7 +431,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 | `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants` |
 | `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (cart API for signed-in customers, local for guests), `useCheckoutStore` (addresses, delivery options, checkout validate/confirm) |
 | `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (customer orders API: list, detail, cancel, invoice PDF) |
-| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`) |
+| `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`); `/profile` also uses `useAddressStore` (saved addresses) |
 
 ### Admin (`/admin/*`, lazy-loaded, guarded by `meta.requiresAuth` in [`src/admin/router/index.ts`](../../src/admin/router/index.ts))
 | Route | Page | API-backed stores |
