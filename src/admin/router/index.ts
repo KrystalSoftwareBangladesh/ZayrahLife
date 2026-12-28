@@ -101,7 +101,20 @@ const adminRoutes = [
         path: 'tasks',
         name: 'admin-tasks',
         component: () => import('@/admin/pages/AdminTasksPage.vue')
+      },
+
+      // ── Email marketing admin routes (issue#109) ─────────────────
+      {
+        path: 'email/templates',
+        name: 'admin-email-templates',
+        component: () => import('@/admin/pages/AdminEmailTemplatesPage.vue')
+      },
+      {
+        path: 'email/campaigns',
+        name: 'admin-email-campaigns',
+        component: () => import('@/admin/pages/AdminEmailCampaignsPage.vue')
       }
+      // ── End email marketing admin routes (issue#109) ─────────────
     ]
   }
 ]

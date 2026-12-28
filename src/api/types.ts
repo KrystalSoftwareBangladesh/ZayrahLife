@@ -2000,3 +2000,340 @@ export interface SmsMarketingPreferencesUpdate {
   sms_marketing_opt_out: boolean
 }
 // ── End account verification & contact preferences (issue #95) ──
+
+// ── Email marketing admin (issue#109) ───────────────────────────
+// One delimited block per marketing topic: the shared message-campaign
+// primitives live here, and the SMS block (issue#111) and the marketing
+// data block (issue#113) build on them.
+
+/** `audience_type` of a message campaign: all customers, picked customers, or imported lists only. */
+export type MessageAudienceType = 'ALL' | 'SELECTED' | 'NONE'
+
+/** Campaign lifecycle as the backend reports it; never derived in the UI. */
+export type MessageCampaignStatus = 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'COMPLETED' | 'CANCELLED'
+
+/** Message log status codes: 1 Pending, 2 Processing, 3 Sent, 4 Failed. */
+export type MessageLogStatus = 1 | 2 | 3 | 4
+
+/** Summary window: `today` (since local midnight), `7d` (default), `30d` or `all`. */
+export type MessageSummaryPeriod = 'today' | '7d' | '30d' | 'all'
+
+/** Per-campaign send progress, summed from its recipient rows. */
+export interface MessageCampaignProgress {
+  pending: number
+  in_progress: number
+  sent: number
+  failed: number
+  skipped: number
+  cancelled: number
+}
+
+export interface EmailTemplate {
+  id: number
+  name: string
+  subject: string
+  body: string
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Create needs all three; the update is a partial of it. */
+export interface EmailTemplateRequest {
+  name: string
+  subject: string
+  body: string
+}
+
+export type EmailTemplateUpdateRequest = Partial<EmailTemplateRequest>
+
+/** `POST /api/v1/email-templates/preview/`: render for a sample customer, send nothing. */
+export interface EmailTemplatePreviewRequest {
+  subject: string
+  body: string
+  first_name?: string
+  full_name?: string
+}
+
+export interface EmailTemplatePreview {
+  subject: string
+  body: string
+}
+
+export interface EmailTemplateListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+/** Why an address was kept out of the audience. */
+export type EmailSkipReason =
+  | 'OPTED_OUT'
+  | 'INACTIVE'
+  | 'NO_EMAIL'
+  | 'INVALID_EMAIL'
+  | 'DUPLICATE'
+  | 'DO_NOT_MESSAGE'
+
+export interface EmailCampaign {
+  id: number
+  name: string
+  /** Email template id; `null` when the subject/body were written by hand. */
+  template: number | null
+  subject: string
+  body: string
+  audience_type: MessageAudienceType
+  /** Customer profile ids (`audience_type: 'SELECTED'`). */
+  customers: number[]
+  /** Imported contact-list ids. */
+  contact_lists: number[]
+  status: MessageCampaignStatus
+  scheduled_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  total_recipients: number
+  /** Customers left out of the audience, by reason. */
+  skipped: Partial<Record<EmailSkipReason, number>>
+  progress: MessageCampaignProgress
+  /** The dispatcher is overdue (Beat or the worker is probably stopped). */
+  stalled: boolean
+  overdue_seconds: number | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Only `name` is required: write a subject and body, or choose a template. */
+export interface EmailCampaignRequest {
+  name: string
+  template?: number | null
+  subject?: string
+  body?: string
+  audience_type?: MessageAudienceType
+  customers?: number[]
+  contact_lists?: number[]
+}
+
+export type EmailCampaignUpdateRequest = Partial<EmailCampaignRequest>
+
+export interface EmailCampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: MessageCampaignStatus
+  audience_type?: MessageAudienceType
+  ordering?: string
+}
+
+/** A rendered sample of the campaign text, as the preview shows it. */
+export interface EmailCampaignSample {
+  email: string
+  subject: string
+  body: string
+}
+
+/** `GET /api/v1/email-campaigns/{id}/preview/`: who would get it now; sends nothing. */
+export interface EmailCampaignPreview {
+  recipients: number
+  from_customers: number
+  from_lists: number
+  skipped: Partial<Record<EmailSkipReason, number>>
+  skipped_total: number
+  samples: EmailCampaignSample[]
+  warnings: string[]
+}
+
+/** Omit `scheduled_at` to send now; a naive time is read in the campaign timezone. */
+export interface EmailCampaignSendRequest {
+  scheduled_at?: string | null
+}
+
+/** The campaign after `send/`; the action adds `warnings`. */
+export type EmailCampaignSendResult = EmailCampaign & { warnings?: string[] }
+
+export interface EmailCampaignTestSendRequest {
+  email: string
+}
+
+export interface EmailCampaignMessages {
+  total: number
+  in_progress: number
+  sent: number
+  failed: number
+  failure_rate: number | null
+}
+
+/** `GET /api/v1/email-campaigns/summary/` for the summary cards. */
+export interface EmailCampaignSummary {
+  period: string
+  total: number
+  by_status: Partial<Record<MessageCampaignStatus, number>>
+  next_scheduled_at: string | null
+  /** Campaigns whose dispatcher is overdue. */
+  stalled: number
+  messages: EmailCampaignMessages
+}
+// ── End email marketing admin (issue#109) ───────────────────────
+
+// ── SMS marketing admin (issue#111) ─────────────────────────────
+// Typed up front with the shared marketing components (issue#109), which
+// render both channels; the SMS API/store/page surface lands with issue#111.
+
+/** Masked (sender ID) or non-masked (the gateway's own number). */
+export type SmsSenderType = 'MASKED' | 'NON_MASKED'
+
+/** How the gateway counts a message: characters, encoding and linked parts. */
+export interface SmsSize {
+  characters: number
+  /** `GSM-7` or `Unicode`. */
+  encoding: string
+  parts: number
+}
+
+/** Why a number was kept out of the audience. */
+export type SmsSkipReason =
+  | 'OPTED_OUT'
+  | 'INACTIVE'
+  | 'NO_PHONE'
+  | 'INVALID_PHONE'
+  | 'DUPLICATE'
+  | 'DO_NOT_MESSAGE'
+
+export interface SmsTemplate {
+  id: number
+  name: string
+  body: string
+  /** SMS size of the body rendered for a customer without a name. */
+  size: SmsSize
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface SmsTemplateRequest {
+  name: string
+  body: string
+}
+
+export type SmsTemplateUpdateRequest = Partial<SmsTemplateRequest>
+
+/** `POST /api/v1/sms-templates/preview/`: render for a sample customer, send nothing. */
+export interface SmsTemplatePreviewRequest {
+  body: string
+  first_name?: string
+  full_name?: string
+}
+
+/** The rendered message plus its size. */
+export interface SmsTemplatePreview extends SmsSize {
+  message: string
+}
+
+export interface SmsTemplateListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+export interface SmsCampaign {
+  id: number
+  name: string
+  /** SMS template id; `null` when the message was written by hand. */
+  template: number | null
+  message: string
+  sender_type: SmsSenderType
+  audience_type: MessageAudienceType
+  /** Customer profile ids (`audience_type: 'SELECTED'`). */
+  customers: number[]
+  /** Imported contact-list ids. */
+  contact_lists: number[]
+  status: MessageCampaignStatus
+  scheduled_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  total_recipients: number
+  /** Customers left out of the audience, by reason. */
+  skipped: Partial<Record<SmsSkipReason, number>>
+  progress: MessageCampaignProgress
+  /** SMS size of the message for a customer without a name. */
+  size: SmsSize
+  /** The dispatcher is overdue (Beat or the worker is probably stopped). */
+  stalled: boolean
+  overdue_seconds: number | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Only `name` is required: write a message, or choose a template. */
+export interface SmsCampaignRequest {
+  name: string
+  template?: number | null
+  message?: string
+  sender_type?: SmsSenderType
+  audience_type?: MessageAudienceType
+  customers?: number[]
+  contact_lists?: number[]
+}
+
+export type SmsCampaignUpdateRequest = Partial<SmsCampaignRequest>
+
+export interface SmsCampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: MessageCampaignStatus
+  audience_type?: MessageAudienceType
+  ordering?: string
+}
+
+/** A rendered sample of the message, with its size, as the preview shows it. */
+export interface SmsCampaignSample extends SmsSize {
+  phone: string
+  message: string
+}
+
+/** `GET /api/v1/sms-campaigns/{id}/preview/`: who would get it now; sends nothing. */
+export interface SmsCampaignPreview {
+  recipients: number
+  from_customers: number
+  from_lists: number
+  skipped: Partial<Record<SmsSkipReason, number>>
+  skipped_total: number
+  /** Total SMS parts the send would take. */
+  total_parts: number
+  samples: SmsCampaignSample[]
+  warnings: string[]
+}
+
+/** Omit `scheduled_at` to send now; a naive time is read in the campaign timezone. */
+export interface SmsCampaignSendRequest {
+  scheduled_at?: string | null
+}
+
+/** The campaign after `send/`; the action adds `warnings`. */
+export type SmsCampaignSendResult = SmsCampaign & { warnings?: string[] }
+
+export interface SmsCampaignTestSendRequest {
+  phone: string
+}
+
+export interface SmsCampaignMessages {
+  total: number
+  in_progress: number
+  sent: number
+  failed: number
+  failure_rate: number | null
+}
+
+/** `GET /api/v1/sms-campaigns/summary/` for the summary cards. */
+export interface SmsCampaignSummary {
+  period: string
+  total: number
+  by_status: Partial<Record<MessageCampaignStatus, number>>
+  next_scheduled_at: string | null
+  /** Campaigns whose dispatcher is overdue. */
+  stalled: number
+  messages: SmsCampaignMessages
+}
+// ── End SMS marketing admin (issue#111) ──────────────────────────
