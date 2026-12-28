@@ -3,8 +3,10 @@ import { computed, onMounted, ref, watch } from 'vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
+import CampaignBannerPicker from '@/components/campaign/CampaignBannerPicker.vue'
 import { useAdminCampaignStore, type SelectOption } from '@/stores/admin/campaignStore'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
+import { cmsApi } from '@/api/cms'
 import type {
   CampaignConflict,
   CampaignCreateRequest,
@@ -12,7 +14,8 @@ import type {
   CampaignDiscountType,
   CampaignSelectionKind,
   CampaignSelectionRequest,
-  CampaignUpdateRequest
+  CampaignUpdateRequest,
+  CmsPageSummary
 } from '@/api/types'
 
 const props = withDefaults(defineProps<{
@@ -70,6 +73,13 @@ const form = ref({
 const rows = ref<SelectionRow[]>([])
 const formError = ref('')
 
+/** Storefront links: banners (multi) and one CMS page. */
+const selectedBannerIds = ref<number[]>([])
+const cmsPages = ref<CmsPageSummary[]>([])
+const selectedCmsPage = ref('')
+/** Remounts the banner picker per open so its `available/` list stays fresh. */
+const linkPickerKey = ref(0)
+
 const productSearch = ref('')
 let productSearchTimeout: number | null = null
 
@@ -77,9 +87,9 @@ const isLiveEdit = computed(() => props.campaign?.phase === 'LIVE')
 const isCreate = computed(() => props.campaign === null)
 const title = computed(() => (props.campaign ? `Edit ${props.campaign.name}` : 'Create Campaign'))
 
-// A live campaign can still change its name, text, links and end date; the
-// rule, selection and start must not move under customers (the backend
-// enforces the same whitelist). Banner/page links are not managed here.
+// A live campaign can still change its name, text, banner/page links and end
+// date; the rule, selection and start must not move under customers (the
+// backend enforces the same whitelist, which keeps banners and cms_page).
 const canEditRule = computed(() => !isLiveEdit.value)
 const canEditSelections = computed(() => !isLiveEdit.value)
 
@@ -117,7 +127,25 @@ function resetForm(): void {
     overrideType: selection.override_type || '',
     overrideValue: selection.override_value ? String(Number(selection.override_value)) : ''
   }))
+  selectedBannerIds.value = (campaign?.banners ?? []).map(banner => banner.id)
+  selectedCmsPage.value = campaign?.cms_page ? String(campaign.cms_page.id) : ''
 }
+
+async function loadCmsPages(): Promise<void> {
+  try {
+    cmsPages.value = await cmsApi.listPages()
+  } catch {
+    cmsPages.value = []
+  }
+}
+
+const cmsPageChoices = computed(() => [
+  { value: '', label: 'None' },
+  ...cmsPages.value.map(page => ({
+    value: String(page.id),
+    label: page.path ? `${page.title} (${page.path})` : page.title
+  }))
+])
 
 function selectionTargets(kind: CampaignSelectionKind): SelectOption[] {
   const campaign = props.campaign
@@ -269,6 +297,8 @@ function handleSubmit(): void {
       discount_value: form.value.discountValue.trim(),
       start_at: startAt,
       end_at: endAt,
+      banners: selectedBannerIds.value,
+      cms_page: selectedCmsPage.value ? Number(selectedCmsPage.value) : null,
       selections: rows.value.map(toSelectionRequest)
     }
     const slug = form.value.slug.trim()
@@ -310,6 +340,15 @@ function handleSubmit(): void {
     }
   }
 
+  // Banner/page links stay editable on a live campaign (the backend whitelist
+  // keeps `banners` and `cms_page`), so they diff outside the rule block.
+  const bannerIds = [...selectedBannerIds.value].sort((a, b) => a - b)
+  const linkedBannerIds = campaign.banners.map(banner => banner.id).sort((a, b) => a - b)
+  if (bannerIds.join() !== linkedBannerIds.join()) payload.banners = selectedBannerIds.value
+
+  const cmsPageId = selectedCmsPage.value ? Number(selectedCmsPage.value) : null
+  if (cmsPageId !== (campaign.cms_page?.id ?? null)) payload.cms_page = cmsPageId
+
   if (Object.keys(payload).length === 0) {
     emit('close')
     return
@@ -319,11 +358,16 @@ function handleSubmit(): void {
 }
 
 watch(() => props.show, visible => {
-  if (visible) resetForm()
+  if (visible) {
+    linkPickerKey.value += 1
+    void loadCmsPages()
+    resetForm()
+  }
 })
 
 onMounted(() => {
   resetForm()
+  void loadCmsPages()
   void categoryStore.fetchCategoryOptions()
   void campaignStore.loadProductOptions()
   void campaignStore.loadBrandOptions()
@@ -343,8 +387,8 @@ onMounted(() => {
         v-if="isLiveEdit"
         class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800"
       >
-        A live campaign can only change its name, text and end date — prices must
-        not move under customers. Clone it to change what it covers.
+        A live campaign can only change its name, text, banner/page links and end
+        date — prices must not move under customers. Clone it to change what it covers.
       </div>
 
       <div
@@ -432,6 +476,31 @@ onMounted(() => {
           placeholder="Only visible to staff..."
         ></textarea>
       </div>
+
+      <div>
+        <label class="block text-sm font-medium text-gray-700 mb-1">Linked CMS page</label>
+        <select
+          v-model="selectedCmsPage"
+          class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-primary-500"
+        >
+          <option
+            v-for="choice in cmsPageChoices"
+            :key="choice.value"
+            :value="choice.value"
+          >
+            {{ choice.label }}
+          </option>
+        </select>
+        <p class="text-xs text-gray-500 mt-1">
+          Optional content page that presents the campaign on the storefront.
+        </p>
+      </div>
+
+      <CampaignBannerPicker
+        :key="linkPickerKey"
+        v-model="selectedBannerIds"
+        :campaign-banners="campaign?.banners ?? []"
+      />
 
       <div>
         <div class="flex items-center justify-between mb-2">
