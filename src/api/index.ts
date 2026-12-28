@@ -1,5 +1,6 @@
 export { http } from './http'
 export { authApi } from './auth'
+export { cartApi } from './cart'
 export { customersApi } from './customers'
 export { categoriesApi } from './categories'
 export { suppliersApi } from './suppliers'
