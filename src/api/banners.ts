@@ -3,6 +3,7 @@ import type {
   ApiError,
   Banner,
   BannerCreateRequest,
+  BannerDisplay,
   BannerListParams,
   BannerPlacement,
   BannerPlacementRequest,
@@ -111,6 +112,19 @@ export const bannersApi = {
   async available(params: BannerListParams = {}): Promise<BannerStorefront[]> {
     const payload = await http.get<BannerStorefront[] | PaginatedResponse<BannerStorefront>>(
       `/api/v1/banners/available/${buildQuery(params)}`
+    )
+    return rowsOf(payload)
+  },
+
+  /**
+   * Storefront rows of `GET /api/v1/banners/` (publicly readable) for one
+   * placement, e.g. `placement_code` + `is_active`. The envelope varies
+   * (paginated or bare array), so the rows come back unwrapped; ordering and
+   * the `start_at`/`end_at` window are applied by the caller.
+   */
+  async listPublic(params: BannerListParams = {}): Promise<BannerDisplay[]> {
+    const payload = await http.get<BannerDisplay[] | PaginatedResponse<BannerDisplay>>(
+      `/api/v1/banners/${buildQuery(params)}`
     )
     return rowsOf(payload)
   },
