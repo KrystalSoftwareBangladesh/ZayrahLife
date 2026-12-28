@@ -61,4 +61,49 @@ export const reviewsApi = {
   }
 }
 
+// ── Rating summary cache (issue #85) ────────────────────────────
+
+const summaryCache = new Map<string, ProductReviewSummary | null>()
+const summaryPending = new Map<string, Promise<ProductReviewSummary | null>>()
+
+/**
+ * Session-cached `review-summary` lookup: exactly one request per product id,
+ * deduplicated across concurrent callers (a list of cards triggers one fetch
+ * per product, never one per card). A failed lookup is remembered as `null`
+ * for the session so a grid cannot turn an outage into a request storm; the
+ * UI simply keeps showing nothing for that product.
+ */
+export function getSummaryCached(productId: number | string): Promise<ProductReviewSummary | null> {
+  const key = String(productId)
+  if (summaryCache.has(key)) return Promise.resolve(summaryCache.get(key) ?? null)
+
+  const pending = summaryPending.get(key)
+  if (pending) return pending
+
+  const request = reviewsApi
+    .summary(productId)
+    .then((summary) => {
+      summaryCache.set(key, summary)
+      return summary
+    })
+    .catch(() => {
+      summaryCache.set(key, null)
+      return null
+    })
+    .finally(() => {
+      summaryPending.delete(key)
+    })
+
+  summaryPending.set(key, request)
+  return request
+}
+
+/**
+ * Seeds the cache from rating fields embedded in a product payload (when the
+ * backend ships them), so no `review-summary` request is needed for the id.
+ */
+export function seedSummaryCache(productId: number | string, summary: ProductReviewSummary | null): void {
+  summaryCache.set(String(productId), summary)
+}
+
 export default reviewsApi
