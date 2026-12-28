@@ -1,59 +1,83 @@
 <script setup>
 import { computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { useProductStore } from '@/stores/products'
+import {
+  useProductStore,
+  parseCatalogQuery,
+  serializeCatalogQuery
+} from '@/stores/products'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
+import ProductFilterPanel from '@/components/product/ProductFilterPanel.vue'
+import ProductPagination from '@/components/product/ProductPagination.vue'
 
 const route = useRoute()
 const router = useRouter()
 const productStore = useProductStore()
 
-const categories = computed(() => productStore.categories)
-const products = computed(() => productStore.filteredProducts)
-const selectedCategory = computed(() => productStore.selectedCategory)
-const priceRange = computed(() => productStore.priceRange)
+const products = computed(() => productStore.products)
+const pagination = computed(() => productStore.pagination)
+const facets = computed(() => productStore.facets)
+const priceBounds = computed(() => productStore.priceBounds)
+const loading = computed(() => productStore.loading)
+const error = computed(() => productStore.error)
+const hasRows = computed(() => products.value.length > 0)
 
-onMounted(() => {
-  void (async () => {
-    await productStore.fetchProducts()
-    const categoryParam = route.query.category
-    if (categoryParam) {
-      productStore.setCategory(String(categoryParam))
+// The URL is the single source of truth: UI changes replace the query, and
+// this watcher turns any query (typed, reloaded or linked) into a server fetch.
+const applyRouteQuery = async (rawQuery) => {
+  const { query, legacyCategorySlug } = parseCatalogQuery(rawQuery)
+
+  if (legacyCategorySlug) {
+    // Old `?category=<slug>` links are normalised to the contract form.
+    const categoryId = await productStore.resolveCategorySlug(legacyCategorySlug)
+    if (categoryId && !query.categories.includes(categoryId)) {
+      query.categories.push(categoryId)
     }
-  })()
-})
-
-watch(() => route.query.category, (newCategory) => {
-  if (newCategory) {
-    productStore.setCategory(String(newCategory))
-  } else {
-    productStore.clearFilters()
+    router.replace({ name: 'products', query: serializeCatalogQuery(query) })
+    return
   }
-})
 
-const selectCategory = (categoryId) => {
-  if (selectedCategory.value === categoryId) {
-    productStore.setCategory(null)
-    router.push({ name: 'products' })
-  } else {
-    productStore.setCategory(categoryId)
-    router.push({ name: 'products', query: { category: categoryId } })
-  }
+  productStore.setQuery(query)
+  await productStore.refreshCatalog()
 }
 
-const updatePriceRange = (event, type) => {
-  const value = parseInt(event.target.value)
-  if (type === 'min') {
-    productStore.setPriceRange(value, priceRange.value.max)
-  } else {
-    productStore.setPriceRange(priceRange.value.min, value)
-  }
+onMounted(() => {
+  void productStore.fetchCategoryTree()
+  void applyRouteQuery(route.query)
+})
+
+watch(() => route.query, (rawQuery) => {
+  void applyRouteQuery(rawQuery)
+})
+
+const applyFilter = (patch) => {
+  const next = { ...productStore.query, ...patch }
+  if (!Object.prototype.hasOwnProperty.call(patch, 'page')) next.page = 1
+  router.replace({ name: 'products', query: serializeCatalogQuery(next) })
 }
 
 const clearFilters = () => {
-  productStore.clearFilters()
-  router.push({ name: 'products' })
+  applyFilter({
+    search: '',
+    categories: [],
+    attributes: {},
+    priceMin: null,
+    priceMax: null,
+    onSale: false
+  })
+}
+
+const goToPage = (page) => {
+  applyFilter({ page })
+}
+
+const loadChildren = (categoryId) => {
+  void productStore.fetchCategoryChildren(categoryId)
+}
+
+const retry = () => {
+  void productStore.refreshCatalog()
 }
 </script>
 
@@ -66,74 +90,33 @@ const clearFilters = () => {
 
     <div class="flex flex-col lg:flex-row gap-8">
       <aside class="lg:w-64 flex-shrink-0">
-        <div class="bg-white rounded-xl p-6 shadow-sm sticky top-24">
-          <div class="flex items-center justify-between mb-4">
-            <h3 class="font-semibold text-gray-900">Filters</h3>
-            <button
-              v-if="selectedCategory || priceRange.min > 0 || priceRange.max < 500"
-              class="text-sm text-primary-600 hover:text-primary-700"
-              @click="clearFilters"
-            >
-              Clear All
-            </button>
-          </div>
-
-          <div class="mb-6">
-            <h4 class="text-sm font-medium text-gray-700 mb-3">Categories</h4>
-            <div class="space-y-2">
-              <button
-                v-for="category in categories"
-                :key="category.id"
-                :class="[
-                  'w-full text-left px-3 py-2 rounded-lg text-sm transition-colors',
-                  selectedCategory === category.id
-                    ? 'bg-primary-100 text-primary-700'
-                    : 'hover:bg-gray-100 text-gray-600'
-                ]"
-                @click="selectCategory(category.id)"
-              >
-                {{ category.name }}
-                <span class="text-gray-400">({{ category.count }})</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <h4 class="text-sm font-medium text-gray-700 mb-3">Price Range</h4>
-            <div class="space-y-3">
-              <div class="flex items-center gap-2">
-                <span class="text-sm text-gray-500">৳</span>
-                <input
-                  type="number"
-                  :value="priceRange.min"
-                  min="0"
-                  max="500"
-                  class="w-full px-2 py-1 border rounded text-sm"
-                  @input="updatePriceRange($event, 'min')"
-                />
-                <span class="text-gray-400">-</span>
-                <input
-                  type="number"
-                  :value="priceRange.max"
-                  min="0"
-                  max="500"
-                  class="w-full px-2 py-1 border rounded text-sm"
-                  @input="updatePriceRange($event, 'max')"
-                />
-              </div>
-            </div>
-          </div>
-        </div>
+        <ProductFilterPanel
+          :query="productStore.query"
+          :facets="facets"
+          :roots="productStore.categoryRoots"
+          :children-map="productStore.categoryChildren"
+          :price-bounds="priceBounds"
+          :loading="loading"
+          @change="applyFilter"
+          @load-children="loadChildren"
+        />
       </aside>
 
       <main class="flex-1">
-        <div class="mb-4 flex items-center justify-between">
-          <p class="text-gray-500">
-            Showing {{ products.length }} product{{ products.length !== 1 ? 's' : '' }}
-          </p>
+        <div v-if="error && !hasRows" class="text-center py-16">
+          <p class="text-gray-500 mb-4">{{ error }}</p>
+          <BaseButton variant="outline" @click="retry">Try Again</BaseButton>
         </div>
 
-        <div v-if="products.length > 0" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div v-else-if="loading && !hasRows" class="text-center py-16">
+          <p class="text-gray-500">Loading products…</p>
+        </div>
+
+        <div
+          v-else-if="hasRows"
+          class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 transition-opacity"
+          :class="{ 'opacity-60': loading }"
+        >
           <ProductCard
             v-for="product in products"
             :key="product.id"
@@ -145,6 +128,12 @@ const clearFilters = () => {
           <p class="text-gray-500 mb-4">No products found matching your filters.</p>
           <BaseButton variant="outline" @click="clearFilters">Clear Filters</BaseButton>
         </div>
+
+        <ProductPagination
+          :pagination="pagination"
+          :loading="loading"
+          @change="goToPage"
+        />
       </main>
     </div>
   </div>
