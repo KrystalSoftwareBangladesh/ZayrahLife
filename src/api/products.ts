@@ -1,6 +1,8 @@
 import http from './http'
 import type {
-  CampaignProductListParams,
+  AttributeFacet,
+  CatalogPageResponse,
+  CatalogProductListParams,
   PaginatedResponse,
   ProductBrandRef,
   ProductCreateRequest,
@@ -14,14 +16,41 @@ import type {
   ProductVariantUpdateRequest
 } from './types'
 
-function buildProductQueryString(params: CampaignProductListParams): string {
+/**
+ * Serialises the storefront catalog query.
+ *
+ * `categories`/`brands` are sent comma-separated (`categories=1,2`); the
+ * singular `category` parameter the list call used to send is silently
+ * ignored by the backend (read-only probes against the shared API: a
+ * bogus `category` value is accepted untouched, while `categories`/`brands`
+ * values are parsed and rejected when not integer ids).
+ */
+function buildProductQueryString(params: CatalogProductListParams): string {
   const query = new URLSearchParams()
 
   if (params.page) query.set('page', String(params.page))
   if (params.page_size) query.set('page_size', String(params.page_size))
   if (params.search) query.set('search', params.search)
-  if (params.category !== undefined) query.set('category', String(params.category))
+  if (params.categories?.length) query.set('categories', params.categories.join(','))
+  if (params.brands?.length) query.set('brands', params.brands.join(','))
+  if (params.is_zero !== undefined) query.set('is_zero', String(params.is_zero))
+  if (params.is_out_of_stock !== undefined) query.set('is_out_of_stock', String(params.is_out_of_stock))
+  if (params.is_upcoming !== undefined) query.set('is_upcoming', String(params.is_upcoming))
+  if (params.has_image !== undefined) query.set('has_image', String(params.has_image))
+  if (params.has_category !== undefined) query.set('has_category', String(params.has_category))
+  if (params.has_warranty !== undefined) query.set('has_warranty', String(params.has_warranty))
+  if (params.on_sale !== undefined) query.set('on_sale', String(params.on_sale))
+  if (params.min_price !== undefined) query.set('min_price', String(params.min_price))
+  if (params.max_price !== undefined) query.set('max_price', String(params.max_price))
   if (params.campaign) query.set('campaign', params.campaign)
+
+  if (params.attributes) {
+    for (const [attributeSlug, valueSlugs] of Object.entries(params.attributes)) {
+      if (attributeSlug && valueSlugs.length > 0) {
+        query.set(`attr_${attributeSlug}`, valueSlugs.join(','))
+      }
+    }
+  }
 
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
@@ -40,9 +69,20 @@ function buildVariantQueryString(params: ProductVariantListParams): string {
 }
 
 export const productsApi = {
-  async list(params: CampaignProductListParams = {}): Promise<PaginatedResponse<ProductList>> {
+  async list(params: CatalogProductListParams = {}): Promise<CatalogPageResponse<ProductList>> {
     const queryString = buildProductQueryString(params)
-    return http.get<PaginatedResponse<ProductList>>(`/api/v1/products/${queryString}`)
+    return http.get<CatalogPageResponse<ProductList>>(`/api/v1/products/${queryString}`)
+  },
+
+  /**
+   * Filterable attribute facets for the products matching the same query as
+   * `list` (search/categories/brands/flags/price/on-sale and the
+   * `attr_<slug>` selections). The counts are disjunctive and the response
+   * is an unpaginated `AttributeFacet[]`.
+   */
+  async attributeFacets(params: CatalogProductListParams = {}): Promise<AttributeFacet[]> {
+    const queryString = buildProductQueryString(params)
+    return http.get<AttributeFacet[]>(`/api/v1/products/attribute-facets/${queryString}`)
   },
 
   async getById(id: number): Promise<ProductDetail> {
