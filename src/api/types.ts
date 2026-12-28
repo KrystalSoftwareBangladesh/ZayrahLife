@@ -75,6 +75,246 @@ export type CartItemsEnvelope =
   | CartItemResponse[]
   | { results?: CartItemResponse[]; items?: CartItemResponse[] }
 
+// ── Customer orders ─────────────────────────────────────────────
+
+export type OrderStatus =
+  | 'PENDING'
+  | 'CONFIRMED'
+  | 'PROCESSING'
+  | 'PACKAGED'
+  | 'SHIPPED'
+  | 'OUT_OF_DELIVERY'
+  | 'DELIVERED'
+  | 'RETURNED'
+  | 'CANCELLED'
+
+export type OrderPaymentStatus = 'UNPAID' | 'COLLECTED'
+
+export interface OrderItemVariantRef {
+  id: number
+  sku: string
+  name: string | null
+  product: string | { id?: number | string; name?: string | null; slug?: string | null } | null
+  slug?: string | null
+  product_slug?: string | null
+}
+
+export interface OrderItemResponse {
+  id: number
+  product_variant: OrderItemVariantRef | null
+  product_name: string
+  product_slug?: string | null
+  /** Absolute URL of the product's default image; `null` when the product has none. */
+  product_image?: string | null
+  quantity: number
+  unit_price: string | number
+  /** The regular price when the order was placed; null without a product discount. */
+  original_unit_price?: string | number | null
+  campaign_name?: string | null
+  line_total: string | number
+}
+
+export interface OrderAddressResponse {
+  first_name: string
+  last_name: string
+  company: string
+  address_1: string
+  address_2: string
+  city: string
+  state: string
+  postcode: string
+  country: string
+  phone: string
+}
+
+export interface OrderPricingResponse {
+  subtotal?: string | number
+  shipping_charge?: string | number
+  discount_total?: string | number
+  tax_total?: string | number
+  grand_total?: string | number
+}
+
+export interface OrderSummaryResponse {
+  id: number
+  invoice_number: string | null
+  status: OrderStatus
+  payment_status: OrderPaymentStatus
+  total_amount: string | number
+  item_count: number
+  created_at: string
+  sale_date: string
+  channel?: string
+  customer?: { full_name?: string; user?: { username: string } } | null
+}
+
+export interface OrderDetailResponse {
+  id: number
+  invoice_number: string | null
+  status: OrderStatus
+  payment_status: OrderPaymentStatus
+  channel: string
+  customer?: {
+    id: number
+    user?: { id: number; username: string } | null
+    full_name?: string
+    first_name?: string
+    middle_name?: string
+    last_name?: string
+    email?: string
+    phone?: string
+  } | null
+  items: OrderItemResponse[]
+  /** Customer order API: grouped totals. */
+  pricing?: OrderPricingResponse | null
+  shipping_address?: OrderAddressResponse | null
+  billing_address?: OrderAddressResponse | null
+  shipping_method?: { id: number; name: string; code: string } | null
+  /** Flat totals (older shape / admin sale API). */
+  subtotal_amount?: string | number
+  discount_amount?: string | number
+  tax_amount?: string | number
+  shipping_amount?: string | number
+  total_amount?: string | number
+  notes?: string | null
+  tracking_number?: string | null
+  created_at: string
+  sale_date: string
+  status_label?: string
+}
+
+export interface OrderCancelResponse {
+  id: number
+  status: string
+  message?: string
+}
+
+// ── Checkout ────────────────────────────────────────────────────
+
+export interface CheckoutValidatePayload {
+  shipping_address_id: number
+  shipping_method_id: number
+  /** A saved BILLING address; `null`/omitted means "same as shipping". */
+  billing_address_id?: number | null
+}
+
+export interface CheckoutCartItemResponse {
+  id: number
+  product_id: number
+  product_name: string
+  quantity: number
+  unit_price: string | number
+  line_total: string | number
+}
+
+export interface CheckoutPricingResponse {
+  subtotal: string | number
+  shipping_charge: string | number
+  discount_total: string | number
+  tax_total: string | number
+  grand_total: string | number
+}
+
+export interface CheckoutShippingResponse {
+  address_id: number
+  method_id: number
+  method_name: string
+  method_code: string
+  zone_name: string
+  zone_code: string
+  base_charge: string | number
+  is_free_shipping: boolean
+  free_shipping_threshold: string | number | null
+}
+
+export interface CheckoutValidateResponse {
+  is_valid: boolean
+  cart: { id: number; items: CheckoutCartItemResponse[] } | null
+  pricing: CheckoutPricingResponse | null
+  shipping: CheckoutShippingResponse | null
+  errors: string[]
+}
+
+export interface CheckoutConfirmPayload {
+  shipping_address_id: number
+  shipping_method_id: number
+  billing_address_id?: number | null
+  /** One key per checkout attempt; reused on retries of that attempt. */
+  idempotency_key: string
+  notes?: string
+}
+
+// ── Customer addresses ──────────────────────────────────────────
+
+export type CustomerAddressType = 'BILLING' | 'SHIPPING' | string
+
+export interface CustomerAddress {
+  id: number
+  address_type: CustomerAddressType
+  first_name: string
+  last_name: string
+  phone?: string | null
+  city: string
+  state?: string | null
+  country: string
+  company?: string | null
+  address_1?: string | null
+  address_2?: string | null
+  postcode?: string | null
+  /** Delivery area (shipping zone id) chosen for this address; null for legacy rows. */
+  shipping_zone?: number | null
+  shipping_zone_name?: string | null
+  shipping_zone_code?: string | null
+  created_at?: string
+}
+
+export interface CustomerAddressCreateRequest {
+  address_type: string
+  first_name: string
+  last_name: string
+  company?: string
+  address_1: string
+  address_2?: string
+  city: string
+  state: string
+  postcode: string
+  country: string
+  phone: string
+  /** Active shipping zone (delivery area) id. */
+  shipping_zone?: number | null
+}
+
+export type CustomerAddressUpdateRequest = Partial<CustomerAddressCreateRequest>
+
+// ── Shipping (storefront) ───────────────────────────────────────
+
+export interface ShippingOptionItem {
+  shipping_method_id: number
+  shipping_method_name: string
+  shipping_method_code: string
+  base_charge: string | number
+  shipping_charge: string | number
+  is_free_shipping: boolean
+  free_shipping_threshold: string | number | null
+  zone_name: string
+  zone_code: string
+}
+
+export interface ShippingOptionsResponse {
+  zone: { id: number; name: string; code: string }
+  cart_subtotal: string | number
+  options: ShippingOptionItem[]
+}
+
+export interface AvailableShippingZone {
+  id: number
+  name: string
+  code: string
+  description: string
+  is_default: boolean
+  display_order: number
+}
+
 export interface TokenRefreshRequest {
   refresh: string
 }
