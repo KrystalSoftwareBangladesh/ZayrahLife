@@ -1505,7 +1505,8 @@ export interface CampaignPublicDetail extends CampaignPublicSummary {
 export interface CampaignBannerRef {
   id: number
   title: string
-  placement: string
+  /** Placement id (integer per the schema). */
+  placement: number
 }
 
 export interface CampaignPageRef {

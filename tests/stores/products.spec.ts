@@ -221,13 +221,13 @@ describe('product mapping', () => {
 
     // featured = the first four rows of the fetched catalog page
     expect(store.products.map(product => product.featured)).toEqual([true, true, true, true, false])
-    // The embedded ref wins the slug and id; the legacy name string wins the
-    // display name while it is present.
+    // The embedded ref wins the display name as well as the slug and id; the
+    // legacy name string is only the fallback for rows without a ref.
     expect(store.products[0]).toMatchObject({ category: 'clothing', categoryName: 'Clothing', categoryId: null })
-    expect(store.products[1]).toMatchObject({ category: 'accessories', categoryName: 'Clothing', categoryId: 7 })
+    expect(store.products[1]).toMatchObject({ category: 'accessories', categoryName: 'Accessories', categoryId: 7 })
     expect(store.products[3]).toMatchObject({ category: 'uncategorized', categoryName: 'Uncategorized' })
 
-    // Without the legacy name string the ref supplies the display name too.
+    // Without a legacy name string the ref still supplies the display name.
     vi.mocked(productsApi.list).mockResolvedValue(page([
       productList({ id: 9, name: 'Z', category: '', categories: [{ id: 7, name: 'Accessories', slug: 'accessories' }] })
     ]))

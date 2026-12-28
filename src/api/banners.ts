@@ -1,6 +1,5 @@
 import http from './http'
 import type {
-  ApiError,
   Banner,
   BannerCreateRequest,
   BannerDisplay,
@@ -12,11 +11,8 @@ import type {
   BannerStorefront,
   BannerUpdateRequest,
   PaginatedResponse,
-  PlacementListParams,
-  TokenRefreshResponse
+  PlacementListParams
 } from './types'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://apizayrahlife.rkshaon.info'
 
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
@@ -40,66 +36,6 @@ function toFormData(data: BannerCreateRequest | BannerUpdateRequest): FormData {
     else form.append(key, String(value))
   })
   return form
-}
-
-/**
- * A banner write needs `multipart/form-data` (the image fields are files),
- * which the shared JSON-only client cannot send and which is owned outside
- * this feature. This mirrors its bearer-token and refresh handling for the
- * upload calls only; the JSON calls go through `http` as everywhere else.
- */
-async function sendForm<T>(method: 'POST' | 'PATCH' | 'PUT', endpoint: string, form: FormData): Promise<T> {
-  const send = (token: string | null): Promise<globalThis.Response> =>
-    fetch(`${API_BASE_URL}${endpoint}`, {
-      method,
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form
-    })
-
-  const expired: ApiError = { message: 'Session expired', status: 401 }
-  let response = await send(localStorage.getItem('accessToken'))
-
-  if (response.status === 401) {
-    const refreshToken = localStorage.getItem('refreshToken')
-    if (!refreshToken) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-    let tokens: TokenRefreshResponse
-    try {
-      tokens = await http.post<TokenRefreshResponse>('/api/v1/auth/refresh/', { refresh: refreshToken })
-    } catch (err) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw err
-    }
-    localStorage.setItem('accessToken', tokens.access)
-    response = await send(tokens.access)
-    if (response.status === 401) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-  }
-
-  if (!response.ok) {
-    let errorData: { detail?: string; message?: string } | null = null
-    try {
-      errorData = await response.json()
-    } catch {
-      errorData = null
-    }
-    const error: ApiError = {
-      message: errorData?.detail || errorData?.message || 'Request failed',
-      status: response.status,
-      data: errorData
-    }
-    throw error
-  }
-
-  if (response.status === 204) return {} as T
-  return response.json()
 }
 
 export const bannersApi = {
@@ -145,14 +81,14 @@ export const bannersApi = {
     return rows.filter((row): row is BannerDisplay => row !== null)
   },
 
-  /** `multipart/form-data`; `placement` and `image` are required. */
+  /** `multipart/form-data` via `http.postForm`; `placement` and `image` are required. */
   async create(data: BannerCreateRequest): Promise<Banner> {
-    return sendForm<Banner>('POST', '/api/v1/banners/', toFormData(data))
+    return http.postForm<Banner>('/api/v1/banners/', toFormData(data))
   },
 
   /** Also multipart so an image can be swapped together with the rest. */
   async update(id: number, data: BannerUpdateRequest): Promise<Banner> {
-    return sendForm<Banner>('PATCH', `/api/v1/banners/${id}/`, toFormData(data))
+    return http.postForm<Banner>(`/api/v1/banners/${id}/`, toFormData(data), 'PATCH')
   },
 
   async remove(id: number): Promise<void> {
