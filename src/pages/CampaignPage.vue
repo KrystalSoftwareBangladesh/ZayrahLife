@@ -4,6 +4,7 @@ import { RouterLink, useRoute } from 'vue-router'
 import { useCampaignsStore } from '@/stores/campaigns'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
+import CampaignBannerStrip from '@/components/campaign/CampaignBannerStrip.vue'
 
 const route = useRoute()
 const campaignsStore = useCampaignsStore()
@@ -12,6 +13,7 @@ const slug = computed(() => String(route.params.slug || ''))
 
 const campaign = computed(() => campaignsStore.current)
 const products = computed(() => campaignsStore.products)
+const banners = computed(() => campaignsStore.banners)
 
 const discountLabel = computed(() => {
   const current = campaign.value
@@ -19,6 +21,15 @@ const discountLabel = computed(() => {
   return current.discount_type === 'PERCENTAGE'
     ? `${Number(current.discount_value)}% off`
     : `৳${Number(current.discount_value)} off`
+})
+
+// The public landing answers only while the campaign runs (404 before the
+// start and after the end/cancel), so the copy describes the state the
+// backend just served — never a phase computed from the dates here.
+const phaseLabel = computed(() => {
+  const current = campaign.value
+  if (!current) return ''
+  return current.ends_at ? 'On now · limited-time campaign' : 'On now · runs until further notice'
 })
 
 // The countdown is measured from the backend `server_time` (the phase itself is
@@ -139,7 +150,7 @@ onUnmounted(() => {
       <section class="bg-gradient-to-r from-primary-800 to-primary-900 text-white">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16 md:py-20">
           <p class="text-xs font-semibold uppercase tracking-wider text-gold-400">
-            Limited-time campaign
+            {{ phaseLabel }}
           </p>
           <h1 class="text-3xl md:text-5xl font-bold mt-2 mb-4">
             {{ campaign.name }}
@@ -154,12 +165,17 @@ onUnmounted(() => {
             <span v-if="countdownText" class="text-sm text-primary-200">
               Ends in <span class="font-semibold text-white tabular-nums">{{ countdownText }}</span>
             </span>
+            <span v-if="campaign.start_at" class="text-sm text-primary-200">
+              Started {{ formatDate(campaign.start_at) }}
+            </span>
             <span v-if="campaign.ends_at" class="text-sm text-primary-200">
               Ends {{ formatDate(campaign.ends_at) }}
             </span>
           </div>
         </div>
       </section>
+
+      <CampaignBannerStrip :banners="banners" />
 
       <section class="py-16 bg-gray-50">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

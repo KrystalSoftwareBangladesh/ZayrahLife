@@ -1,10 +1,12 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
+import { bannersApi } from '@/api/banners'
 import { campaignsApi } from '@/api/campaigns'
 import { productsApi } from '@/api/products'
 import { formatApiError } from '@/utils/apiErrors'
 import type {
   ApiError,
+  BannerDisplay,
   CampaignPublicDetail,
   CampaignPublicSummary,
   ProductList
@@ -130,6 +132,8 @@ export const useCampaignsStore = defineStore('campaigns', () => {
 
   const current = ref<CampaignPublicDetail | null>(null)
   const products = ref<CampaignProduct[]>([])
+  /** The landing's linked banners, resolved from `banner_ids` in link order. */
+  const banners = ref<BannerDisplay[]>([])
   const loading = ref(false)
   const error = ref<string | null>(null)
   /** A closed, cancelled or unknown campaign answers 404 on the public endpoint. */
@@ -181,18 +185,25 @@ export const useCampaignsStore = defineStore('campaigns', () => {
       return
     }
 
-    try {
-      await fetchCampaignProducts(slug)
-    } catch (err) {
-      error.value = formatApiError(err, 'Failed to load the campaign products')
-    } finally {
-      loading.value = false
-    }
+    // The product grid comes from the server catalog query; the landing's
+    // banner imagery resolves the linked `banner_ids`. A banner problem only
+    // costs the imagery, so it never flips the page into its error state.
+    const [productProblem, bannerRows] = await Promise.all([
+      fetchCampaignProducts(slug).then(
+        () => null,
+        (err: unknown) => formatApiError(err, 'Failed to load the campaign products')
+      ),
+      bannersApi.listDisplayByIds(current.value?.banner_ids ?? []).catch(() => [])
+    ])
+    banners.value = bannerRows
+    if (productProblem) error.value = productProblem
+    loading.value = false
   }
 
   function resetCurrent(): void {
     current.value = null
     products.value = []
+    banners.value = []
     error.value = null
     notFound.value = false
     loading.value = false
@@ -205,6 +216,7 @@ export const useCampaignsStore = defineStore('campaigns', () => {
     fetchLiveCampaigns,
     current,
     products,
+    banners,
     loading,
     error,
     notFound,

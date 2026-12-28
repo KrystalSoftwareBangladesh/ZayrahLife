@@ -133,6 +133,18 @@ export const bannersApi = {
     return http.get<Banner>(`/api/v1/banners/${id}/`)
   },
 
+  /**
+   * Storefront display rows for explicit banner ids (a campaign landing's
+   * `banner_ids`), keeping the id order. An id without a row — deleted since
+   * it was linked — is dropped instead of failing the page.
+   */
+  async listDisplayByIds(ids: number[]): Promise<BannerDisplay[]> {
+    const rows = await Promise.all(
+      ids.map(id => http.get<BannerDisplay>(`/api/v1/banners/${id}/`).catch(() => null))
+    )
+    return rows.filter((row): row is BannerDisplay => row !== null)
+  },
+
   /** `multipart/form-data`; `placement` and `image` are required. */
   async create(data: BannerCreateRequest): Promise<Banner> {
     return sendForm<Banner>('POST', '/api/v1/banners/', toFormData(data))
