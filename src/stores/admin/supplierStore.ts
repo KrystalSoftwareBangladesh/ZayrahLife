@@ -10,36 +10,12 @@ import type {
   SupplierPaymentType,
   SupplierUpdateRequest
 } from '@/api/types'
-import { mockPurchaseOrders } from '@/mock/admin/suppliers'
-import { useInventoryStore } from '@/stores/admin/inventoryStore'
-
-interface PurchaseOrderItem {
-  productId: number
-  productName: string
-  variantId: number
-  variantLabel: string
-  sku: string
-  quantity: number
-  unitCost: number
-  total: number
-}
-
-interface NewPurchaseOrder {
-  supplierId: number
-  supplierName: string
-  items: PurchaseOrderItem[]
-  subtotal: number
-  tax: number
-  shipping: number
-  total: number
-  expectedDate: string
-  notes?: string
-}
 
 export const useSupplierStore = defineStore('adminSuppliers', () => {
   const suppliers = ref<SupplierList[]>([])
   const currentSupplier = ref<SupplierDetail | null>(null)
-  const purchaseOrders = ref([...mockPurchaseOrders])
+  // No mock purchase-order seed: purchase orders live behind the purchases API
+  // (see usePurchaseStore). Nothing here fabricates rows.
   const loading = ref(false)
   const error = ref<string | null>(null)
 
@@ -53,18 +29,9 @@ export const useSupplierStore = defineStore('adminSuppliers', () => {
 
   const activeSuppliers = computed(() => suppliers.value)
   const totalSuppliers = computed(() => pagination.value.count)
-  const totalPurchaseValue = computed(() => purchaseOrders.value.reduce((sum, po) => sum + po.total, 0))
   const codSuppliers = computed(() => suppliers.value.filter(supplier => supplier.payment_type === 'COD').length)
   const creditSuppliers = computed(() => suppliers.value.filter(supplier => supplier.payment_type === 'CREDIT').length)
   const prepaidSuppliers = computed(() => suppliers.value.filter(supplier => supplier.payment_type === 'PREPAID').length)
-
-  const pendingPurchaseOrders = computed(() =>
-    purchaseOrders.value.filter(po => po.status === 'pending' || po.status === 'ordered')
-  )
-
-  const unpaidPurchaseOrders = computed(() =>
-    purchaseOrders.value.filter(po => po.paymentStatus === 'unpaid' || po.paymentStatus === 'partial')
-  )
 
   async function fetchSuppliers(params: SupplierListParams = {}): Promise<void> {
     loading.value = true
@@ -179,71 +146,17 @@ export const useSupplierStore = defineStore('adminSuppliers', () => {
     error.value = null
   }
 
-  function addPurchaseOrder(data: NewPurchaseOrder) {
-    const orderNum = purchaseOrders.value.length + 1
-    const year = new Date().getFullYear()
-    const today = new Date().toISOString().split('T')[0]
-
-    const newPO = {
-      id: `PO-${year}-${String(orderNum).padStart(3, '0')}`,
-      supplierId: data.supplierId,
-      supplierName: data.supplierName,
-      items: data.items,
-      subtotal: data.subtotal,
-      tax: data.tax,
-      shipping: data.shipping,
-      total: data.total,
-      status: 'pending',
-      paymentStatus: 'unpaid',
-      orderDate: today,
-      expectedDate: data.expectedDate,
-      receivedDate: null,
-      notes: data.notes || ''
-    }
-    purchaseOrders.value.unshift(newPO)
-
-    return newPO
-  }
-
-  function updatePurchaseOrderStatus(id: string, status: string) {
-    const po = purchaseOrders.value.find(p => p.id === id)
-    if (po) {
-      const previousStatus = po.status
-      po.status = status
-      if (status === 'received' && previousStatus !== 'received') {
-        po.receivedDate = new Date().toISOString().split('T')[0]
-        const inventoryStore = useInventoryStore()
-        po.items.forEach(item => {
-          if (item.variantId && item.productId) {
-            inventoryStore.adjustStock(item.productId, item.variantId, item.quantity)
-          }
-        })
-      }
-    }
-  }
-
-  function updatePaymentStatus(id: string, paymentStatus: string) {
-    const po = purchaseOrders.value.find(p => p.id === id)
-    if (po) {
-      po.paymentStatus = paymentStatus
-    }
-  }
-
   return {
     suppliers,
     currentSupplier,
-    purchaseOrders,
     loading,
     error,
     pagination,
     activeSuppliers,
     totalSuppliers,
-    totalPurchaseValue,
     codSuppliers,
     creditSuppliers,
     prepaidSuppliers,
-    pendingPurchaseOrders,
-    unpaidPurchaseOrders,
     fetchSuppliers,
     getSupplierById,
     createSupplier,
@@ -252,9 +165,6 @@ export const useSupplierStore = defineStore('adminSuppliers', () => {
     updateSupplierNotes,
     setPage,
     setPaymentTypeFilter,
-    clearError,
-    addPurchaseOrder,
-    updatePurchaseOrderStatus,
-    updatePaymentStatus
+    clearError
   }
 })
