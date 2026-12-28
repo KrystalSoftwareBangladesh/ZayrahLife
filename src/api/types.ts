@@ -1042,6 +1042,99 @@ export interface ProductVariantListParams {
   product?: number
 }
 
+// ── Server-driven catalog (issue #94) ───────────────────────────
+// BEGIN issue#94 block
+
+/** A product's category as the backend embeds it (`categories` is M2M). */
+export interface ProductCategoryRef {
+  id: number
+  name: string
+  slug?: string
+}
+
+/**
+ * Optional catalog fields a slim product payload may omit; the mapping
+ * reads them defensively (see `src/stores/products.ts`).
+ */
+export interface ProductCatalogExtras {
+  categories?: ProductCategoryRef[]
+  /** Embedded review roll-up; the live list payload carries it. */
+  average_rating?: number | null
+  total_reviews?: number | null
+}
+
+/**
+ * Storefront catalog query shared by `GET /api/v1/products/` and
+ * `GET /api/v1/products/attribute-facets/`.
+ *
+ * `categories`/`brands` are ids sent comma-separated (the API reads the
+ * plural `categories` parameter; the old singular `category` is ignored
+ * by the backend). `attributes` maps an attribute slug to value slugs and
+ * is serialised as `attr_<attribute-slug>=<value-slug>,<value-slug>`
+ * (OR within one attribute, AND across attributes).
+ */
+export interface CatalogProductListParams extends Omit<ProductListParams, 'category'> {
+  /** Category ids; the backend matches each category plus its descendants. */
+  categories?: number[]
+  /** Brand ids; the sentinel `0` matches products without a brand. */
+  brands?: number[]
+  is_zero?: boolean
+  is_out_of_stock?: boolean
+  is_upcoming?: boolean
+  has_image?: boolean
+  has_category?: boolean
+  has_warranty?: boolean
+  on_sale?: boolean
+  /** Effective-price bounds. */
+  min_price?: number
+  max_price?: number
+  campaign?: string
+  attributes?: Record<string, string[]>
+}
+
+/** One selectable value of an attribute facet; `count` is disjunctive. */
+export interface AttributeFacetValue {
+  id: number
+  value: string
+  slug: string
+  count: number
+  selected: boolean
+}
+
+/** A `GET /api/v1/products/attribute-facets/` row (unpaginated array). */
+export interface AttributeFacet {
+  id: number
+  name: string
+  slug: string
+  group: string
+  unit: string
+  values: AttributeFacetValue[]
+}
+
+/** A `GET /api/v1/categories/roots/` or `.../children/?ids=` row. */
+export interface CategoryTreeNode {
+  id: number
+  slug: string
+  name: string
+  show_in_menu: boolean
+  has_children: boolean
+}
+
+/** `GET /api/v1/categories/{id-or-slug}/price-range/`; `null` without products. */
+export interface CategoryPriceRange {
+  category_id: number
+  min_price: string | number | null
+  max_price: string | number | null
+}
+
+/** The catalog page envelope adds `total_pages`/`current_page` to the page shape. */
+export interface CatalogPageResponse<T> extends PaginatedResponse<T> {
+  total_pages?: number
+  current_page?: number
+}
+
+// END issue#94 block
+
 export type PurchaseStatus = 'DRAFT' | 'CONFIRMED' | 'CANCELLED'
 
 export interface PurchaseItemRequest {

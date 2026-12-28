@@ -2,6 +2,8 @@ import http from './http'
 import type {
   Category,
   CategoryCreateRequest,
+  CategoryPriceRange,
+  CategoryTreeNode,
   CategoryUpdateRequest,
   CategoryListParams,
   PaginatedResponse
@@ -21,14 +23,86 @@ function buildQueryString(params: CategoryListParams): string {
   return queryStr ? `?${queryStr}` : ''
 }
 
+/** Shared `ids`/`slugs`/`is_menu` selectors of the navigation actions. */
+export interface CategoryNavigationParams {
+  ids?: number[]
+  slugs?: string[]
+  is_menu?: boolean
+}
+
+function buildNavigationQuery(params: CategoryNavigationParams): URLSearchParams {
+  const query = new URLSearchParams()
+
+  if (params.ids?.length) query.set('ids', params.ids.join(','))
+  if (params.slugs?.length) query.set('slugs', params.slugs.join(','))
+  if (params.is_menu !== undefined) query.set('is_menu', String(params.is_menu))
+
+  return query
+}
+
+function buildNavigationQueryString(params: CategoryNavigationParams): string {
+  const queryStr = buildNavigationQuery(params).toString()
+  return queryStr ? `?${queryStr}` : ''
+}
+
+/** The navigation endpoints answer with a bare array or a page envelope. */
+function toTreeNodes(envelope: PaginatedResponse<CategoryTreeNode> | CategoryTreeNode[]): CategoryTreeNode[] {
+  return Array.isArray(envelope) ? envelope : (envelope.results ?? [])
+}
+
 export const categoriesApi = {
   async list(params: CategoryListParams = {}): Promise<PaginatedResponse<Category>> {
     const queryString = buildQueryString(params)
     return http.get<PaginatedResponse<Category>>(`/api/v1/categories/${queryString}`)
   },
 
-  async getById(id: number): Promise<Category> {
-    return http.get<Category>(`/api/v1/categories/${id}/`)
+  /** One category by id **or** slug (`GET /api/v1/categories/{id-or-slug}/`). */
+  async getById(id: number | string): Promise<Category> {
+    return http.get<Category>(`/api/v1/categories/${encodeURIComponent(String(id))}/`)
+  },
+
+  /** Root categories (`GET /api/v1/categories/roots/`), all pages merged. */
+  async roots(params: CategoryNavigationParams = {}): Promise<CategoryTreeNode[]> {
+    const nodes: CategoryTreeNode[] = []
+    let page = 1
+
+    while (true) {
+      const query = buildNavigationQuery(params)
+      query.set('page', String(page))
+      query.set('page_size', '200')
+      const envelope = await http.get<PaginatedResponse<CategoryTreeNode> | CategoryTreeNode[]>(
+        `/api/v1/categories/roots/?${query.toString()}`
+      )
+      nodes.push(...toTreeNodes(envelope))
+      if (Array.isArray(envelope) || !envelope.next || page >= 50) break
+      page += 1
+    }
+
+    return nodes
+  },
+
+  /**
+   * Direct children of the given categories
+   * (`GET /api/v1/categories/children/?ids=`). At least one id or slug is
+   * required by the backend.
+   */
+  async children(params: CategoryNavigationParams): Promise<CategoryTreeNode[]> {
+    const queryString = buildNavigationQueryString(params)
+    const envelope = await http.get<PaginatedResponse<CategoryTreeNode> | CategoryTreeNode[]>(
+      `/api/v1/categories/children/${queryString}`
+    )
+    return toTreeNodes(envelope)
+  },
+
+  /**
+   * Selling-price bounds of a category and its descendants
+   * (`GET /api/v1/categories/{id-or-slug}/price-range/`); both values are
+   * `null` when the category holds no storefront-visible product.
+   */
+  async priceRange(idOrSlug: number | string): Promise<CategoryPriceRange> {
+    return http.get<CategoryPriceRange>(
+      `/api/v1/categories/${encodeURIComponent(String(idOrSlug))}/price-range/`
+    )
   },
 
   async create(data: CategoryCreateRequest): Promise<Category> {

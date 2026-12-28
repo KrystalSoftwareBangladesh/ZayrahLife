@@ -12,7 +12,11 @@ const featuredProducts = computed(() => productStore.featuredProducts)
 const categories = computed(() => productStore.categories)
 
 onMounted(() => {
-  void productStore.fetchProducts()
+  // Home always shows the catalog's default first page, independent of any
+  // filters left behind by the products page.
+  productStore.resetQuery()
+  void productStore.fetchProducts(true)
+  void productStore.fetchCategoryTree()
 })
 </script>
 
@@ -52,12 +56,11 @@ onMounted(() => {
           <RouterLink
             v-for="category in categories"
             :key="category.id"
-            :to="{ name: 'products', query: { category: category.id } }"
+            :to="{ name: 'products', query: { categories: String(category.id) } }"
             class="bg-gray-50 rounded-xl p-6 text-center hover:bg-primary-50 transition-colors group border border-transparent hover:border-primary-200"
           >
             <span class="text-4xl mb-3 block">{{ category.icon }}</span>
             <h3 class="font-semibold text-gray-900 group-hover:text-primary-700">{{ category.name }}</h3>
-            <p class="text-sm text-gray-500">{{ category.count }} products</p>
           </RouterLink>
         </div>
       </div>
