@@ -49,6 +49,26 @@ export interface UpdateSelfProfileRequest {
   phone?: string
 }
 
+// ── Password reset (issue#82) ───────────────────────────────────
+export interface PasswordResetRequestPayload {
+  email: string
+}
+
+export interface PasswordResetConfirmPayload {
+  /** Base64 user id, taken from the emailed reset link. */
+  uid: string
+  /** One-time reset token, taken from the emailed reset link. */
+  token: string
+  new_password: string
+  confirm_new_password: string
+}
+
+/** Both endpoints answer with a simple message envelope (or `204`). */
+export interface PasswordResetResponse {
+  message?: string
+}
+// ── End password reset (issue#82) ────────────────────────────────
+
 /** The product as embedded in a cart line. Shaped loosely on purpose: the
  *  cart endpoint embeds a full product representation, of which the storefront
  *  only needs identity, price and an image. */

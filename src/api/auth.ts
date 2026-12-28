@@ -1,6 +1,9 @@
 import http from './http'
 import type {
   LoginRequest,
+  PasswordResetConfirmPayload,
+  PasswordResetRequestPayload,
+  PasswordResetResponse,
   RegisterRequest,
   RegisterResponse,
   TokenPair,
@@ -39,6 +42,24 @@ export const authApi = {
     localStorage.setItem('refreshToken', response.data.refresh)
 
     return response
+  },
+
+  /** Kicks off the forgot-password flow: sends the reset mail. Anonymous. */
+  async requestPasswordReset(data: PasswordResetRequestPayload): Promise<PasswordResetResponse> {
+    return http.post<PasswordResetResponse>(
+      '/api/v1/auth/password-reset/request/',
+      data,
+      { skipAuth: true }
+    )
+  },
+
+  /** Completes the forgot-password flow with the uid/token from the reset link. Anonymous. */
+  async confirmPasswordReset(data: PasswordResetConfirmPayload): Promise<PasswordResetResponse> {
+    return http.post<PasswordResetResponse>(
+      '/api/v1/auth/password-reset/confirm/',
+      data,
+      { skipAuth: true }
+    )
   },
 
   async logout(): Promise<void> {
