@@ -712,11 +712,41 @@ export interface ProductVariantRequest {
   size?: string | null
 }
 
+export interface ProductImageRef {
+  image?: string
+  [key: string]: unknown
+}
+
+export interface ProductBrandRef {
+  id?: number
+  name?: string
+}
+
 export interface ProductList {
   id: number
   name: string
   category: string
   current_selling_price: string
+  /** Real slug from the backend; the mapping falls back to a slugified name. */
+  slug?: string
+  description?: string
+  short_description?: string
+  brand?: string | ProductBrandRef | null
+  images?: Array<string | ProductImageRef>
+  default_image?: string | ProductImageRef | null
+  image?: string | ProductImageRef | null
+  /** What the customer pays (the effective price). */
+  price?: string | number | null
+  effective_price?: string | number | null
+  /** Whole percent, rounded down; null without a discount. */
+  discount_percent?: number | null
+  discount_ends_at?: string | null
+  is_on_sale?: boolean
+  is_out_of_stock?: boolean
+  is_upcoming?: boolean
+  /** Short free text such as "1 Year"; empty when the product has none. */
+  warranty?: string
+  is_active?: boolean
 }
 
 export interface ProductDetail {
@@ -735,6 +765,21 @@ export interface ProductDetail {
   current_selling_price: string
   created_by: number | null
   updated_by: number | null
+  slug?: string
+  description?: string
+  short_description?: string
+  brand?: string | ProductBrandRef | null
+  images?: Array<string | ProductImageRef>
+  default_image?: string | ProductImageRef | null
+  image?: string | ProductImageRef | null
+  price?: string | number | null
+  effective_price?: string | number | null
+  discount_percent?: number | null
+  discount_ends_at?: string | null
+  is_on_sale?: boolean
+  is_out_of_stock?: boolean
+  is_upcoming?: boolean
+  warranty?: string
 }
 
 export interface ProductCreateUpdateResponse {
