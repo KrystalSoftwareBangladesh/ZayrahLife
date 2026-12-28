@@ -1368,6 +1368,176 @@ export interface SaleStatusesResponse {
   transitions: Record<string, string[]>
 }
 
+// ── Sales campaigns ─────────────────────────────────────────────
+// (one delimited block for the campaigns domain; see src/api/campaigns.ts)
+
+export type CampaignState = 'DRAFT' | 'PUBLISHED' | 'CANCELLED'
+
+/** Computed by the backend clock and always read from its response, never derived client-side. */
+export type CampaignPhase = 'DRAFT' | 'SCHEDULED' | 'LIVE' | 'ENDED' | 'CANCELLED'
+
+export type CampaignDiscountType = 'FLAT' | 'PERCENTAGE'
+
+export type CampaignSelectionKind = 'PRODUCT' | 'CATEGORY' | 'BRAND' | 'EXCLUDE_PRODUCT'
+
+export type CampaignSkipReason = 'UPCOMING' | 'OUT_OF_STOCK' | 'AMOUNT_NOT_BELOW_PRICE' | 'IN_OTHER_CAMPAIGN'
+
+/** One live campaign in `GET /api/v1/campaigns/public/live/`. */
+export interface CampaignPublicSummary {
+  id: number
+  name: string
+  slug: string
+  start_at: string | null
+  ends_at: string | null
+}
+
+export interface CampaignPublicPageRef {
+  id: number
+  title: string
+  slug: string
+  path: string
+}
+
+/** `GET /api/v1/campaigns/public/{slug}/`; 404 before the start and after the end/cancel. */
+export interface CampaignPublicDetail extends CampaignPublicSummary {
+  description: string
+  discount_type: CampaignDiscountType
+  discount_value: string
+  cms_page: CampaignPublicPageRef | null
+  banner_ids: number[]
+  /** The backend clock when the page was rendered; the countdown is measured from it. */
+  server_time: string
+}
+
+export interface CampaignBannerRef {
+  id: number
+  title: string
+  placement: string
+}
+
+export interface CampaignPageRef {
+  id: number
+  title: string
+  slug: string
+}
+
+export interface CampaignSelection {
+  id: number
+  kind: CampaignSelectionKind
+  product: number | null
+  product_name: string | null
+  category: number | null
+  category_name: string | null
+  brand: number | null
+  brand_name: string | null
+  include_descendants: boolean
+  override_type: '' | CampaignDiscountType
+  override_value: string | null
+}
+
+/** Staff list row (`GET /api/v1/campaigns/`). */
+export interface CampaignList {
+  id: number
+  name: string
+  slug: string
+  state: CampaignState
+  phase: CampaignPhase
+  start_at: string | null
+  end_at: string | null
+  discount_type: CampaignDiscountType
+  discount_value: string
+  product_count: number
+  discounted_count: number
+  created_at: string
+  updated_at: string
+}
+
+export interface CampaignDetail extends CampaignList {
+  description: string
+  note: string
+  banners: CampaignBannerRef[]
+  cms_page: CampaignPageRef | null
+  selections: CampaignSelection[]
+  published_at: string | null
+  published_by: number | null
+  cancelled_at: string | null
+  cancelled_by: number | null
+}
+
+/** A product kept out of a campaign (a preview skip or a `left_out` row). */
+export interface CampaignSkippedProduct {
+  product_id: number
+  product_name: string
+  reason: CampaignSkipReason
+  campaign_id: number | null
+  campaign_name: string
+}
+
+/** A refused date change lists the clashing products in `errors.conflicts` (400). */
+export type CampaignConflict = Omit<CampaignSkippedProduct, 'reason'>
+
+export interface CampaignPreviewResult {
+  matched_count: number
+  discounted_count: number
+  skipped_count: number
+  skipped: CampaignSkippedProduct[]
+  /** False when the campaign has no dates yet, so overlaps could not be checked. */
+  dates_checked: boolean
+}
+
+/** `PATCH` answers with the detail plus the products another campaign kept out. */
+export interface CampaignUpdateResult extends CampaignDetail {
+  left_out: CampaignSkippedProduct[]
+}
+
+export interface CampaignPublishResult {
+  campaign: CampaignDetail
+  product_count: number
+  discounted_count: number
+  left_out: CampaignSkippedProduct[]
+}
+
+export interface CampaignSelectionRequest {
+  kind: CampaignSelectionKind
+  product?: number | null
+  category?: number | null
+  brand?: number | null
+  include_descendants?: boolean
+  override_type?: '' | CampaignDiscountType
+  override_value?: number | string | null
+}
+
+export interface CampaignCreateRequest {
+  name: string
+  slug?: string
+  description?: string
+  note?: string
+  discount_type: CampaignDiscountType
+  discount_value: number | string
+  start_at?: string | null
+  end_at?: string | null
+  banners?: number[]
+  cms_page?: number | null
+  selections?: CampaignSelectionRequest[]
+}
+
+/** `PATCH` of a live campaign accepts only `name`, `description`, `note`, `banners`, `cms_page` and `end_at`. */
+export type CampaignUpdateRequest = Partial<CampaignCreateRequest>
+
+export interface CampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  phase?: CampaignPhase
+  state?: CampaignState
+  ordering?: string
+}
+
+/** The products list with the `campaign` filter (`?campaign=<slug>`, live campaigns only). */
+export interface CampaignProductListParams extends ProductListParams {
+  campaign?: string
+}
+
 export interface ApiError {
   message: string
   status: number
