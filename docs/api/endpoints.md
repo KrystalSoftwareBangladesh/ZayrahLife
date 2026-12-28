@@ -5,11 +5,11 @@ This document is the authoritative inventory of all API operations integrated in
 ## Summary Statistics
 | Metric | Value |
 |---|---|
-| Total Unique Operations | 63 |
-| GET | 24 |
-| POST | 17 |
-| PATCH | 11 |
-| DELETE | 10 |
+| Total Unique Operations | 67 |
+| GET | 25 |
+| POST | 18 |
+| PATCH | 12 |
+| DELETE | 11 |
 | PUT | 1 |
 
 ## 1. API Architecture
@@ -66,6 +66,10 @@ This document is the authoritative inventory of all API operations integrated in
 | `/api/v1/purchases/{id}/` | DELETE | Purchases | `purchasesApi.delete` |
 | `/api/v1/purchases/{id}/confirm/` | POST | Purchases | `purchasesApi.confirm` |
 | `/api/v1/purchases/{id}/cancel/` | POST | Purchases | `purchasesApi.cancel` |
+| `/api/v1/cart/items/` | GET | Cart | `cartApi.list` |
+| `/api/v1/cart/items/` | POST | Cart | `cartApi.add` |
+| `/api/v1/cart/items/{id}/` | PATCH | Cart | `cartApi.update` |
+| `/api/v1/cart/items/{id}/` | DELETE | Cart | `cartApi.remove` |
 | `/api/v1/sales/channels/` | GET | Sales | `salesApi.getChannels` (called directly by `AdminOrdersPage.vue`) |
 | `/api/v1/sales/statuses/` | GET | Sales | `salesApi.getStatuses` |
 | `/api/v1/sales/` | GET | Sales | `salesApi.list` |
@@ -219,6 +223,29 @@ This document is the authoritative inventory of all API operations integrated in
 - **Endpoints**: `/api/v1/purchases/{id}/confirm/` and `/api/v1/purchases/{id}/cancel/` — `POST`
 - **Used By**: `usePurchaseStore.confirmPurchase / cancelPurchase` (status transitions on `/admin/purchases`).
 
+### Domain: Cart (`src/api/cart.ts`)
+
+The server cart is **auth-gated** (anonymous calls return `401`) and **product-level**: a line is `{ id, quantity, product }`, and `POST` takes `{ product, quantity }`. There is no variant dimension — color/size selection is kept on the storefront line as display info only. The list endpoint may answer with a bare array, `{ results }` or `{ items }`; the service normalises all three.
+
+#### List Cart Items
+- **Endpoint**: `/api/v1/cart/items/` — `GET`
+- **Response Structure**: `CartItemResponse[]` — `{ id (cart line id), quantity, product: CartProductRef }` where `CartProductRef` carries at least `id`, `name`, `current_selling_price`/`price` and an image field (`default_image`, `images[]` or `image`).
+- **Used By**: `useCartStore.loadCart` (on sign-in) and the id-reconciliation after an add that returns no line id.
+
+#### Add to Cart
+- **Endpoint**: `/api/v1/cart/items/` — `POST`
+- **Request Body**: `{ product: <product id>, quantity }`. Re-adding the same product merges into the existing line (the cart model is one line per product).
+- **Used By**: `useCartStore` when a signed-in customer adds a product (`ProductCard.vue`, `ProductDetailPage.vue`) and when the guest cart merges into the account cart on sign-in.
+
+#### Update / Remove Cart Item
+- **Endpoints**: `/api/v1/cart/items/{id}/` — `PATCH` (`{ quantity }`) and `DELETE`
+- **Used By**: `useCartStore.updateQuantity` / `removeItem` / `clearCart` on `CartPage.vue` and `CheckoutPage.vue`. Mutations are optimistic locally and serialised per line; a failed sync reconciles from `GET /api/v1/cart/items/` instead of guessing.
+
+#### Behaviour notes
+- Guests keep a **local** cart (`src/stores/cart.ts`); on sign-in it merges into the server cart and the server state becomes the source of truth. On sign-out (and on `auth:logout`) the cart clears.
+- Cart lines survive reloads only for signed-in customers.
+- The variant selection (color/size) carried in the storefront line is display-only and is preserved across a guest merge for the current session, but it is not persisted server-side.
+
 ### Domain: Sales (`src/api/sales.ts`)
 
 #### Get Sale Channels
@@ -308,7 +335,7 @@ This document is the authoritative inventory of all API operations integrated in
 
 These features are intentionally mock/local today; no endpoint is called for them:
 
-- **Cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): in-memory items with hardcoded shipping/tax rules (`CartPage.vue`, `CheckoutPage.vue`, `ProductCard.vue`, `AppHeader.vue`). A server-side cart is a later integration phase.
+- **Guest cart** ([`src/stores/cart.ts`](../../src/stores/cart.ts)): signed-in customers sync with `/api/v1/cart/items/` (see the Cart domain above); guests keep a local cart that merges into the account cart on sign-in. Shipping/tax totals are still local heuristics — real pricing arrives with the checkout integration.
 - **Marketing campaigns** ([`src/stores/admin/campaignStore.ts`](../../src/stores/admin/campaignStore.ts)): backed by [`src/mock/admin/campaigns.ts`](../../src/mock/admin/campaigns.ts).
 - **Task board** ([`src/stores/admin/taskStore.ts`](../../src/stores/admin/taskStore.ts)): backed by [`src/mock/admin/tasks.ts`](../../src/mock/admin/tasks.ts).
 - **Seeded sample rows**: storefront orders (`src/mock/orders.ts`) and admin orders (`src/mock/admin/orders.ts`) seed the stores before the first successful fetch; `supplierStore` keeps a local `purchaseOrders` list seeded from `src/mock/admin/suppliers.ts`. A checkout that cannot map customer/variants keeps the order **locally only** (`isLocalOnly`).
@@ -319,6 +346,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 - Known looseness (accepted deliberately today):
   - `SaleList.customer`, `SaleList.account`, `SaleList.payment_method`, `PurchaseList.supplier`, `PurchaseList.account` accept either an object or an id.
   - `SaleStatus` is `string` (the concrete status values come from `/api/v1/sales/statuses/`).
+  - `CartProductRef` stays loose on purpose: the cart endpoint embeds a full product representation and the storefront consumes only identity, price and an image.
 
 ## 6. Route ↔ API Mapping
 
@@ -327,7 +355,7 @@ These features are intentionally mock/local today; no endpoint is called for the
 |---|---|---|
 | `/` | `HomePage.vue` | `useProductStore` (products, variants) |
 | `/products`, `/products/:id` | `ProductsPage.vue`, `ProductDetailPage.vue` | `useProductStore`, `useProductVariants` |
-| `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (local), `useOrderStore` (customers + sales on checkout) |
+| `/cart`, `/checkout` | `CartPage.vue`, `CheckoutPage.vue` | `useCartStore` (cart API for signed-in customers, local for guests), `useOrderStore` (customers + sales on checkout) |
 | `/orders`, `/orders/:id`, `/invoice/:orderId` | `OrdersPage.vue`, `OrderDetailPage.vue`, `InvoicePage.vue` | `useOrderStore` (sales) |
 | `/login`, `/register`, `/profile` | auth pages | `useAuthStore` (auth API: login, register, `users/me`) |
 
