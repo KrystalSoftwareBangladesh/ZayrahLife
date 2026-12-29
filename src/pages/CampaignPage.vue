@@ -8,6 +8,8 @@ import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import CampaignBannerStrip from '@/components/campaign/CampaignBannerStrip.vue'
+import { useCampaignCountdown } from '@/composables/useCampaignCountdown'
+import { applyPageSeo, resetPageSeo } from '@/utils/seo'
 
 const route = useRoute()
 const campaignsStore = useCampaignsStore()
@@ -35,47 +37,19 @@ const phaseLabel = computed(() => {
   return current.ends_at ? 'On now · limited-time campaign' : 'On now · runs until further notice'
 })
 
-// The countdown is measured from the backend `server_time` (the phase itself is
-// never computed client-side: the public endpoint 404s once the campaign is over).
-const remainingMs = ref(0)
-let timer: number | null = null
+// The countdown comes from the shared composable (issue #188) and is
+// measured from the backend `server_time` (the phase itself is never
+// computed client-side: the public endpoint 404s once the campaign is over).
 let reloadedAfterEnd = false
 
-const countdownText = computed(() => {
-  const total = remainingMs.value
-  if (total <= 0) return ''
-  const days = Math.floor(total / 86400000)
-  const hours = Math.floor((total % 86400000) / 3600000)
-  const minutes = Math.floor((total % 3600000) / 60000)
-  const seconds = Math.floor((total % 60000) / 1000)
-  const pad = (value: number) => String(value).padStart(2, '0')
-  return days > 0
-    ? `${days}d ${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`
-    : `${pad(hours)}h ${pad(minutes)}m ${pad(seconds)}s`
-})
-
-function stopTimer(): void {
-  if (timer !== null) {
-    window.clearInterval(timer)
-    timer = null
-  }
-}
-
-function startCountdown(): void {
-  stopTimer()
-  remainingMs.value = 0
-
-  const current = campaign.value
-  if (!current?.ends_at || !current.server_time) return
-  const endAt = Date.parse(current.ends_at)
-  const serverNow = Date.parse(current.server_time)
-  if (Number.isNaN(endAt) || Number.isNaN(serverNow)) return
-  const loadedAt = Date.now()
-
-  const tick = () => {
-    remainingMs.value = Math.max(0, endAt - serverNow - (Date.now() - loadedAt))
-    if (remainingMs.value <= 0) {
-      stopTimer()
+const { countdownText } = useCampaignCountdown(
+  computed(() =>
+    campaign.value
+      ? { endsAt: campaign.value.ends_at, serverTime: campaign.value.server_time }
+      : null
+  ),
+  {
+    onElapsed: () => {
       // The window closed while the page was open: the backend decides the
       // state, so ask it again (it 404s once the campaign is over).
       if (!reloadedAfterEnd) {
@@ -84,10 +58,76 @@ function startCountdown(): void {
       }
     }
   }
+)
 
-  tick()
-  timer = window.setInterval(tick, 1000)
+// ── Sharing & meta (issue #188) ─────────────────────────────────
+// The pageSeo convention fills the head tags share previews read:
+// title, description, Open Graph (incl. og:image from the campaign's
+// first banner) and the canonical URL.
+
+function absoluteUrl(path: string): string {
+  return path.startsWith('http') ? path : `${window.location.origin}${path.startsWith('/') ? '' : '/'}${path}`
 }
+
+const firstBannerImage = computed(() => banners.value[0]?.image ?? null)
+
+watch(
+  [campaign, firstBannerImage],
+  ([current, image]) => {
+    if (!current) return
+    applyPageSeo({
+      title: `${current.name} | ZayrahLife`,
+      description:
+        current.description?.trim() ||
+        `${current.name} — a limited-time campaign at ZayrahLife. ${discountLabel.value}.`,
+      image: absoluteUrl(image || '/logo.png'),
+      url: absoluteUrl(`/campaign/${current.slug}`),
+      type: 'website'
+    })
+  },
+  { immediate: true }
+)
+
+const shareUrl = computed(() =>
+  campaign.value ? absoluteUrl(`/campaign/${campaign.value.slug}`) : absoluteUrl('/campaign')
+)
+const shareText = computed(() =>
+  campaign.value ? `${campaign.value.name} — ${discountLabel.value} at ZayrahLife` : 'ZayrahLife campaign'
+)
+
+const copied = ref(false)
+
+async function copyShareLink(): Promise<void> {
+  try {
+    await navigator.clipboard.writeText(shareUrl.value)
+    copied.value = true
+    window.setTimeout(() => {
+      copied.value = false
+    }, 2000)
+  } catch {
+    // Clipboard unavailable (insecure context); the share links still work.
+  }
+}
+
+const canNativeShare = typeof navigator !== 'undefined' && typeof navigator.share === 'function'
+
+function nativeShare(): void {
+  void navigator
+    .share({ title: document.title, text: shareText.value, url: shareUrl.value })
+    .catch(() => {
+      // The user dismissed the share sheet.
+    })
+}
+
+const whatsappShareUrl = computed(
+  () => `https://wa.me/?text=${encodeURIComponent(`${shareText.value} ${shareUrl.value}`)}`
+)
+const facebookShareUrl = computed(
+  () => `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(shareUrl.value)}`
+)
+const xShareUrl = computed(
+  () => `https://twitter.com/intent/tweet?url=${encodeURIComponent(shareUrl.value)}&text=${encodeURIComponent(shareText.value)}`
+)
 
 function formatDate(value: string | null): string {
   return formatDateTime(value)
@@ -98,16 +138,12 @@ function load(): void {
   void campaignsStore.fetchCampaign(slug.value)
 }
 
-watch(() => campaignsStore.current, current => {
-  if (current) startCountdown()
-})
-
 watch(slug, load)
 
 onMounted(load)
 
 onUnmounted(() => {
-  stopTimer()
+  resetPageSeo()
   campaignsStore.resetCurrent()
 })
 </script>
@@ -166,6 +202,51 @@ onUnmounted(() => {
             <span v-if="campaign.ends_at" class="text-sm text-primary-200">
               Ends {{ formatDate(campaign.ends_at) }}
             </span>
+          </div>
+
+          <!-- Share (issue #188): copy/native share plus the usual share links;
+               the OG/meta tags above drive the unfurled previews. -->
+          <div class="mt-8 flex flex-wrap items-center gap-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-primary-300">Share</span>
+            <button
+              type="button"
+              class="px-3 py-1.5 text-sm rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+              @click="copyShareLink"
+            >
+              {{ copied ? 'Link copied' : 'Copy link' }}
+            </button>
+            <button
+              v-if="canNativeShare"
+              type="button"
+              class="px-3 py-1.5 text-sm rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+              @click="nativeShare"
+            >
+              Share…
+            </button>
+            <a
+              :href="whatsappShareUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-3 py-1.5 text-sm rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            >
+              WhatsApp
+            </a>
+            <a
+              :href="facebookShareUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-3 py-1.5 text-sm rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            >
+              Facebook
+            </a>
+            <a
+              :href="xShareUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="px-3 py-1.5 text-sm rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
+            >
+              X
+            </a>
           </div>
         </div>
       </section>

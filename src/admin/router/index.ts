@@ -77,6 +77,13 @@ const adminRoutes = [
         name: 'admin-purchases',
         component: () => import('@/admin/pages/AdminPurchasesPage.vue')
       },
+      // ── Inventory intelligence (issue #187) — ONE cluster ──────
+      {
+        path: 'inventory',
+        name: 'admin-inventory',
+        component: () => import('@/admin/pages/AdminInventoryIntelligencePage.vue')
+      },
+      // ── End inventory intelligence cluster ────────────────────
       {
         path: 'reports',
         name: 'admin-reports',
@@ -287,7 +294,9 @@ export function setupAdminGuard(router: Router) {
       }
 
       if (to.path !== '/admin/login' && !adminAuth.isAuthenticated) {
-        next({ name: 'admin-login' })
+        // Unauthenticated: remember the intended page so the login can
+        // return there (issue #188/#189; AdminLoginPage reads `redirect`).
+        next({ name: 'admin-login', query: { redirect: to.fullPath } })
         return
       }
 
