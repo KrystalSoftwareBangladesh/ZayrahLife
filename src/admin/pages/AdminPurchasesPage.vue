@@ -453,6 +453,29 @@ onMounted(async () => {
     purchaseStore.fetchProductOptions(),
     purchaseStore.fetchPurchases()
   ])
+
+  // ── Purchase prefill consumption (issue #187) — keep in sync with
+  // usePurchaseStore().setPurchasePrefill: a restock suggestion opens
+  // this form seeded; the seed is consumed exactly once. ──────────
+  const prefillLines = purchaseStore.takePurchasePrefill()
+  if (prefillLines && prefillLines.length > 0) {
+    resetCreateForm()
+    const items: PurchaseItemForm[] = []
+    for (const [index, line] of prefillLines.entries()) {
+      items.push({
+        productId: line.productId,
+        variantId: line.productVariantId,
+        sku: line.sku,
+        quantity: line.quantity,
+        unitCost: line.unitCost
+      })
+      await purchaseStore.fetchVariantOptions(line.productId)
+      variantOptionsMap.value[index] = [...purchaseStore.variantOptions]
+    }
+    newPurchase.value.items = items
+    showAddModal.value = true
+  }
+  // ── End purchase prefill consumption ────────────────────────────
 })
 </script>
 

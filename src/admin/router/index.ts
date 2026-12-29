@@ -77,6 +77,13 @@ const adminRoutes = [
         name: 'admin-purchases',
         component: () => import('@/admin/pages/AdminPurchasesPage.vue')
       },
+      // ── Inventory intelligence (issue #187) — ONE cluster ──────
+      {
+        path: 'inventory',
+        name: 'admin-inventory',
+        component: () => import('@/admin/pages/AdminInventoryIntelligencePage.vue')
+      },
+      // ── End inventory intelligence cluster ────────────────────
       {
         path: 'reports',
         name: 'admin-reports',

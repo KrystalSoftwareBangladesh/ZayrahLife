@@ -24,6 +24,19 @@ interface VariantOption {
   sku: string
 }
 
+/**
+ * One seeded line of the purchase-create form (issue #187 prefill seam):
+ * a restock suggestion opens `/admin/purchases` with the variant lines
+ * already chosen. Consumed once via `takePurchasePrefill`.
+ */
+export interface PurchasePrefillLine {
+  productId: number
+  productVariantId: number
+  sku: string
+  quantity: number
+  unitCost: number
+}
+
 export const usePurchaseStore = defineStore('adminPurchases', () => {
   const purchases = ref<PurchaseList[]>([])
   const currentPurchase = ref<PurchaseDetail | null>(null)
@@ -232,6 +245,27 @@ export const usePurchaseStore = defineStore('adminPurchases', () => {
     fetchPurchases({ page })
   }
 
+  // ── Purchase-form prefill (issue #187) — prefill support only ──
+
+  const purchasePrefill = ref<PurchasePrefillLine[] | null>(null)
+
+  /** Seeds the create-purchase form; empty or invalid lines clear the seed. */
+  function setPurchasePrefill(lines: PurchasePrefillLine[]): void {
+    const valid = lines.filter(line => Number(line.productVariantId) > 0 && Number(line.quantity) > 0)
+    purchasePrefill.value = valid.length > 0 ? valid.map(line => ({ ...line })) : null
+  }
+
+  /** Returns the seeded lines once; later calls get `null`. */
+  function takePurchasePrefill(): PurchasePrefillLine[] | null {
+    const lines = purchasePrefill.value
+    purchasePrefill.value = null
+    return lines
+  }
+
+  function clearPurchasePrefill(): void {
+    purchasePrefill.value = null
+  }
+
   function clearError(): void {
     error.value = null
   }
@@ -259,6 +293,9 @@ export const usePurchaseStore = defineStore('adminPurchases', () => {
     confirmPurchase,
     cancelPurchase,
     setPage,
+    setPurchasePrefill,
+    takePurchasePrefill,
+    clearPurchasePrefill,
     clearError
   }
 })
