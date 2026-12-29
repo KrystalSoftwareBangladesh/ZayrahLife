@@ -7,6 +7,9 @@ import { formatMoney } from '@/utils/format'
 import AddressForm from '@/components/account/AddressForm.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import OrderSummary from '@/components/cart/OrderSummary.vue'
+import CheckoutSteps from '@/components/cart/CheckoutSteps.vue'
+import CartPersistenceNote from '@/components/cart/CartPersistenceNote.vue'
+import StickyOrderBar from '@/components/cart/StickyOrderBar.vue'
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -107,8 +110,13 @@ const placeOrder = async () => {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <h1 class="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 lg:pb-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-4">Checkout</h1>
+
+    <div v-if="!isEmpty" class="mb-8 space-y-3">
+      <CheckoutSteps :current="1" />
+      <CartPersistenceNote />
+    </div>
 
     <div v-if="!isEmpty" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <div class="lg:col-span-2 space-y-8">
@@ -293,7 +301,7 @@ const placeOrder = async () => {
         </div>
       </div>
 
-      <div class="lg:col-span-1">
+      <div class="lg:col-span-1 self-start lg:sticky lg:top-8">
         <OrderSummary
           :subtotal="summaryValues.subtotal"
           :shipping="summaryValues.shipping"
@@ -302,7 +310,14 @@ const placeOrder = async () => {
           :total="summaryValues.total"
           :free-shipping-threshold="pricing ? null : 100"
         >
-          <p v-if="checkoutError" role="alert" class="mt-4 text-sm text-red-600">{{ checkoutError }}</p>
+          <div
+            v-if="checkoutError"
+            role="alert"
+            class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3"
+          >
+            <p class="text-sm font-medium text-red-700">Please review before placing your order</p>
+            <p class="mt-1 text-sm text-red-600">{{ checkoutError }}</p>
+          </div>
           <BaseButton
             full-width
             size="lg"
@@ -319,6 +334,15 @@ const placeOrder = async () => {
         </OrderSummary>
       </div>
     </div>
+
+    <StickyOrderBar
+      v-if="!isEmpty"
+      action-label="Place Order"
+      :total-label="formatMoney(summaryValues.total)"
+      :disabled="checkoutStore.selectedShippingMethodId == null"
+      :loading="checkoutStore.placing"
+      @action="placeOrder"
+    />
 
     <div v-else class="text-center py-16 bg-white rounded-xl shadow-sm">
       <h2 class="text-xl font-semibold text-gray-900 mb-2">Your cart is empty</h2>

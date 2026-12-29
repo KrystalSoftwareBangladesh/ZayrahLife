@@ -7,6 +7,9 @@ import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import QuantitySelector from '@/components/common/QuantitySelector.vue'
 import OrderSummary from '@/components/cart/OrderSummary.vue'
+import CheckoutSteps from '@/components/cart/CheckoutSteps.vue'
+import CartPersistenceNote from '@/components/cart/CartPersistenceNote.vue'
+import StickyOrderBar from '@/components/cart/StickyOrderBar.vue'
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -28,8 +31,13 @@ const proceedToCheckout = () => {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <h1 class="text-3xl font-bold text-gray-900 mb-8">Shopping Cart</h1>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 lg:pb-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-4">Shopping Cart</h1>
+
+    <div v-if="!isEmpty" class="mb-8 space-y-3">
+      <CheckoutSteps :current="0" />
+      <CartPersistenceNote />
+    </div>
 
     <div v-if="!isEmpty" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <div class="lg:col-span-2">
@@ -66,6 +74,9 @@ const proceedToCheckout = () => {
               </div>
 
               <p class="mt-2 text-lg font-bold text-gray-900">{{ formatMoney(item.price) }}</p>
+              <p v-if="item.stock < 10" class="mt-1 text-xs text-gray-600">
+                Only {{ item.stock }} left in stock
+              </p>
             </div>
 
             <div class="flex flex-col items-end gap-3">
@@ -88,7 +99,7 @@ const proceedToCheckout = () => {
         </div>
       </div>
 
-      <div class="lg:col-span-1">
+      <div class="lg:col-span-1 self-start lg:sticky lg:top-8">
         <OrderSummary
           :subtotal="cartStore.subtotal"
           :shipping="cartStore.shipping"
@@ -113,6 +124,13 @@ const proceedToCheckout = () => {
         </OrderSummary>
       </div>
     </div>
+
+    <StickyOrderBar
+      v-if="!isEmpty"
+      action-label="Proceed to Checkout"
+      :total-label="formatMoney(cartStore.total)"
+      @action="proceedToCheckout"
+    />
 
     <EmptyState
       v-else
