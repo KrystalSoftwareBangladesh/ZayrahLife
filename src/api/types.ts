@@ -4529,3 +4529,57 @@ export interface ContentScanFindingListParams {
   rule_id?: number
 }
 // END issue#135 block
+
+// ── Categories import and bulk delete (issue #146) ─────────────
+// BEGIN issue#146 block
+
+/** File kinds `POST /api/v1/categories/import-{kind}/` accepts. */
+export type CategoryImportKind = 'csv' | 'json' | 'xlsx'
+
+/**
+ * `POST /api/v1/categories/import-{kind}/` response. `created_categories`
+ * is optional in practice: only the happy path fills it with hierarchy
+ * paths such as `Electronics > Phones`.
+ */
+export interface CategoryImportResult {
+  /** Whether the import completed without errors. */
+  success: boolean
+  /** Number of categories created. */
+  created: number
+  /** Row-level error messages; empty when `success` is true. */
+  errors: string[]
+  /** Created categories with their hierarchy paths. */
+  created_categories?: string[]
+}
+
+/** One deleted category in a `POST /api/v1/categories/bulk-delete/` report. */
+export interface CategoryBulkDeleteItem {
+  id: number
+  name: string
+}
+
+/** One skipped category: `reasons` is keyed by reason (`featured`, `products`, `blog_posts`, `subcategories`, `suppliers`, `builder_steps`). */
+export interface CategoryBulkDeleteSkipped {
+  id: number
+  name: string
+  reasons: Record<string, string>
+}
+
+export interface CategoryBulkDeleteRequest {
+  /** At most 100 ids per request. */
+  ids: number[]
+  /** When true nothing is deleted and the response is the same report. */
+  dry_run?: boolean
+}
+
+/** The bulk-delete report; `dry_run` echoes whether anything was written. */
+export interface CategoryBulkDeleteResponse {
+  dry_run: boolean
+  deleted: CategoryBulkDeleteItem[]
+  skipped: CategoryBulkDeleteSkipped[]
+  not_found: number[]
+  deleted_count: number
+  skipped_count: number
+}
+
+// END issue#146 block

@@ -1,7 +1,11 @@
 import http from './http'
 import type {
   Category,
+  CategoryBulkDeleteRequest,
+  CategoryBulkDeleteResponse,
   CategoryCreateRequest,
+  CategoryImportKind,
+  CategoryImportResult,
   CategoryPriceRange,
   CategoryTreeNode,
   CategoryUpdateRequest,
@@ -115,7 +119,29 @@ export const categoriesApi = {
 
   async delete(id: number): Promise<void> {
     return http.delete(`/api/v1/categories/${id}/`)
+  },
+
+  // ── Categories import and bulk delete (issue #146) ─────────
+
+  /**
+   * Import categories from a CSV/JSON/XLSX file
+   * (`POST /api/v1/categories/import-{kind}/`, multipart).
+   */
+  async importCategories(kind: CategoryImportKind, file: File): Promise<CategoryImportResult> {
+    const form = new FormData()
+    form.append('file', file)
+    return http.postForm<CategoryImportResult>(`/api/v1/categories/import-${kind}/`, form)
+  },
+
+  /**
+   * Delete several categories under the single-delete rule
+   * (`POST /api/v1/categories/bulk-delete/`, at most 100 ids per request).
+   * With `dry_run` nothing is deleted and the response is the preview report.
+   */
+  async bulkDelete(request: CategoryBulkDeleteRequest): Promise<CategoryBulkDeleteResponse> {
+    return http.post<CategoryBulkDeleteResponse>('/api/v1/categories/bulk-delete/', request)
   }
+  // ── End categories import and bulk delete (issue #146) ─────
 }
 
 export default categoriesApi

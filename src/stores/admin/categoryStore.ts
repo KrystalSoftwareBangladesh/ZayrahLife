@@ -4,10 +4,57 @@ import { categoriesApi } from '@/api/categories'
 import type {
   ApiError,
   Category,
+  CategoryBulkDeleteResponse,
   CategoryCreateRequest,
+  CategoryImportKind,
+  CategoryImportResult,
   CategoryListParams,
   CategoryUpdateRequest
 } from '@/api/types'
+
+// ── Categories import and bulk delete (issue #146) ─────────────
+// BEGIN issue#146 cluster
+
+/** Largest batch the bulk-delete endpoint accepts per request. */
+export const BULK_BATCH_SIZE = 100
+
+/** Splits ids into the `BULK_BATCH_SIZE`-sized requests the bulk endpoints accept. */
+export function chunkBulkIds(ids: number[], size = BULK_BATCH_SIZE): number[][] {
+  const chunks: number[][] = []
+  for (let index = 0; index < ids.length; index += size) {
+    chunks.push(ids.slice(index, index + size))
+  }
+  return chunks
+}
+
+/**
+ * Merges the per-batch bulk-delete reports into one report a human can
+ * read: deleted/skipped/not-found rows are concatenated, the counts summed
+ * and `dry_run` is true only when no batch wrote anything.
+ */
+export function mergeBulkDeleteReports(
+  reports: CategoryBulkDeleteResponse[]
+): CategoryBulkDeleteResponse {
+  const merged: CategoryBulkDeleteResponse = {
+    dry_run: reports.every(report => report.dry_run),
+    deleted: [],
+    skipped: [],
+    not_found: [],
+    deleted_count: 0,
+    skipped_count: 0
+  }
+
+  for (const report of reports) {
+    merged.deleted.push(...report.deleted)
+    merged.skipped.push(...report.skipped)
+    merged.not_found.push(...report.not_found)
+    merged.deleted_count += report.deleted_count
+    merged.skipped_count += report.skipped_count
+  }
+
+  return merged
+}
+// END issue#146 cluster
 
 export const useCategoryStore = defineStore('adminCategories', () => {
   const categories = ref<Category[]>([])
@@ -132,6 +179,92 @@ export const useCategoryStore = defineStore('adminCategories', () => {
     return categoryOptions.value.find(category => category.id === id)?.name || `#${id}`
   }
 
+  // ── Categories import and bulk delete (issue #146) ─────────
+  // BEGIN issue#146 cluster
+
+  const importing = ref(false)
+  const importResult = ref<CategoryImportResult | null>(null)
+  const bulkBusy = ref(false)
+  /** The last bulk-delete report (dry-run preview or the applied run). */
+  const bulkDeleteReport = ref<CategoryBulkDeleteResponse | null>(null)
+
+  async function importCategories(kind: CategoryImportKind, file: File): Promise<CategoryImportResult | null> {
+    importing.value = true
+    error.value = null
+    importResult.value = null
+
+    try {
+      const result = await categoriesApi.importCategories(kind, file)
+      importResult.value = result
+      if (result.created > 0) {
+        await Promise.all([fetchCategories({ page: 1 }), fetchCategoryOptions()])
+      }
+      return result
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to import categories'
+      return null
+    } finally {
+      importing.value = false
+    }
+  }
+
+  /** Runs one bulk-delete pass over the id batches and merges the reports. */
+  async function runBulkDelete(ids: number[], dryRun: boolean): Promise<CategoryBulkDeleteResponse | null> {
+    const reports: CategoryBulkDeleteResponse[] = []
+    for (const batch of chunkBulkIds(ids)) {
+      reports.push(await categoriesApi.bulkDelete({ ids: batch, dry_run: dryRun }))
+    }
+    return mergeBulkDeleteReports(reports)
+  }
+
+  /** Dry-run preview: reports what `applyBulkDelete` would do, deletes nothing. */
+  async function previewBulkDelete(ids: number[]): Promise<CategoryBulkDeleteResponse | null> {
+    bulkBusy.value = true
+    error.value = null
+    bulkDeleteReport.value = null
+
+    try {
+      const report = await runBulkDelete(ids, true)
+      bulkDeleteReport.value = report
+      return report
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to preview the bulk delete'
+      return null
+    } finally {
+      bulkBusy.value = false
+    }
+  }
+
+  /** Applies the bulk delete and refreshes the list with what actually happened. */
+  async function applyBulkDelete(ids: number[]): Promise<CategoryBulkDeleteResponse | null> {
+    bulkBusy.value = true
+    error.value = null
+
+    try {
+      const report = await runBulkDelete(ids, false)
+      bulkDeleteReport.value = report
+      await Promise.all([fetchCategories(), fetchCategoryOptions()])
+      return report
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to delete the selected categories'
+      return null
+    } finally {
+      bulkBusy.value = false
+    }
+  }
+
+  function clearImportResult(): void {
+    importResult.value = null
+  }
+
+  function clearBulkDeleteReport(): void {
+    bulkDeleteReport.value = null
+  }
+  // END issue#146 cluster
+
   function setPage(page: number): void {
     pagination.value.page = page
     fetchCategories({ page })
@@ -155,6 +288,16 @@ export const useCategoryStore = defineStore('adminCategories', () => {
     deleteCategory,
     getCategoryNameById,
     setPage,
-    clearError
+    clearError,
+    // issue #146: categories import and bulk delete
+    importing,
+    importResult,
+    bulkBusy,
+    bulkDeleteReport,
+    importCategories,
+    previewBulkDelete,
+    applyBulkDelete,
+    clearImportResult,
+    clearBulkDeleteReport
   }
 })

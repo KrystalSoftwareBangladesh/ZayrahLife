@@ -5,6 +5,8 @@ import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
+import CategoryImportModal from '@/components/admin/catalog/CategoryImportModal.vue'
+import CategoryBulkDeleteModal from '@/components/admin/catalog/CategoryBulkDeleteModal.vue'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { Category, CategoryUpdateRequest } from '@/api/types'
@@ -27,6 +29,29 @@ const showCreateModal = ref(false)
 const showEditModal = ref(false)
 const showDeleteModal = ref(false)
 
+// ── Categories import and bulk delete (issue #146) ─────────────
+// BEGIN issue#146 cluster
+const showImportModal = ref(false)
+const showBulkDeleteModal = ref(false)
+const selectedCategories = ref<Array<{ id: number; name: string }>>([])
+
+const isSelected = (id: number): boolean =>
+  selectedCategories.value.some(category => category.id === id)
+
+const toggleSelected = (row: { id: number; name: string }): void => {
+  const index = selectedCategories.value.findIndex(category => category.id === row.id)
+  if (index >= 0) {
+    selectedCategories.value.splice(index, 1)
+  } else {
+    selectedCategories.value.push({ id: row.id, name: row.name })
+  }
+}
+
+const clearSelection = (): void => {
+  selectedCategories.value = []
+}
+// END issue#146 cluster
+
 const selectedCategory = ref<Category | null>(null)
 
 const createForm = ref<CategoryForm>({
@@ -44,6 +69,8 @@ const editForm = ref<CategoryForm>({
 })
 
 const columns = [
+  // issue #146: bulk-selection checkbox column
+  { key: 'select', label: '', width: '44px' },
   { key: 'name', label: 'Name' },
   { key: 'slug', label: 'Slug', width: '180px' },
   { key: 'parent', label: 'Parent', width: '180px' },
@@ -208,16 +235,29 @@ const handlePageChange = (page: number) => {
         <h1 class="text-2xl font-bold text-gray-900">Categories</h1>
         <p class="text-gray-500 mt-1">Create and manage product category hierarchy</p>
       </div>
-      <button
-        v-if="can(ADMIN_PERMISSIONS.addCategory)"
-        @click="openCreateModal"
-        class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
-      >
-        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
-        </svg>
-        Add Category
-      </button>
+      <div class="flex items-center gap-2">
+        <!-- issue #146: CSV/JSON/XLSX category import -->
+        <button
+          v-if="can(ADMIN_PERMISSIONS.addCategory)"
+          @click="showImportModal = true"
+          class="px-4 py-2 text-sm font-medium text-primary-700 bg-white border border-primary-200 rounded-lg hover:bg-primary-50 transition-colors flex items-center gap-2"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+          </svg>
+          Import
+        </button>
+        <button
+          v-if="can(ADMIN_PERMISSIONS.addCategory)"
+          @click="openCreateModal"
+          class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
+        >
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+          </svg>
+          Add Category
+        </button>
+      </div>
     </div>
 
     <div v-if="categoryStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
@@ -234,8 +274,29 @@ const handlePageChange = (page: number) => {
             @input="handleSearch"
           />
         </div>
-        <div class="text-sm text-gray-500">
-          {{ categoryStore.totalCategories }} categories
+        <div class="flex items-center gap-3 ml-auto">
+          <!-- issue #146: bulk actions on the selection -->
+          <template v-if="selectedCategories.length > 0">
+            <span class="text-sm font-medium text-gray-700">
+              {{ selectedCategories.length }} selected
+            </span>
+            <button
+              v-if="can(ADMIN_PERMISSIONS.deleteCategory)"
+              @click="showBulkDeleteModal = true"
+              class="px-3 py-1.5 text-sm font-medium text-red-700 bg-red-50 border border-red-200 rounded-lg hover:bg-red-100 transition-colors"
+            >
+              Delete selected
+            </button>
+            <button
+              @click="clearSelection"
+              class="px-3 py-1.5 text-sm font-medium text-gray-600 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors"
+            >
+              Clear
+            </button>
+          </template>
+          <div v-else class="text-sm text-gray-500">
+            {{ categoryStore.totalCategories }} categories
+          </div>
         </div>
       </div>
     </div>
@@ -246,6 +307,16 @@ const handlePageChange = (page: number) => {
       :loading="categoryStore.loading"
       @row-click="can(ADMIN_PERMISSIONS.changeCategory) && openEditModal($event)"
     >
+      <template #select="{ row }">
+        <input
+          type="checkbox"
+          class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
+          :checked="isSelected(row.id)"
+          :aria-label="`Select ${row.name}`"
+          @click.stop
+          @change="toggleSelected(row)"
+        />
+      </template>
       <template #name="{ row }">
         <span class="font-medium">{{ row.name }}</span>
       </template>
@@ -377,6 +448,18 @@ const handlePageChange = (page: number) => {
       confirm-text="Delete"
       @confirm="handleDelete"
       @cancel="showDeleteModal = false"
+    />
+
+    <!-- issue #146: categories import and bulk delete -->
+    <CategoryImportModal
+      :show="showImportModal"
+      @close="showImportModal = false"
+    />
+    <CategoryBulkDeleteModal
+      :show="showBulkDeleteModal"
+      :targets="selectedCategories"
+      @close="showBulkDeleteModal = false"
+      @applied="clearSelection"
     />
   </div>
 </template>
