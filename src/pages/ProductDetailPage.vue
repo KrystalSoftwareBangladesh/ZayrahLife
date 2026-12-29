@@ -129,6 +129,19 @@ const buyNow = () => {
 const isSizeAvailable = (size: string) => {
   return getVariantStock(selectedColor.value || '', size) > 0
 }
+
+// issue #175: real per-colour variant stock — a colour whose variants are
+// all sold out cannot be picked.
+const colorStock = (color: string): number => {
+  const variants = product.value?.variants ?? []
+  return variants
+    .filter(variant => variant.color === color)
+    .reduce((sum, variant) => sum + Math.max(0, variant.stock), 0)
+}
+
+// issue #175: the purchase buttons speak the same state vocabulary as the
+// product cards (Coming Soon / Sold Out).
+const purchaseStateLabel = computed(() => (product.value?.upcoming ? 'Coming Soon' : 'Sold Out'))
 </script>
 
 <template>
@@ -149,7 +162,9 @@ const isSizeAvailable = (size: string) => {
           </button>
           <h1 class="text-3xl font-bold text-gray-900 mb-4">{{ product.name }}</h1>
 
-          <PriceDisplay :price="currentPrice" :original-price="originalPrice" size="xl" class="mb-6" />
+          <!-- issue #175: upcoming products never expose a price. -->
+          <PriceDisplay v-if="!product.priceHidden" :price="currentPrice" :original-price="originalPrice" size="xl" class="mb-6" />
+          <p v-else class="text-lg font-semibold text-primary-700 mb-6">Coming Soon</p>
 
           <p v-if="product.brand" class="text-sm text-gray-500 mb-2">
             Brand: <span class="font-medium text-gray-700">{{ product.brand }}</span>
@@ -170,13 +185,16 @@ const isSizeAvailable = (size: string) => {
               <button
                 v-for="color in availableColors"
                 :key="color"
+                :disabled="colorStock(color) <= 0"
                 :class="[
                   'px-4 py-2 rounded-lg border-2 text-sm font-medium transition-colors',
                   selectedColor === color
                     ? 'border-primary-600 bg-primary-50 text-primary-700'
-                    : 'border-gray-200 hover:border-gray-300'
+                    : colorStock(color) <= 0
+                      ? 'border-gray-100 bg-gray-50 text-gray-300 cursor-not-allowed line-through'
+                      : 'border-gray-200 hover:border-gray-300'
                 ]"
-                @click="selectedColor = color"
+                @click="colorStock(color) > 0 && (selectedColor = color)"
               >
                 {{ color }}
               </button>
@@ -228,7 +246,7 @@ const isSizeAvailable = (size: string) => {
               class="flex-1"
               @click="addToCart"
             >
-              {{ addedToCart ? 'Added to Cart!' : 'Add to Cart' }}
+              {{ addedToCart ? 'Added to Cart!' : canAddToCart ? 'Add to Cart' : purchaseStateLabel }}
             </BaseButton>
             <BaseButton
               size="lg"
@@ -237,7 +255,7 @@ const isSizeAvailable = (size: string) => {
               class="flex-1"
               @click="buyNow"
             >
-              Buy Now
+              {{ canAddToCart ? 'Buy Now' : purchaseStateLabel }}
             </BaseButton>
             <!-- Wishlist toggle (issue #107). -->
             <button
@@ -283,7 +301,7 @@ const isSizeAvailable = (size: string) => {
         <div class="flex items-center gap-3">
           <div class="min-w-0 flex-1">
             <p class="truncate text-sm font-medium text-gray-900">{{ product.name }}</p>
-            <PriceDisplay v-if="!product.upcoming" :price="currentPrice" :original-price="originalPrice" size="sm" />
+            <PriceDisplay v-if="!product.priceHidden" :price="currentPrice" :original-price="originalPrice" size="sm" />
             <p v-else class="text-sm font-semibold text-primary-700">Coming Soon</p>
           </div>
           <BaseButton
