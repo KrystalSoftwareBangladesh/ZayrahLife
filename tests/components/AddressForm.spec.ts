@@ -135,9 +135,11 @@ describe('AddressForm validation', () => {
     await wrapper.find('form').trigger('submit')
     await flushAll()
 
-    const payload = wrapper.emitted('submit')![0][0] as Record<string, unknown>
-    expect(payload.first_name).toBe('Ayesha')
-    expect(payload.city).toBe('Sylhet')
+    const payload = wrapper.emitted('submit')![0][0]
+    expect(payload).toMatchObject({
+      first_name: 'Ayesha',
+      city: 'Sylhet'
+    })
   })
 
   it('allows changing the address type only when enabled', async () => {

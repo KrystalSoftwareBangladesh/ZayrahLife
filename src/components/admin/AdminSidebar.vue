@@ -1,4 +1,4 @@
-<script setup>
+<script setup lang="ts">
 import { RouterLink, useRoute } from 'vue-router'
 
 const route = useRoute()
@@ -62,7 +62,7 @@ const menuItems = [
   // ── End price watch nav cluster ───────────────────────────────
 ]
 
-const isActive = (path) => {
+const isActive = (path: string) => {
   if (path === '/admin/dashboard') {
     return route.path === path
   }

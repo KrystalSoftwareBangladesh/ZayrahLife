@@ -1,39 +1,22 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps({
-  subtotal: {
-    type: Number,
-    required: true
-  },
-  shipping: {
-    type: Number,
-    required: true
-  },
-  tax: {
-    type: Number,
-    required: true
-  },
-  total: {
-    type: Number,
-    required: true
-  },
-  discount: {
-    type: Number,
-    default: 0
-  },
+const props = withDefaults(defineProps<{
+  subtotal: number
+  shipping: number
+  tax: number
+  total: number
+  discount?: number
   /** Free-shipping threshold to advertise; `null` hides the hint (e.g. when the backend prices the shipping). */
-  freeShippingThreshold: {
-    type: Number,
-    default: 100
-  },
-  showPromo: {
-    type: Boolean,
-    default: false
-  }
+  freeShippingThreshold?: number | null
+  showPromo?: boolean
+}>(), {
+  discount: 0,
+  freeShippingThreshold: 100,
+  showPromo: false
 })
 
-const formatPrice = (price) => {
+const formatPrice = (price: number): string => {
   return `৳${price.toFixed(2)}`
 }
 

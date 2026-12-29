@@ -50,7 +50,7 @@ const confirmAction = ref<{ type: 'cancel' | 'clone' | 'refresh' | 'delete'; cam
 const confirmRunning = ref(false)
 const actionError = ref('')
 
-const confirmCopy = computed(() => {
+const confirmCopy = computed((): { title: string; message: string; confirmText: string; variant: 'danger' | 'warning' | 'primary' } => {
   switch (confirmAction.value?.type) {
     case 'cancel':
       return {
