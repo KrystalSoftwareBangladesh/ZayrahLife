@@ -1,4 +1,5 @@
 import http from './http'
+import { isApiError, isRecord } from '@/utils/apiErrors'
 import type {
   AnalyticsEnvelope,
   LiveVisitorsReport,
@@ -15,10 +16,27 @@ function buildQuery(params: object): string {
   return queryStr ? `?${queryStr}` : ''
 }
 
-/** The HTTP client's thrown error shape (`{ message, status, data }`). */
-interface ApiFailure {
-  status?: number
-  data?: unknown
+/**
+ * Structural guard for the "GA4 not configured" traffic report the traffic
+ * endpoint answers HTTP 503 with: `configured: false` plus the two report
+ * series. Validates just enough to trust the shape.
+ */
+function isUnconfiguredTrafficReport(value: unknown): value is TrafficReport {
+  return isRecord(value)
+    && value.configured === false
+    && Array.isArray(value.channels)
+    && Array.isArray(value.countries)
+}
+
+/**
+ * Pulls the "GA4 not configured" report out of the 503 envelope
+ * (`{ success, data: { configured: false, … } }`), or `null` when the
+ * failure carries no such report.
+ */
+function unconfiguredTrafficReport(err: unknown): TrafficReport | null {
+  const envelope = isApiError(err) ? err.data : null
+  if (!isRecord(envelope) || !isUnconfiguredTrafficReport(envelope.data)) return null
+  return envelope.data
 }
 
 /**
@@ -76,9 +94,8 @@ export const analyticsApi = {
       )
       return response.data
     } catch (err) {
-      const failure = err as ApiFailure
-      const envelope = failure.data as AnalyticsEnvelope<TrafficReport> | undefined
-      if (envelope?.data && envelope.data.configured === false) return envelope.data
+      const report = unconfiguredTrafficReport(err)
+      if (report) return report
       throw err
     }
   }

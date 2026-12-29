@@ -26,7 +26,8 @@ interface ListState<TParams> {
   pageSize: number
   hasNext: boolean
   hasPrevious: boolean
-  filters: TParams
+  /** Accumulated query params; a `Partial` because the bags are all-optional. */
+  filters: Partial<TParams>
 }
 
 function emptyListState<TParams>(): ListState<TParams> {
@@ -36,12 +37,12 @@ function emptyListState<TParams>(): ListState<TParams> {
     pageSize: 20,
     hasNext: false,
     hasPrevious: false,
-    filters: {} as TParams
+    filters: {}
   }
 }
 
 async function loadPage<T, TParams extends { page?: number; page_size?: number }>(
-  fetchPage: (_params: TParams & { page: number; page_size: number }) => Promise<{
+  fetchPage: (_params: Partial<TParams> & { page: number; page_size: number }) => Promise<{
     count?: number
     next?: string | null
     previous?: string | null
@@ -51,7 +52,7 @@ async function loadPage<T, TParams extends { page?: number; page_size?: number }
   rows: { value: T[] },
   error: { value: string | null },
   fallbackMessage: string,
-  params: TParams = {} as TParams
+  params?: TParams
 ): Promise<void> {
   error.value = null
   state.value.filters = { ...state.value.filters, ...params }

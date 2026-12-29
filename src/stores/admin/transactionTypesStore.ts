@@ -140,6 +140,18 @@ const PRESET_CONFIG_BY_TYPE: Record<string, TransactionTypePreset> = {
   }
 }
 
+/** The storefront-style preset view the forms consume per transaction type. */
+interface TransactionTypePresetView {
+  description: string
+  debitLabel: string
+  debitAccountTypes: AccountType[]
+  creditLabel: string
+  creditAccountTypes: AccountType[]
+  amountLabel: string
+  debitNoteLabel: string
+  creditNoteLabel: string
+}
+
 export const useTransactionTypesStore = defineStore('transactionTypes', () => {
   const types = ref<TransactionTypeOption[]>([])
   const defaultType = ref<string>('JOURNAL')
@@ -155,7 +167,7 @@ export const useTransactionTypesStore = defineStore('transactionTypes', () => {
   })
 
   const typePresets = computed(() => {
-    return types.value.reduce((acc, type) => {
+    return types.value.reduce<Record<string, TransactionTypePresetView>>((acc, type) => {
       const preset = PRESET_CONFIG_BY_TYPE[type.value]
       if (!preset) return acc
 
@@ -170,16 +182,7 @@ export const useTransactionTypesStore = defineStore('transactionTypes', () => {
         creditNoteLabel: preset.credit_note_label || `${preset.credit_label} Note`
       }
       return acc
-    }, {} as Record<string, {
-      description: string
-      debitLabel: string
-      debitAccountTypes: AccountType[]
-      creditLabel: string
-      creditAccountTypes: AccountType[]
-      amountLabel: string
-      debitNoteLabel: string
-      creditNoteLabel: string
-    }>)
+    }, {})
   })
 
   async function loadTypes(): Promise<void> {
