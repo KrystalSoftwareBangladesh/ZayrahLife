@@ -1,6 +1,5 @@
 import http from './http'
 import type {
-  ApiError,
   MessageDoNotMessageSummary,
   MessageLogSummary,
   MessageSummaryPeriod,
@@ -32,11 +31,8 @@ import type {
   SmsTemplatePreview,
   SmsTemplatePreviewRequest,
   SmsTemplateRequest,
-  SmsTemplateUpdateRequest,
-  TokenRefreshResponse
+  SmsTemplateUpdateRequest
 } from './types'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://apizayrahlife.rkshaon.info'
 
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
@@ -60,68 +56,6 @@ function toFormData(data: object): FormData {
     else form.append(key, String(value))
   })
   return form
-}
-
-/**
- * A contact import can carry a CSV/.xlsx file, which needs
- * `multipart/form-data` — something the shared JSON-only client cannot send
- * and which is owned outside this feature. This mirrors its bearer-token and
- * refresh handling for the upload calls only; the JSON calls go through
- * `http` as everywhere else. (Same documented pattern as `src/api/banners.ts`,
- * to be consolidated into a shared `postForm` later.)
- */
-async function sendForm<T>(method: 'POST' | 'PATCH' | 'PUT', endpoint: string, form: FormData): Promise<T> {
-  const send = (token: string | null): Promise<globalThis.Response> =>
-    fetch(`${API_BASE_URL}${endpoint}`, {
-      method,
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form
-    })
-
-  const expired: ApiError = { message: 'Session expired', status: 401 }
-  let response = await send(localStorage.getItem('accessToken'))
-
-  if (response.status === 401) {
-    const refreshToken = localStorage.getItem('refreshToken')
-    if (!refreshToken) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-    let tokens: TokenRefreshResponse
-    try {
-      tokens = await http.post<TokenRefreshResponse>('/api/v1/auth/refresh/', { refresh: refreshToken })
-    } catch (err) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw err
-    }
-    localStorage.setItem('accessToken', tokens.access)
-    response = await send(tokens.access)
-    if (response.status === 401) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-  }
-
-  if (!response.ok) {
-    let errorData: { detail?: string; message?: string } | null = null
-    try {
-      errorData = await response.json()
-    } catch {
-      errorData = null
-    }
-    const error: ApiError = {
-      message: errorData?.detail || errorData?.message || 'Request failed',
-      status: response.status,
-      data: errorData
-    }
-    throw error
-  }
-
-  if (response.status === 204) return {} as T
-  return response.json()
 }
 
 // ── SMS templates & campaigns (issue#111) ───────────────────────
@@ -219,7 +153,7 @@ export const smsContactListsApi = {
    * report of that first batch.
    */
   async create(data: SmsContactListCreateRequest): Promise<SmsContactListCreateResult> {
-    return sendForm<SmsContactListCreateResult>('POST', '/api/v1/sms-contact-lists/', toFormData(data))
+    return http.postForm<SmsContactListCreateResult>('/api/v1/sms-contact-lists/', toFormData(data))
   },
 
   async remove(id: number): Promise<void> {
@@ -228,17 +162,17 @@ export const smsContactListsApi = {
 
   /** What an import would do (this batch only); saves nothing. */
   async importPreview(data: SmsContactImportPreviewRequest): Promise<SmsContactImportReport> {
-    return sendForm<SmsContactImportReport>('POST', '/api/v1/sms-contact-lists/import-preview/', toFormData(data))
+    return http.postForm<SmsContactImportReport>('/api/v1/sms-contact-lists/import-preview/', toFormData(data))
   },
 
   /** The same preview for adding to one list: numbers already in it are not counted again. */
   async appendPreview(id: number, data: SmsContactImportPreviewRequest): Promise<SmsContactImportReport> {
-    return sendForm<SmsContactImportReport>('POST', `/api/v1/sms-contact-lists/${id}/import-preview/`, toFormData(data))
+    return http.postForm<SmsContactImportReport>(`/api/v1/sms-contact-lists/${id}/import-preview/`, toFormData(data))
   },
 
   /** Appends numbers to a list; needs `consent_confirmed: true`. */
   async append(id: number, data: SmsContactAppendRequest): Promise<SmsContactImportReport> {
-    return sendForm<SmsContactImportReport>('POST', `/api/v1/sms-contact-lists/${id}/import/`, toFormData(data))
+    return http.postForm<SmsContactImportReport>(`/api/v1/sms-contact-lists/${id}/import/`, toFormData(data))
   },
 
   /** The list's contacts, paginated; `search` covers number and name. */
