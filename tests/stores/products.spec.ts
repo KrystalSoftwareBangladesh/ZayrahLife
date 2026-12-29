@@ -46,17 +46,26 @@ function page<T>(results: T[]): PaginatedResponse<T> {
   return { count: results.length, next: null, previous: null, results }
 }
 
-function productList(overrides: Partial<ProductList> & { categories?: Array<{ id: number; name: string; slug: string }> } = {}): ProductList {
+/**
+ * The live schema types `current_selling_price` as required-but-nullable: an
+ * upcoming product's price is serialized `null` to storefront consumers (the
+ * backend hides it — see the issue #175 probe notes), while the local
+ * `ProductList`/`ProductDetail` types still narrow it to `string`. Payloads
+ * modelling that null therefore need one cast at the fixture boundary.
+ */
+type NullablePrice<T> = Omit<T, 'current_selling_price'> & { current_selling_price: string | null }
+
+function productList(overrides: Partial<NullablePrice<ProductList>> & { categories?: Array<{ id: number; name: string; slug: string }> } = {}): ProductList {
   return {
     id: 1,
     name: 'Linen Shirt',
     category: 'Clothing',
     current_selling_price: '100.00',
     ...overrides
-  }
+  } as ProductList
 }
 
-function detail(overrides: Partial<ProductDetail> = {}): ProductDetail {
+function detail(overrides: Partial<NullablePrice<ProductDetail>> = {}): ProductDetail {
   return {
     id: 9,
     name: 'Linen Shirt',
@@ -70,7 +79,7 @@ function detail(overrides: Partial<ProductDetail> = {}): ProductDetail {
     created_by: null,
     updated_by: null,
     ...overrides
-  }
+  } as ProductDetail
 }
 
 function variant(overrides: Partial<ProductVariantList> = {}): ProductVariantList {
@@ -173,6 +182,59 @@ describe('product mapping', () => {
 
     const upcoming = await fetchOne(productList({ is_upcoming: true }))
     expect(upcoming).toMatchObject({ upcoming: true })
+  })
+
+  it('hides the price of upcoming products (the backend serialises it null)', async () => {
+    // Storefront consumers never receive an upcoming product's price:
+    // `current_selling_price`/`effective_price` arrive as null and the view
+    // model must never fabricate one (issue #175).
+    const hidden = await fetchOne(productList({ is_upcoming: true, current_selling_price: null }))
+    expect(hidden).toMatchObject({
+      upcoming: true,
+      priceHidden: true,
+      price: 0,
+      originalPrice: null,
+      isOnSale: false,
+      discountPercent: null,
+      discountEndsAt: null
+    })
+
+    // Even a payload that still carries prices (staff) must not leak one,
+    // and no discount metadata may survive the hiding either.
+    const staffRow = await fetchOne(productList({
+      is_upcoming: true,
+      current_selling_price: '100.00',
+      effective_price: '80.00',
+      is_on_sale: true,
+      discount_percent: 20,
+      discount_ends_at: '2026-12-31T00:00:00Z'
+    }))
+    expect(staffRow).toMatchObject({
+      priceHidden: true,
+      price: 0,
+      originalPrice: null,
+      isOnSale: false,
+      discountPercent: null,
+      discountEndsAt: null
+    })
+  })
+
+  it('keeps prices visible for regular and out-of-stock products', async () => {
+    const plain = await fetchOne(productList())
+    expect(plain).toMatchObject({ priceHidden: false, price: 100, upcoming: false })
+
+    // Out-of-stock products stay priced — only upcoming hides the price.
+    const soldOut = await fetchOne(productList({ is_out_of_stock: true }))
+    expect(soldOut).toMatchObject({ priceHidden: false, price: 100, outOfStock: true })
+  })
+
+  it('hides variant prices on upcoming details', async () => {
+    const mapped = await fetchDetail(
+      detail({ is_upcoming: true, current_selling_price: null }),
+      [variant({ id: 1, current_stock: 3 })]
+    )
+    expect(mapped).toMatchObject({ upcoming: true, priceHidden: true, price: 0, originalPrice: null })
+    expect(mapped?.variants[0]).toMatchObject({ price: 0, originalPrice: null })
   })
 
   it('maps detail variants: stock sum, colour/size choices and inherited prices', async () => {

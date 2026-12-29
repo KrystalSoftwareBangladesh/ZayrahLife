@@ -54,6 +54,15 @@ interface StorefrontProduct {
   stock: number
   outOfStock: boolean
   upcoming: boolean
+  // BEGIN issue#175 block — upcoming/stock experience
+  /**
+   * The price must not be rendered. The backend hides an upcoming product's
+   * price from storefront consumers entirely (`current_selling_price`/
+   * `effective_price` arrive `null`), so the UI shows "Coming Soon" instead
+   * of a fabricated price, and discount metadata is suppressed with it.
+   */
+  priceHidden: boolean
+  // END issue#175 block
   featured: boolean
   rating: number
   reviewCount: number
@@ -377,18 +386,29 @@ function mapApiProduct(
     (typeof product.category === 'string' && product.category) || 'Uncategorized'
   const category = categoryRef?.slug || slugify(categoryName) || 'uncategorized'
 
+  // issue #175 — upcoming price hiding. The backend keeps an upcoming
+  // product's price for staff only: `current_selling_price`/`effective_price`
+  // are serialized `null` to storefront consumers (verified on the
+  // ProductList/ProductDetail schema), and the product cannot be added to
+  // the cart or ordered. Never render a fabricated ৳0.00 for it — hide the
+  // whole price block and any discount metadata with it.
+  const upcoming = product.is_upcoming === true
+  const priceHidden = upcoming
+
   // `current_selling_price` is the regular price; `price`/`effective_price` is
   // what the customer pays (lower only while a discount applies).
   const regularPrice = toNumber(product.current_selling_price ?? product.price)
   const paidPrice = toNumber(product.effective_price ?? product.price ?? product.current_selling_price)
-  const isOnSale = typeof product.is_on_sale === 'boolean'
+  const isOnSale = !priceHidden && (typeof product.is_on_sale === 'boolean'
     ? product.is_on_sale
-    : paidPrice > 0 && paidPrice < regularPrice
-  const price = isOnSale ? paidPrice : regularPrice
+    : paidPrice > 0 && paidPrice < regularPrice)
+  const price = priceHidden ? 0 : isOnSale ? paidPrice : regularPrice
   const originalPrice = isOnSale ? regularPrice : null
-  const discountPercent = product.discount_percent ?? (
-    isOnSale && regularPrice > 0 ? Math.round((1 - price / regularPrice) * 100) : null
-  )
+  const discountPercent = priceHidden
+    ? null
+    : product.discount_percent ?? (
+      isOnSale && regularPrice > 0 ? Math.round((1 - price / regularPrice) * 100) : null
+    )
 
   const variantsKnown = variants !== null
   const mappedVariants = (variants ?? []).map(variant => toVariant(variant, price, originalPrice))
@@ -418,7 +438,7 @@ function mapApiProduct(
     price,
     originalPrice,
     discountPercent,
-    discountEndsAt: product.discount_ends_at || null,
+    discountEndsAt: priceHidden ? null : product.discount_ends_at || null,
     isOnSale,
     category,
     categoryName,
@@ -431,7 +451,8 @@ function mapApiProduct(
     sizes: sizes.length ? sizes : null,
     stock,
     outOfStock: product.is_out_of_stock === true || (variantsKnown && stock <= 0),
-    upcoming: product.is_upcoming === true,
+    upcoming,
+    priceHidden,
     featured,
     rating: typeof extras.average_rating === 'number' ? extras.average_rating : 0,
     reviewCount: typeof extras.total_reviews === 'number' ? extras.total_reviews : 0,
