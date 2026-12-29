@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatMoney } from '@/utils/format'
 
 const props = withDefaults(defineProps<{
   subtotal: number
@@ -15,10 +16,6 @@ const props = withDefaults(defineProps<{
   freeShippingThreshold: 100,
   showPromo: false
 })
-
-const formatPrice = (price: number): string => {
-  return `৳${price.toFixed(2)}`
-}
 
 const freeShipping = computed(() => props.shipping === 0)
 
@@ -36,24 +33,24 @@ const remainingForFreeShipping = computed(() => {
     <div class="space-y-3">
       <div class="flex justify-between text-gray-600">
         <span>Subtotal</span>
-        <span>{{ formatPrice(subtotal) }}</span>
+        <span>{{ formatMoney(subtotal) }}</span>
       </div>
       
       <div class="flex justify-between text-gray-600">
         <span>Shipping</span>
         <span :class="{ 'text-green-700 font-medium': freeShipping }">
-          {{ freeShipping ? 'FREE' : formatPrice(shipping) }}
+          {{ freeShipping ? 'FREE' : formatMoney(shipping) }}
         </span>
       </div>
       
       <div v-if="discount > 0" class="flex justify-between text-green-700">
         <span>Discount</span>
-        <span>-{{ formatPrice(discount) }}</span>
+        <span>{{ formatMoney(-discount) }}</span>
       </div>
       
       <div class="flex justify-between text-gray-600">
         <span>Tax</span>
-        <span>{{ formatPrice(tax) }}</span>
+        <span>{{ formatMoney(tax) }}</span>
       </div>
       
       <div v-if="showPromo" class="pt-3">
@@ -76,13 +73,13 @@ const remainingForFreeShipping = computed(() => {
       <div class="pt-3 border-t border-gray-200">
         <div class="flex justify-between text-lg font-bold text-gray-900">
           <span>Total</span>
-          <span>{{ formatPrice(total) }}</span>
+          <span>{{ formatMoney(total) }}</span>
         </div>
       </div>
     </div>
     
     <p v-if="remainingForFreeShipping !== null" class="mt-4 text-sm text-gray-500">
-      Add {{ formatPrice(remainingForFreeShipping) }} more for free shipping!
+      Add {{ formatMoney(remainingForFreeShipping) }} more for free shipping!
     </p>
     
     <slot />

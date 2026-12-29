@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
+import { formatMoney } from '@/utils/format'
 import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import QuantitySelector from '@/components/common/QuantitySelector.vue'
@@ -64,7 +65,7 @@ const proceedToCheckout = () => {
                 <span v-if="item.selectedSize">Size: {{ item.selectedSize }}</span>
               </div>
 
-              <p class="mt-2 text-lg font-bold text-gray-900">৳{{ item.price.toFixed(2) }}</p>
+              <p class="mt-2 text-lg font-bold text-gray-900">{{ formatMoney(item.price) }}</p>
             </div>
 
             <div class="flex flex-col items-end gap-3">

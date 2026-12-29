@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate as formatDateValue } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -83,7 +84,7 @@ const clearFilters = () => {
   applyFilters()
 }
 
-const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString() : '-')
+const formatDate = (value?: string | null) => formatDateValue(value, { fallback: '-' })
 
 const resetForm = () => {
   form.value = {

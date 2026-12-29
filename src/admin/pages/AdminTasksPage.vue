@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatMoney } from '@/utils/format'
 import { computed, reactive, ref, watch } from 'vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import FormInput from '@/components/admin/FormInput.vue'
@@ -459,11 +460,7 @@ function normalizeSpaceKey(value: string) {
 }
 
 function formatCurrency(value: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'BDT',
-    maximumFractionDigits: 0
-  }).format(value)
+  return formatMoney(value, { decimals: 0 })
 }
 
 function formatDate(value: string) {

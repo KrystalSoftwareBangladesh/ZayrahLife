@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatNumber } from '@/utils/format'
 import { ref, computed } from 'vue'
 
 const emit = defineEmits<{
@@ -89,7 +90,7 @@ const formattedDisplay = computed(() => {
   if (isNaN(num)) return display.value
   if (display.value.endsWith('.')) return display.value
   if (display.value.includes('.') && display.value.endsWith('0')) return display.value
-  return num.toLocaleString('en-US', { maximumFractionDigits: 10 })
+  return formatNumber(num, { decimals: 10 })
 })
 
 const buttons = [

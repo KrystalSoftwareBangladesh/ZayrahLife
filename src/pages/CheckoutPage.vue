@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useCheckoutStore } from '@/stores/checkout'
+import { formatMoney } from '@/utils/format'
 import AddressForm from '@/components/account/AddressForm.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import OrderSummary from '@/components/cart/OrderSummary.vue'
@@ -199,7 +200,7 @@ const placeOrder = async () => {
                 </span>
               </span>
               <span class="font-medium text-gray-900">
-                {{ Number(option.shipping_charge) === 0 ? 'FREE' : `৳${Number(option.shipping_charge).toFixed(2)}` }}
+                {{ Number(option.shipping_charge) === 0 ? 'FREE' : formatMoney(option.shipping_charge) }}
               </span>
             </label>
           </fieldset>

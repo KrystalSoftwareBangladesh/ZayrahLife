@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
+import { formatDate } from '@/utils/format'
 import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import { htmlToPlainText } from '@/utils/richText'
 import BaseButton from '@/components/common/BaseButton.vue'
@@ -21,7 +22,7 @@ const slug = computed(() => slugParam(route.params.slug))
 const post = computed(() => blogStore.post)
 const publishedDate = computed(() => {
   const value = post.value?.published_at || post.value?.created_at
-  return value ? new Date(value).toLocaleDateString() : ''
+  return formatDate(value)
 })
 // The body is stored as staff-authored HTML; per the storefront rendering
 // policy it is shown as structured plain text, never executed as markup.

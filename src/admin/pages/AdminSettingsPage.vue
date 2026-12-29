@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime as formatDateTimeValue } from '@/utils/format'
 import { onMounted, reactive, ref, watch } from 'vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
@@ -90,11 +91,7 @@ const removeLogo = async () => {
   else formError.value = result.error || 'Failed to remove the logo'
 }
 
-const formatDateTime = (value: string | null | undefined) => {
-  return value
-    ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : '-'
-}
+const formatDateTime = (value: string | null | undefined) => formatDateTimeValue(value, { fallback: '-' })
 </script>
 
 <template>

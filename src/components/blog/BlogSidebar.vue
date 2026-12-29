@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/format'
 import { RouterLink } from 'vue-router'
 import type {
   BlogCategoryCount,
@@ -23,8 +24,7 @@ withDefaults(
 )
 
 function postDate(value: string | null, fallback: string): string {
-  const date = value || fallback
-  return date ? new Date(date).toLocaleDateString() : ''
+  return formatDate(value || fallback)
 }
 </script>
 

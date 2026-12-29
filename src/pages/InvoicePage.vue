@@ -2,6 +2,7 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useOrderStore } from '@/stores/orders'
+import { formatDate, formatMoney } from '@/utils/format'
 import BaseButton from '@/components/common/BaseButton.vue'
 
 const route = useRoute()
@@ -14,14 +15,6 @@ onMounted(() => {
     order.value = loadedOrder || orderStore.getOrderById(String(route.params.orderId))
   })
 })
-
-const formatDate = (dateStr) => {
-  return new Date(dateStr).toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
-}
 
 const getStatusClass = (status) => {
   switch (status) {
@@ -131,9 +124,9 @@ const downloadPdf = async () => {
                   </p>
                 </td>
                 <td class="text-center py-4 px-2 text-gray-600">{{ item.quantity }}</td>
-                <td class="text-right py-4 px-2 text-gray-600">৳{{ item.price.toFixed(2) }}</td>
+                <td class="text-right py-4 px-2 text-gray-600">{{ formatMoney(item.price) }}</td>
                 <td class="text-right py-4 px-2 font-medium text-gray-900">
-                  ৳{{ (item.price * item.quantity).toFixed(2) }}
+                  {{ formatMoney(item.price * item.quantity) }}
                 </td>
               </tr>
             </tbody>
@@ -144,23 +137,23 @@ const downloadPdf = async () => {
           <div class="w-full max-w-xs">
             <div class="flex justify-between py-2 text-gray-600">
               <span>Subtotal</span>
-              <span>৳{{ order.subtotal.toFixed(2) }}</span>
+              <span>{{ formatMoney(order.subtotal) }}</span>
             </div>
             <div class="flex justify-between py-2 text-gray-600">
               <span>Shipping</span>
-              <span>{{ order.shipping === 0 ? 'FREE' : `৳${order.shipping.toFixed(2)}` }}</span>
+              <span>{{ order.shipping === 0 ? 'FREE' : formatMoney(order.shipping) }}</span>
             </div>
             <div v-if="order.discount > 0" class="flex justify-between py-2 text-green-700">
               <span>Discount</span>
-              <span>-৳{{ order.discount.toFixed(2) }}</span>
+              <span>{{ formatMoney(-order.discount) }}</span>
             </div>
             <div class="flex justify-between py-2 text-gray-600">
               <span>Tax</span>
-              <span>৳{{ order.tax.toFixed(2) }}</span>
+              <span>{{ formatMoney(order.tax) }}</span>
             </div>
             <div class="flex justify-between py-3 border-t-2 border-gray-200 text-lg font-bold text-gray-900">
               <span>Total</span>
-              <span>৳{{ order.total.toFixed(2) }}</span>
+              <span>{{ formatMoney(order.total) }}</span>
             </div>
           </div>
         </div>

@@ -2,6 +2,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useCampaignsStore } from '@/stores/campaigns'
+import { formatDateTime, formatMoney } from '@/utils/format'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -22,7 +23,7 @@ const discountLabel = computed(() => {
   if (!current) return ''
   return current.discount_type === 'PERCENTAGE'
     ? `${Number(current.discount_value)}% off`
-    : `৳${Number(current.discount_value)} off`
+    : `${formatMoney(current.discount_value)} off`
 })
 
 // The public landing answers only while the campaign runs (404 before the
@@ -89,15 +90,7 @@ function startCountdown(): void {
 }
 
 function formatDate(value: string | null): string {
-  return value
-    ? new Date(value).toLocaleString(undefined, {
-      day: 'numeric',
-      month: 'short',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-    : ''
+  return formatDateTime(value)
 }
 
 function load(): void {

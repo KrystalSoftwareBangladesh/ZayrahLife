@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { formatDateTime } from '@/utils/format'
 import { useAddressStore } from '@/stores/addresses'
 import { useContactVerification } from '@/composables/useContactVerification'
 import { usersApi } from '@/api/users'
@@ -206,11 +207,7 @@ const formatAddressLocality = (address: CustomerAddress) => {
   return [address.city, address.state, address.postcode].filter(Boolean).join(', ')
 }
 
-const formatPreferenceDate = (value: string | null) => {
-  return value
-    ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-    : ''
-}
+const formatPreferenceDate = (value: string | null) => formatDateTime(value)
 
 // ── Change password (self-service) ──────────────────────────────
 

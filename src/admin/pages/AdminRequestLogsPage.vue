@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime as formatDateTimeValue } from '@/utils/format'
 import { computed, onMounted, ref, watch } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import FormInput from '@/components/admin/FormInput.vue'
@@ -149,9 +150,7 @@ const statusClasses = (code: number): string => {
   return 'bg-green-100 text-green-700'
 }
 
-const formatDate = (value?: string | null) => {
-  return value ? new Date(value).toLocaleString() : '-'
-}
+const formatDate = (value?: string | null) => formatDateTimeValue(value, { fallback: '-' })
 
 const detailPayloadMissing = computed(() => {
   const detail = logStore.detail

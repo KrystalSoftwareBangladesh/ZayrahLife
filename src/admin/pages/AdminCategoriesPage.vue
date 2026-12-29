@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate as formatDateValue } from '@/utils/format'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import FormInput from '@/components/admin/FormInput.vue'
@@ -142,9 +143,7 @@ const handleSearch = () => {
   }, 400)
 }
 
-const formatDate = (value: string): string => {
-  return value ? new Date(value).toLocaleDateString() : '-'
-}
+const formatDate = (value: string) => formatDateValue(value, { fallback: '-' })
 
 const getParentName = (parentId: number | null): string => {
   return parentId ? categoryStore.getCategoryNameById(parentId) : 'Root'

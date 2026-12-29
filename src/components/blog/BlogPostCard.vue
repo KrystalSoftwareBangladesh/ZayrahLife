@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/format'
 import { computed } from 'vue'
 import { RouterLink } from 'vue-router'
 import type { BlogPostListItem } from '@/api/types'
@@ -9,7 +10,7 @@ const postLink = computed(() => ({ name: 'blog-post', params: { slug: props.post
 
 const formattedDate = computed(() => {
   const value = props.post.published_at || props.post.created_at
-  return value ? new Date(value).toLocaleDateString() : ''
+  return formatDate(value)
 })
 </script>
 
