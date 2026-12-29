@@ -4643,3 +4643,124 @@ export interface CustomerPhoneChangeRequest {
   phone: string
 }
 // ── End customer 360 detail tabs (issue #147) ──────────────────
+// ── Users & roles admin (issue #150) — ONE block ──────────────
+// (one delimited block for the admin users/roles surface in
+// src/api/users.ts + src/api/roles.ts. Shapes pinned against the
+// deployed OpenAPI schema at /schema/ — the `/api/v1/users/`,
+// `/api/v1/roles/` and `/api/v1/permissions/` families.)
+
+/** Group id + name (users list / assignment payloads). */
+export interface RoleSummary {
+  id: number
+  name: string
+}
+
+/** One row of `GET /api/v1/permissions/` (read-only reference). */
+export interface PermissionEntry {
+  id: number
+  codename: string
+  name: string
+}
+
+/** One row of `GET /api/v1/roles/` — a Django group with its permissions. */
+export interface RoleRecord {
+  id: number
+  name: string
+  permissions: PermissionEntry[]
+}
+
+/** Body of the role create/update calls. */
+export interface RoleCreateUpdateRequest {
+  name: string
+  /** Full permission set; omitted keeps the current one. */
+  permission_ids?: number[]
+}
+
+/** One row of `GET /api/v1/users/`. */
+export interface AdminUserListRow {
+  id: number
+  full_name: string
+  email: string | null
+  phone: string | null
+  phone_verified: boolean
+  username: string
+  groups: RoleSummary[]
+}
+
+/** `GET /api/v1/users/{id}/` — the list row plus name parts. */
+export interface AdminUserDetail extends AdminUserListRow {
+  first_name: string | null
+  middle_name: string | null
+  last_name: string | null
+  is_superuser: boolean
+}
+
+/** Body of `POST /api/v1/users/`; the password must be confirmed. */
+export interface AdminUserCreateRequest {
+  username: string
+  password: string
+  confirm_password: string
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  email?: string | null
+  phone?: string | null
+}
+
+/** Body of `PUT`/`PATCH /api/v1/users/{id}/`; `username` is always sent. */
+export interface AdminUserUpdateRequest {
+  username: string
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  email?: string | null
+  phone?: string | null
+}
+
+/** The minimal user shape the create/update actions answer. */
+export interface AdminUserWriteResponse {
+  id: number
+  full_name: string
+  username: string
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  email?: string | null
+  phone?: string | null
+}
+
+export interface AdminUserListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  /** Group (role) id. */
+  role?: number
+  /** Only rows whose e-mail is shared with another user. */
+  duplicate_email?: boolean
+  /** Only rows whose phone is shared with another user. */
+  duplicate_phone?: boolean
+}
+
+/** Body of `POST /api/v1/users/{id}/assign-role/` and `remove-role/`. */
+export interface AssignRoleRequest {
+  role_id: number
+}
+
+export type RemoveRoleRequest = AssignRoleRequest
+
+/** Body of `POST /api/v1/users/{id}/change-password/` (staff action). */
+export interface AdminChangeUserPasswordRequest {
+  password: string
+  confirm_password: string
+}
+
+/** Body of `POST /api/v1/users/{id}/change-username/` (staff action). */
+export interface AdminChangeUserUsernameRequest {
+  username: string
+}
+
+/** Body of `POST /api/v1/users/{id}/change-email/` (staff action). */
+export interface AdminChangeUserEmailRequest {
+  email: string | null
+}
+// ── End users & roles admin (issue #150) ───────────────────────
