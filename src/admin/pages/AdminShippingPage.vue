@@ -2,6 +2,7 @@
 import ErrorState from '@/components/common/ErrorState.vue'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
+import { formatMoney } from '@/utils/format'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
@@ -148,7 +149,7 @@ watch(() => showRateModal.value, open => {
 })
 
 const money = (value: string | number | null): string =>
-  value == null ? '—' : `৳${Number(value).toFixed(2)}`
+  value == null ? '—' : formatMoney(value)
 
 const openCreate = (kind: ZoneOrMethod) => {
   editingKind.value = kind

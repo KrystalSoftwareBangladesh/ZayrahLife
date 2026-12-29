@@ -92,7 +92,7 @@ onBeforeUnmount(() => {
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
       <div :class="headerInnerClasses">
         <RouterLink to="/" class="flex items-center gap-2" @click="closeMobileMenu">
-          <img src="/logo.png" alt="ZayrahLife" :class="logoClasses" />
+          <img src="/logo.png" alt="ZayrahLife" width="500" height="500" loading="eager" decoding="async" :class="logoClasses" />
         </RouterLink>
         
         <nav :class="desktopNavClasses">

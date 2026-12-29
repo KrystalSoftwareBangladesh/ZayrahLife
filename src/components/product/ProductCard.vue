@@ -29,6 +29,8 @@ interface ProductCardProduct extends EmbeddedRatingSummary {
   categoryName?: string
   outOfStock?: boolean
   upcoming?: boolean
+  // issue #175: true when the backend hides the price (upcoming products)
+  priceHidden?: boolean
   colors?: string[] | null
   variants?: ProductCardVariant[]
   // issue #151: rendition URLs of `images[i]` for the responsive card image
@@ -72,6 +74,10 @@ const isUpcoming = computed(() => props.product.upcoming === true)
 const isOutOfStock = computed(() =>
   props.product.outOfStock === true || (props.product.stock ?? 0) <= 0
 )
+// issue #175: never render a price the backend hides — upcoming products
+// serialize `current_selling_price`/`effective_price` as null and must show
+// "Coming Soon" instead of a fabricated price (mapping sets `priceHidden`).
+const isPriceHidden = computed(() => props.product.priceHidden === true || isUpcoming.value)
 const defaultVariant = computed(() => {
   const variants = props.product.variants || []
   return variants.find(variant => variant.stock > 0) || variants[0] || null
@@ -141,7 +147,7 @@ const addToCart = (event: Event) => {
         class="block w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
       />
       <div
-        v-if="product.originalPrice"
+        v-if="product.originalPrice && !isPriceHidden"
         class="absolute top-3 left-3 px-2 py-1 text-xs font-semibold text-white bg-red-500 rounded-full"
       >
         {{ product.discountPercent ? `SALE -${product.discountPercent}%` : 'SALE' }}
@@ -206,7 +212,8 @@ const addToCart = (event: Event) => {
       </div>
       
       <div class="flex items-center justify-between">
-        <PriceDisplay :price="product.price" :original-price="product.originalPrice" size="sm" />
+        <PriceDisplay v-if="!isPriceHidden" :price="product.price" :original-price="product.originalPrice" size="sm" />
+        <p v-else class="text-sm font-semibold text-primary-700">Coming Soon</p>
         <BaseButton size="sm" :disabled="isOutOfStock || isUpcoming" @click="addToCart">
           {{ isUpcoming ? 'Soon' : isOutOfStock ? 'Sold Out' : 'Add' }}
         </BaseButton>

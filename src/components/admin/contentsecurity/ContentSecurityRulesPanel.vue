@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ErrorState from '@/components/common/ErrorState.vue'
+import { formatDate as formatDateValue } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -156,7 +157,7 @@ const runDelete = async () => {
   }
 }
 
-const formatDate = (value: string) => new Date(value).toLocaleDateString()
+const formatDate = (value: string) => formatDateValue(value)
 </script>
 
 <template>

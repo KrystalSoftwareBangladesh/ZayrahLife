@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
+import { formatDate } from '@/utils/format'
 import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import { htmlToPlainText } from '@/utils/richText'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -22,7 +23,7 @@ const slug = computed(() => slugParam(route.params.slug))
 const post = computed(() => blogStore.post)
 const publishedDate = computed(() => {
   const value = post.value?.published_at || post.value?.created_at
-  return value ? new Date(value).toLocaleDateString() : ''
+  return formatDate(value)
 })
 // The body is stored as staff-authored HTML; per the storefront rendering
 // policy it is shown as structured plain text, never executed as markup.
@@ -121,11 +122,17 @@ onBeforeUnmount(resetPageSeo)
             <span v-if="post.view_count > 0">{{ post.view_count }} view{{ post.view_count === 1 ? '' : 's' }}</span>
           </div>
 
+          <!-- issue #179: the featured image leads the post, so it loads
+               eagerly; a fixed 16/9 slot keeps it from shifting the layout
+               while the (dimension-less) upload resolves. -->
           <img
             v-if="post.featured_image"
             :src="post.featured_image"
             :alt="post.featured_image_alt_text || post.title"
-            class="w-full rounded-xl mb-8 object-cover max-h-[420px]"
+            loading="eager"
+            fetchpriority="high"
+            decoding="async"
+            class="w-full aspect-[16/9] rounded-xl mb-8 object-cover max-h-[420px]"
           />
 
           <!-- Rendering policy (issue #130): staff HTML renders as escaped

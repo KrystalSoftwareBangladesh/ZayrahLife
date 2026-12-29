@@ -2,6 +2,7 @@
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { formatDateTime } from '@/utils/format'
 import { useAddressStore } from '@/stores/addresses'
 import { useContactVerification } from '@/composables/useContactVerification'
 import { usersApi } from '@/api/users'
@@ -206,11 +207,7 @@ const formatAddressLocality = (address: CustomerAddress) => {
   return [address.city, address.state, address.postcode].filter(Boolean).join(', ')
 }
 
-const formatPreferenceDate = (value: string | null) => {
-  return value
-    ? new Date(value).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
-    : ''
-}
+const formatPreferenceDate = (value: string | null) => formatDateTime(value)
 
 // ── Change password (self-service) ──────────────────────────────
 
@@ -434,7 +431,7 @@ const submitPasswordChange = async () => {
             </div>
           </template>
 
-          <p v-if="emailSuccess" class="mt-3 text-sm text-green-600">{{ emailSuccess }}</p>
+          <p v-if="emailSuccess" class="mt-3 text-sm text-green-700">{{ emailSuccess }}</p>
           <p v-if="emailError" class="mt-3 text-sm text-red-600">{{ emailError }}</p>
         </template>
 
@@ -497,7 +494,7 @@ const submitPasswordChange = async () => {
             </form>
           </template>
 
-          <p v-if="phoneSuccess" class="mt-3 text-sm text-green-600">{{ phoneSuccess }}</p>
+          <p v-if="phoneSuccess" class="mt-3 text-sm text-green-700">{{ phoneSuccess }}</p>
           <p v-if="phoneError" class="mt-3 text-sm text-red-600">{{ phoneError }}</p>
         </template>
 
@@ -529,7 +526,7 @@ const submitPasswordChange = async () => {
             Last changed {{ formatPreferenceDate(smsPreferences.sms_marketing_changed_at) }}<template v-if="smsChangedByLabel"> by {{ smsChangedByLabel }}</template>.
           </p>
 
-          <p v-if="smsSuccess" class="mt-3 text-sm text-green-600">{{ smsSuccess }}</p>
+          <p v-if="smsSuccess" class="mt-3 text-sm text-green-700">{{ smsSuccess }}</p>
           <p v-if="smsError" class="mt-3 text-sm text-red-600">{{ smsError }}</p>
         </template>
 
@@ -666,7 +663,7 @@ const submitPasswordChange = async () => {
             Sign Out
           </BaseButton>
         </div>
-        <p v-if="passwordSuccess" class="mt-4 text-sm text-green-600">{{ passwordSuccess }}</p>
+        <p v-if="passwordSuccess" class="mt-4 text-sm text-green-700">{{ passwordSuccess }}</p>
 
         <BaseModal :show="passwordModalOpen" title="Change Password" @close="closePasswordModal">
           <form class="space-y-4" @submit.prevent="submitPasswordChange">

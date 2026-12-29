@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import ErrorState from '@/components/common/ErrorState.vue'
+import { formatDateTime as formatDateTimeValue } from '@/utils/format'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -111,11 +112,7 @@ const clearFilters = () => {
   applyFilters()
 }
 
-const formatDateTime = (value: string | null) => {
-  return value
-    ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : '-'
-}
+const formatDateTime = (value: string | null) => formatDateTimeValue(value, { fallback: '-' })
 
 const statusOf = (campaign: SmsCampaign): MessageCampaignStatus => campaign.status
 

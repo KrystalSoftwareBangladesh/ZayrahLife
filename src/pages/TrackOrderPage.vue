@@ -4,6 +4,11 @@ import { RouterLink } from 'vue-router'
 import { ordersApi } from '@/api/orders'
 import type { TrackedOrder } from '@/api/types'
 import { formatApiError } from '@/utils/apiErrors'
+import {
+  formatDate as formatDateValue,
+  formatDateTime as formatDateTimeValue,
+  formatMoney
+} from '@/utils/format'
 import { normalizeStatusValue } from '@/utils/status'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
@@ -14,29 +19,8 @@ const submitError = ref('')
 const notFound = ref(false)
 const order = ref<TrackedOrder | null>(null)
 
-const formatDate = (value: string): string => {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleDateString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric'
-  })
-}
-
-const formatDateTime = (value: string): string => {
-  const date = new Date(value)
-  if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleString('en-US', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  })
-}
-
-const formatAmount = (value: string | number): string => Number(value || 0).toFixed(2)
+const formatDate = (value: string): string => formatDateValue(value, { fallback: '—' })
+const formatDateTime = (value: string): string => formatDateTimeValue(value, { fallback: '—' })
 
 const getStatusClass = (status: string): string => {
   switch (normalizeStatusValue(status).toLowerCase()) {
@@ -190,8 +174,8 @@ const trackAnother = () => {
                 <p v-if="item.sku" class="text-sm text-gray-500">SKU: {{ item.sku }}</p>
               </td>
               <td class="text-center py-4 px-2 text-gray-600">{{ item.quantity }}</td>
-              <td class="text-right py-4 px-2 text-gray-600">৳{{ formatAmount(item.unit_price) }}</td>
-              <td class="text-right py-4 px-2 font-medium text-gray-900">৳{{ formatAmount(item.line_total) }}</td>
+              <td class="text-right py-4 px-2 text-gray-600">{{ formatMoney(item.unit_price) }}</td>
+              <td class="text-right py-4 px-2 font-medium text-gray-900">{{ formatMoney(item.line_total) }}</td>
             </tr>
           </tbody>
         </table>
@@ -201,23 +185,23 @@ const trackAnother = () => {
         <div class="w-full max-w-xs">
           <div class="flex justify-between py-2 text-gray-600">
             <span>Subtotal</span>
-            <span>৳{{ formatAmount(order.subtotal_amount) }}</span>
+            <span>{{ formatMoney(order.subtotal_amount) }}</span>
           </div>
           <div class="flex justify-between py-2 text-gray-600">
             <span>Shipping</span>
-            <span>{{ Number(order.shipping_amount) === 0 ? 'FREE' : `৳${formatAmount(order.shipping_amount)}` }}</span>
+            <span>{{ Number(order.shipping_amount) === 0 ? 'FREE' : formatMoney(order.shipping_amount) }}</span>
           </div>
-          <div v-if="Number(order.discount_amount) > 0" class="flex justify-between py-2 text-green-600">
+          <div v-if="Number(order.discount_amount) > 0" class="flex justify-between py-2 text-green-700">
             <span>Discount</span>
-            <span>-৳{{ formatAmount(order.discount_amount) }}</span>
+            <span>{{ formatMoney(-Number(order.discount_amount)) }}</span>
           </div>
           <div class="flex justify-between py-2 text-gray-600">
             <span>Tax</span>
-            <span>৳{{ formatAmount(order.tax_amount) }}</span>
+            <span>{{ formatMoney(order.tax_amount) }}</span>
           </div>
           <div class="flex justify-between py-3 border-t-2 border-gray-200 text-lg font-bold text-gray-900">
             <span>Total</span>
-            <span>৳{{ formatAmount(order.total_amount) }}</span>
+            <span>{{ formatMoney(order.total_amount) }}</span>
           </div>
         </div>
       </div>
