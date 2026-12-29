@@ -182,6 +182,19 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(loadLogs, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasLogFilters = () =>
+  Boolean(searchQuery.value || methodFilter.value || statusFilter.value || errorFilter.value || dateFilter.value)
+
+const clearLogFilters = () => {
+  searchQuery.value = ''
+  methodFilter.value = ''
+  statusFilter.value = ''
+  errorFilter.value = ''
+  dateFilter.value = ''
+  loadLogs()
+}
+
 const loadMovements = () => {
   void movementStore.fetchMovements({
     movement_type: movementTypeFilter.value ? (movementTypeFilter.value as InventoryMovementType) : undefined,
@@ -193,6 +206,15 @@ const loadMovements = () => {
 const handleMovementSearch = () => {
   if (searchTimeout.value) clearTimeout(searchTimeout.value)
   searchTimeout.value = window.setTimeout(loadMovements, 400)
+}
+
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasMovementFilters = () => Boolean(movementTypeFilter.value || movementProductFilter.value.trim())
+
+const clearMovementFilters = () => {
+  movementTypeFilter.value = ''
+  movementProductFilter.value = ''
+  loadMovements()
 }
 
 watch(activeTab, tab => {
@@ -263,7 +285,7 @@ const jsonPreview = (value: unknown): string => {
       </div>
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-        <div class="flex flex-wrap items-end gap-3">
+        <div class="flex flex-wrap items-end gap-4">
           <div class="flex-1 min-w-[200px] max-w-md">
             <FormInput
               v-model="searchQuery"
@@ -317,6 +339,14 @@ const jsonPreview = (value: unknown): string => {
               @change="loadLogs"
             />
           </div>
+          <button
+            v-if="hasLogFilters()"
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            @click="clearLogFilters"
+          >
+            Clear
+          </button>
           <div class="text-sm text-gray-500 ml-auto">
             {{ logStore.pagination.count }} requests
           </div>
@@ -396,7 +426,7 @@ const jsonPreview = (value: unknown): string => {
       </div>
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-        <div class="flex flex-wrap items-end gap-3">
+        <div class="flex flex-wrap items-end gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Movement type</label>
             <select
@@ -418,6 +448,14 @@ const jsonPreview = (value: unknown): string => {
               @input="handleMovementSearch"
             />
           </div>
+          <button
+            v-if="hasMovementFilters()"
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            @click="clearMovementFilters"
+          >
+            Clear
+          </button>
           <div class="text-sm text-gray-500 ml-auto">
             {{ movementStore.pagination.count }} movements
           </div>

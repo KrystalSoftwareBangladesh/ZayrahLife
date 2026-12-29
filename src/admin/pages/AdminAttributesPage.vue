@@ -72,6 +72,16 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(applyFilters, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || filterableFilter.value || groupFilter.value.trim())
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  filterableFilter.value = ''
+  groupFilter.value = ''
+  applyFilters()
+}
+
 const openCreateAttribute = () => {
   editingAttribute.value = null
   attributeName.value = ''
@@ -251,6 +261,14 @@ const selectRow = (attribute: Attribute) => {
             @input="handleSearch"
           />
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500 ml-auto">
           {{ attributeStore.pagination.count }} attributes
         </div>

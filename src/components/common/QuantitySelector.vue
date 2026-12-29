@@ -1,25 +1,19 @@
-<script setup>
-const props = defineProps({
-  modelValue: {
-    type: Number,
-    default: 1
-  },
-  min: {
-    type: Number,
-    default: 1
-  },
-  max: {
-    type: Number,
-    default: 99
-  },
-  size: {
-    type: String,
-    default: 'md',
-    validator: (v) => ['sm', 'md', 'lg'].includes(v)
-  }
+<script setup lang="ts">
+type QuantitySelectorSize = 'sm' | 'md' | 'lg'
+
+const props = withDefaults(defineProps<{
+  modelValue?: number
+  min?: number
+  max?: number
+  size?: QuantitySelectorSize
+}>(), {
+  modelValue: 1,
+  min: 1,
+  max: 99,
+  size: 'md'
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits<{ 'update:modelValue': [value: number] }>()
 
 const decrease = () => {
   if (props.modelValue > props.min) {
@@ -33,8 +27,8 @@ const increase = () => {
   }
 }
 
-const handleInput = (event) => {
-  const value = parseInt(event.target.value) || props.min
+const handleInput = (event: Event) => {
+  const value = parseInt((event.target as HTMLInputElement).value) || props.min
   const clampedValue = Math.min(Math.max(value, props.min), props.max)
   emit('update:modelValue', clampedValue)
 }

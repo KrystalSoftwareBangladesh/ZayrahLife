@@ -4,6 +4,8 @@ import { useRoute, useRouter } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
 import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import BaseButton from '@/components/common/BaseButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
 import BlogPostCard from '@/components/blog/BlogPostCard.vue'
 import BlogSidebar from '@/components/blog/BlogSidebar.vue'
 
@@ -89,10 +91,12 @@ watch(
           </span>
         </div>
 
-        <div v-if="blogStore.error && !hasRows" class="text-center py-16">
-          <p class="text-gray-500 mb-4">{{ blogStore.error }}</p>
-          <BaseButton variant="outline" @click="applyRouteQuery">Try Again</BaseButton>
-        </div>
+        <ErrorState
+          v-if="blogStore.error && !hasRows"
+          class="max-w-xl mx-auto"
+          :message="blogStore.error"
+          @retry="applyRouteQuery"
+        />
 
         <div v-else-if="blogStore.loading && !hasRows" class="text-center py-16">
           <p class="text-gray-500">Loading posts…</p>
@@ -110,12 +114,12 @@ watch(
           />
         </div>
 
-        <div v-else class="text-center py-16">
-          <p class="text-gray-500 mb-4">
-            {{ hasFilter ? 'No posts match this filter.' : 'No posts published yet.' }}
-          </p>
-          <BaseButton v-if="hasFilter" variant="outline" @click="clearFilters">Clear Filter</BaseButton>
-        </div>
+        <EmptyState
+          v-else
+          :title="hasFilter ? 'No posts match this filter.' : 'No posts published yet.'"
+          :action-label="hasFilter ? 'Clear Filter' : ''"
+          @action="clearFilters"
+        />
 
         <div v-if="blogStore.totalPages > 1" class="flex items-center justify-center gap-4 mt-8">
           <BaseButton

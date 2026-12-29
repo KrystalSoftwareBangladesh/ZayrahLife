@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { ordersApi } from '@/api/orders'
+import { cartApi } from '@/api/cart'
 import type {
+  CartItemResponse,
   OrderDetailResponse,
+  OrderItemResponse,
   OrderStatus,
   OrderSummaryResponse
 } from '@/api/types'
-import { useOrderStore } from '@/stores/orders'
+import { toBuyAgainLines, useOrderStore } from '@/stores/orders'
+import type { OrderItem } from '@/stores/orders'
 import { apiError, flushAll } from '../helpers'
 
 vi.mock('@/api/orders', () => ({
@@ -16,6 +20,23 @@ vi.mock('@/api/orders', () => ({
     cancel: vi.fn(),
     downloadInvoice: vi.fn()
   }
+}))
+
+vi.mock('@/api/cart', () => ({
+  cartApi: {
+    list: vi.fn(),
+    add: vi.fn(),
+    update: vi.fn(),
+    remove: vi.fn()
+  }
+}))
+
+// The buy-again action reloads the cart store after the adds; keep the store
+// itself out of this spec (it is covered in tests/stores/cart.spec.ts).
+const { loadCartMock } = vi.hoisted(() => ({ loadCartMock: vi.fn() }))
+
+vi.mock('@/stores/cart', () => ({
+  useCartStore: () => ({ loadCart: loadCartMock })
 }))
 
 function summaryBase(overrides: Partial<OrderSummaryResponse> = {}): OrderSummaryResponse {
@@ -353,5 +374,135 @@ describe('order mapping', () => {
     const cancelled = await store.cancelOrder(17)
     expect(cancelled).toEqual({ success: false, error: 'Only pending orders can be cancelled' })
     expect(store.error).toBe('Only pending orders can be cancelled')
+  })
+})
+
+// ── Buy again (issue #162) ─────────────────────────────────────
+
+function orderItem(overrides: Partial<OrderItem> = {}): OrderItem {
+  return {
+    productId: 1,
+    name: 'Linen Shirt',
+    price: 49.5,
+    quantity: 1,
+    color: '',
+    size: null,
+    image: null,
+    productSlug: null,
+    productRefId: 55,
+    ...overrides
+  }
+}
+
+function responseItem(overrides: Partial<OrderItemResponse> = {}): OrderItemResponse {
+  return {
+    id: 1,
+    product_variant: null,
+    product_name: 'Linen Shirt',
+    quantity: 1,
+    unit_price: '49.50',
+    line_total: '49.50',
+    ...overrides
+  }
+}
+
+describe('buy again mapping', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(cartApi.add).mockReset().mockResolvedValue({ id: 1 } as CartItemResponse)
+    loadCartMock.mockReset().mockResolvedValue(undefined)
+  })
+
+  it('maps items to product-level cart lines and merges the same product', () => {
+    const { lines, skipped } = toBuyAgainLines([
+      orderItem({ productId: 91, productRefId: 55, quantity: 2, color: 'Red', size: 'L' }),
+      orderItem({ productId: 92, productRefId: 55, quantity: 1, color: 'Blue', size: 'M' }),
+      orderItem({ productId: 3, name: 'Plain Tee', price: 10, quantity: 3, productRefId: null })
+    ])
+
+    // The cart API is product-level: one line per product, quantities merged.
+    expect(lines).toEqual([
+      { productId: 55, name: 'Linen Shirt', price: 49.5, quantity: 3 }
+    ])
+    // Nothing resolves to a product: reported by name instead of dropped.
+    expect(skipped).toEqual(['Plain Tee'])
+  })
+
+  it('re-adds order items from the detail mapping, skipping what resolves no product', async () => {
+    const store = useOrderStore()
+    vi.mocked(ordersApi.getById).mockResolvedValue(detailBase({
+      items: [
+        // Explicit product id on the line wins.
+        responseItem({ id: 1, product_id: 77, product_name: 'Explicit Tee', quantity: 2 }),
+        // Otherwise the variant's product reference resolves one.
+        responseItem({
+          id: 2,
+          product_name: 'Linen Shirt',
+          product_variant: {
+            id: 91,
+            sku: 'SKU-RED-L',
+            name: 'Red / L',
+            product: { id: 55, name: 'Linen Shirt', slug: 'linen-shirt' }
+          }
+        }),
+        // A bare product name resolves no id: unavailable for re-add.
+        responseItem({
+          id: 3,
+          product_name: 'Cap',
+          quantity: 4,
+          product_variant: { id: 93, sku: 'SKU-BLK', name: 'Black', product: 'Cap', product_slug: 'cap' }
+        })
+      ]
+    }))
+
+    const result = await store.buyAgain(17)
+
+    expect(vi.mocked(cartApi.add).mock.calls).toEqual([[77, 2], [55, 1]])
+    expect(result.added).toEqual([
+      { productId: 77, name: 'Explicit Tee', price: 49.5, quantity: 2 },
+      { productId: 55, name: 'Linen Shirt', price: 49.5, quantity: 1 }
+    ])
+    expect(result.skipped).toEqual(['Cap'])
+    // The authoritative cart is pulled once after the successful adds.
+    expect(loadCartMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps re-adding when the backend rejects a product as unavailable', async () => {
+    const store = useOrderStore()
+    vi.mocked(ordersApi.getById).mockResolvedValue(detailBase({
+      items: [
+        responseItem({ id: 1, product_id: 77, product_name: 'Gone Product' }),
+        responseItem({ id: 2, product_id: 78, product_name: 'In Stock Product' })
+      ]
+    }))
+    vi.mocked(cartApi.add)
+      .mockRejectedValueOnce(apiError('Product is unavailable'))
+      .mockResolvedValueOnce({ id: 2 } as CartItemResponse)
+
+    const result = await store.buyAgain(17)
+
+    expect(result.added).toEqual([
+      { productId: 78, name: 'In Stock Product', price: 49.5, quantity: 1 }
+    ])
+    expect(result.skipped).toEqual(['Gone Product'])
+    expect(loadCartMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('skips the cart reload when nothing is re-added and reports detail errors', async () => {
+    const store = useOrderStore()
+    vi.mocked(ordersApi.getById).mockResolvedValue(detailBase({
+      items: [responseItem({ id: 1, product_name: 'Plain Tee', product_variant: null })]
+    }))
+
+    const nothingResolvable = await store.buyAgain(17)
+    expect(nothingResolvable).toEqual({ added: [], skipped: ['Plain Tee'] })
+    expect(cartApi.add).not.toHaveBeenCalled()
+    expect(loadCartMock).not.toHaveBeenCalled()
+
+    vi.mocked(ordersApi.getById).mockRejectedValue(apiError('Order unavailable'))
+    const failed = await store.buyAgain(18)
+    expect(failed).toEqual({ added: [], skipped: [] })
+    expect(store.error).toBe('Order unavailable')
+    expect(loadCartMock).not.toHaveBeenCalled()
   })
 })

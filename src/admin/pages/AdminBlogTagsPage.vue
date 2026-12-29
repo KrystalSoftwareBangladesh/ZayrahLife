@@ -73,6 +73,15 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(applyFilters, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || onlyInappropriate.value)
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  onlyInappropriate.value = false
+  applyFilters()
+}
+
 const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString() : '-')
 
 const openCreate = () => {
@@ -180,6 +189,14 @@ const runAction = async () => {
           <input v-model="onlyInappropriate" type="checkbox" @change="applyFilters" />
           Only names that need a fix
         </label>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500 ml-auto">
           {{ tagStore.totalTags }} tags
         </div>

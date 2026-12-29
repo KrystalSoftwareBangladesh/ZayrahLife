@@ -1,24 +1,17 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
-const props = defineProps({
-  price: {
-    type: Number,
-    required: true
-  },
-  originalPrice: {
-    type: Number,
-    default: null
-  },
-  size: {
-    type: String,
-    default: 'md',
-    validator: (v) => ['sm', 'md', 'lg', 'xl'].includes(v)
-  },
-  currency: {
-    type: String,
-    default: '৳'
-  }
+type PriceDisplaySize = 'sm' | 'md' | 'lg' | 'xl'
+
+const props = withDefaults(defineProps<{
+  price: number
+  originalPrice?: number | null
+  size?: PriceDisplaySize
+  currency?: string
+}>(), {
+  originalPrice: null,
+  size: 'md',
+  currency: '৳'
 })
 
 const formattedPrice = computed(() => {

@@ -13,6 +13,7 @@ import type {
   SaleItemCreateRequest,
   SaleLinkedTransaction,
   SaleList,
+  SaleListParams,
   SalePaymentMethod,
   SaleStatus,
   SaleStatusOption,
@@ -86,10 +87,115 @@ export interface AdminOrder {
   notes: string | null
   channel: string
   paymentMethod: string
+  paymentMethodCode: string | null
+  paymentStatus: string | null
   shippingAddress: string
   createdAt: string
   updatedAt: string
   isLocalOnly: boolean
+}
+
+// ── Mark-paid gating (issue #145) ─────────────────────────────
+
+/** Everything the mark-paid state rule needs to decide visibility. */
+export interface MarkPaidGate {
+  status: string
+  channel: string
+  /** `UNPAID` / `COLLECTED`; `null` when the row predates payment tracking. */
+  paymentStatus: string | null
+  paymentMethodCode: string | null
+  paymentMethodName: string | null
+  /** Whether the signed-in user holds `sale_api.collect_sale_payment`. */
+  canCollectPayment: boolean
+}
+
+/**
+ * True when a payment method is Cash on Delivery. Payment methods are
+ * backend data (no `cod` flag in the API), so the code is matched on its
+ * normalized form (`cod`, `cash_on_delivery`, `cashondelivery`) with the
+ * display name as a fallback. The backend stays authoritative: `mark-paid`
+ * refuses anything it does not consider collectible.
+ */
+export function isCashOnDeliveryMethod(code?: string | null, name?: string | null): boolean {
+  const normalize = (value: unknown) => String(value ?? '').trim().toLowerCase().replace(/[\s_-]+/g, '')
+  const normalizedCode = normalize(code)
+  if (normalizedCode === 'cod' || normalizedCode === 'cashondelivery') return true
+  const normalizedName = normalize(name)
+  return normalizedName === 'cod' || normalizedName === 'cashondelivery'
+}
+
+/**
+ * The P53 state rule: mark-paid is only offered for a DELIVERED + WEBSITE +
+ * COD + UNPAID order, and only with `sale_api.collect_sale_payment`.
+ * A missing `paymentStatus` counts as unpaid (rows rendered before the
+ * backend tracked collections); the backend still validates every call.
+ */
+export function isMarkPaidEligible(gate: MarkPaidGate): boolean {
+  return (
+    gate.canCollectPayment &&
+    statusValuesMatch(gate.status, 'DELIVERED') &&
+    statusValuesMatch(gate.channel, 'WEBSITE') &&
+    isCashOnDeliveryMethod(gate.paymentMethodCode, gate.paymentMethodName) &&
+    (gate.paymentStatus == null || statusValuesMatch(gate.paymentStatus, 'UNPAID'))
+  )
+}
+
+// ── Orders list filters & CSV export (issue #152) ─────────────
+
+/** UI filter set of the admin orders lists; empty fields are not sent. */
+export interface OrderListFilters {
+  search?: string
+  status?: string
+  /** Display-style channel value from `GET /api/v1/sales/channels/`. */
+  channel?: string
+  customer?: number | null
+  start_date?: string
+  end_date?: string
+}
+
+/** Maps the UI filters onto `salesApi.list` params (round-trips to the API). */
+export function toSaleListParams(filters: OrderListFilters = {}): SaleListParams {
+  const params: SaleListParams = {}
+  if (filters.search) params.search = filters.search
+  if (filters.status) params.status = filters.status
+  if (filters.channel) params.channel = filters.channel
+  if (filters.customer != null) params.customer = filters.customer
+  if (filters.start_date) params.start_date = filters.start_date
+  if (filters.end_date) params.end_date = filters.end_date
+  return params
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const text = value == null ? '' : String(value)
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** Client-side CSV of the current filtered order view (issue #152). */
+export function buildOrdersCsv(orders: AdminOrder[]): string {
+  const header = [
+    'Order ID', 'Invoice #', 'Customer', 'Email', 'Channel', 'Status',
+    'Payment Method', 'Payment Status', 'Account', 'Items',
+    'Subtotal', 'Shipping', 'Tax', 'Total', 'Sale Date'
+  ]
+  const lines = orders.map(order => ([
+    order.id,
+    order.invoiceNumber ?? '',
+    order.customerName,
+    order.customerEmail,
+    order.channel,
+    order.status,
+    order.paymentMethod,
+    order.paymentStatus ?? '',
+    order.account ? `${order.account.code} - ${order.account.name}` : '',
+    String(order.items.length),
+    order.subtotal.toFixed(2),
+    order.shipping.toFixed(2),
+    order.tax.toFixed(2),
+    order.total.toFixed(2),
+    order.saleDate
+  ] as Array<string | number>).map(csvCell).join(','))
+
+  return [header.join(','), ...lines].join('\n')
 }
 
 const fallbackStatuses: SaleStatusesResponse = {
@@ -245,6 +351,8 @@ function normalizeSaleOrder(sale: Partial<SaleDetail & SaleList>): AdminOrder {
     notes: sale.notes || null,
     channel: sale.channel || 'WEBSITE',
     paymentMethod: paymentMethod?.name || (typeof sale.payment_method === 'string' ? sale.payment_method : 'CARD'),
+    paymentMethodCode: paymentMethod?.code || (typeof sale.payment_method === 'string' ? sale.payment_method : null),
+    paymentStatus: sale.payment_status ?? null,
     shippingAddress: sale.shipping_address || '-',
     createdAt,
     updatedAt: sale.updated_at || createdAt,
@@ -504,13 +612,18 @@ export const useOrderStore = defineStore('adminOrders', () => {
     }
   }
 
-  async function fetchOrders(): Promise<void> {
+  async function fetchOrders(filters: OrderListFilters = {}): Promise<void> {
     loading.value = true
     error.value = null
 
     try {
       await fetchStatusMetadata()
-      const response = await salesApi.list({ page: 1, page_size: 100, ordering: '-sale_date' })
+      const response = await salesApi.list({
+        page: 1,
+        page_size: 100,
+        ordering: '-sale_date',
+        ...toSaleListParams(filters)
+      })
       orders.value = response.results.map(normalizeSaleOrder)
     } catch (err) {
       const apiError = err as ApiError
@@ -697,6 +810,8 @@ export const useOrderStore = defineStore('adminOrders', () => {
       notes: data.notes || null,
       channel: data.channel,
       paymentMethod: data.paymentMethod || 'Credit Card',
+      paymentMethodCode: null,
+      paymentStatus: 'UNPAID',
       shippingAddress: data.shippingAddress,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
@@ -801,6 +916,107 @@ export const useOrderStore = defineStore('adminOrders', () => {
     error.value = null
   }
 
+  // ── Admin order actions (issue #145) ─────────────────────────
+
+  /** The mark-paid state rule for one order (see {@link isMarkPaidEligible}). */
+  function markPaidGateFor(order: AdminOrder): MarkPaidGate {
+    return {
+      status: order.status,
+      channel: order.channel,
+      paymentStatus: order.paymentStatus,
+      paymentMethodCode: order.paymentMethodCode || order.paymentMethodConfig?.code || null,
+      paymentMethodName: order.paymentMethod,
+      canCollectPayment: can(ADMIN_PERMISSIONS.collectSalePayment)
+    }
+  }
+
+  /** May the signed-in user mark this order paid? (visibility rule) */
+  function canMarkOrderPaid(identifier: string): boolean {
+    const order = getOrderById(identifier)
+    return order ? isMarkPaidEligible(markPaidGateFor(order)) : false
+  }
+
+  /**
+   * Collects the Cash on Delivery payment and refreshes the order from the
+   * returned sale (`payment_status: 'COLLECTED'`, `collection_transaction`).
+   */
+  async function markOrderPaid(identifier: string): Promise<boolean> {
+    const order = getOrderById(identifier)
+    if (!order) return false
+
+    if (!isMarkPaidEligible(markPaidGateFor(order))) {
+      error.value = 'Only unpaid Cash on Delivery website orders that are delivered can be marked paid.'
+      return false
+    }
+
+    error.value = null
+
+    try {
+      const updated = await salesApi.markPaid(order.apiId)
+      storeSaleDetail(updated)
+      upsertOrderFromSale(updated)
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = formatApiErrorMessage(apiError, 'Failed to mark the order paid')
+      return false
+    }
+  }
+
+  /** Triggers a browser download for a blob the API answered. */
+  function savePdfBlob(blob: Blob, filename: string | null, fallbackName: string): void {
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename || fallbackName
+    document.body.appendChild(link)
+    link.click()
+    link.remove()
+    URL.revokeObjectURL(url)
+  }
+
+  /** Downloads the staff invoice PDF (perm `sale_api.view_sale`). */
+  async function downloadInvoicePdf(identifier: string): Promise<{ success: boolean; error?: string }> {
+    const order = getOrderById(identifier)
+    if (!order) return { success: false, error: 'Order not found.' }
+
+    try {
+      const { blob, filename } = await salesApi.downloadInvoice(order.apiId)
+      savePdfBlob(blob, filename, `invoice-${order.apiId}.pdf`)
+      return { success: true }
+    } catch (err) {
+      const apiError = err as ApiError
+      const message = formatApiErrorMessage(apiError, 'Failed to download the invoice')
+      error.value = message
+      return { success: false, error: message }
+    }
+  }
+
+  /** Downloads the staff packing-slip PDF (perm `sale_api.view_sale`). */
+  async function downloadPackingSlipPdf(identifier: string): Promise<{ success: boolean; error?: string }> {
+    const order = getOrderById(identifier)
+    if (!order) return { success: false, error: 'Order not found.' }
+
+    try {
+      const { blob, filename } = await salesApi.downloadPackingSlip(order.apiId)
+      savePdfBlob(blob, filename, `packing-slip-${order.apiId}.pdf`)
+      return { success: true }
+    } catch (err) {
+      const apiError = err as ApiError
+      const message = formatApiErrorMessage(apiError, 'Failed to download the packing slip')
+      error.value = message
+      return { success: false, error: message }
+    }
+  }
+
+  // ── Orders list filters & CSV export (issue #152) ─────────────
+
+  /** Exports the given (already filtered) orders as a CSV download. */
+  function downloadOrdersCsv(rows: AdminOrder[]): void {
+    const csv = buildOrdersCsv(rows)
+    savePdfBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), null, 'orders.csv')
+  }
+
   return {
     orders,
     saleDetails,
@@ -840,6 +1056,11 @@ export const useOrderStore = defineStore('adminOrders', () => {
     addOrder,
     deleteOrder,
     clearError,
+    canMarkOrderPaid,
+    markOrderPaid,
+    downloadInvoicePdf,
+    downloadPackingSlipPdf,
+    downloadOrdersCsv,
     statusValuesMatch
   }
 })

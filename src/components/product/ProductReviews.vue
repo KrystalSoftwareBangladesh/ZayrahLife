@@ -1,17 +1,15 @@
-<script setup>
+<script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useReviewStore } from '@/stores/reviews'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
+import type { ProductReview } from '@/api/types'
 
-const props = defineProps({
-  productId: {
-    type: [Number, String],
-    required: true
-  }
-})
+const props = defineProps<{
+  productId: number | string
+}>()
 
 const authStore = useAuthStore()
 const reviewStore = useReviewStore()
@@ -42,7 +40,7 @@ const eligibilityMessage = computed(() => {
   return 'You cannot review this product right now.'
 })
 
-const formatDate = (dateStr) => {
+const formatDate = (dateStr: string): string => {
   return new Date(dateStr).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -50,7 +48,7 @@ const formatDate = (dateStr) => {
   })
 }
 
-const isPending = (review) => String(review.status) === '1' || String(review.status).toUpperCase() === 'PENDING'
+const isPending = (review: ProductReview) => String(review.status) === '1' || String(review.status).toUpperCase() === 'PENDING'
 
 watch(() => props.productId, (id) => {
   if (id != null && id !== '') {
@@ -58,6 +56,10 @@ watch(() => props.productId, (id) => {
     void reviewStore.load(id)
   }
 }, { immediate: true })
+
+const setRating = (value: number) => {
+  rating.value = value
+}
 
 const submitReview = async () => {
   formError.value = ''
@@ -179,7 +181,7 @@ const submitReview = async () => {
                 type="button"
                 class="p-1"
                 :aria-label="`Rate ${i} star(s)`"
-                @click="rating = i"
+                @click="setRating(i)"
               >
                 <svg
                   class="w-7 h-7"

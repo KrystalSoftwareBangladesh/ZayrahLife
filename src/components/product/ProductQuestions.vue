@@ -1,17 +1,15 @@
-<script setup>
+<script setup lang="ts">
 import { ref, computed, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useQuestionStore } from '@/stores/questions'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
+import type { ProductQuestion, ProductQuestionCreateRequest } from '@/api/types'
 
-const props = defineProps({
-  productId: {
-    type: [Number, String],
-    required: true
-  }
-})
+const props = defineProps<{
+  productId: number | string
+}>()
 
 const authStore = useAuthStore()
 const questionStore = useQuestionStore()
@@ -25,7 +23,7 @@ const formError = ref('')
 
 const isLoggedIn = computed(() => authStore.isAuthenticated)
 
-const formatDate = (dateStr) => {
+const formatDate = (dateStr: string): string => {
   return new Date(dateStr).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -33,7 +31,7 @@ const formatDate = (dateStr) => {
   })
 }
 
-const isPending = (item) => String(item.status).toUpperCase() === 'PENDING'
+const isPending = (item: ProductQuestion) => String(item.status).toUpperCase() === 'PENDING'
 
 watch(() => props.productId, (id) => {
   if (id != null && id !== '') {
@@ -58,7 +56,7 @@ const submitQuestion = async () => {
     return
   }
 
-  const payload = { question: question.value.trim() }
+  const payload: ProductQuestionCreateRequest = { question: question.value.trim() }
   if (!isLoggedIn.value) {
     payload.name = name.value.trim()
     if (email.value.trim()) payload.email = email.value.trim()

@@ -91,6 +91,17 @@ const applyCompetitorFilters = () => {
   })
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasCompetitorFilters = () =>
+  Boolean(competitorSearch.value.trim() || competitorStatus.value || competitorFetcher.value)
+
+const clearCompetitorFilters = () => {
+  competitorSearch.value = ''
+  competitorStatus.value = ''
+  competitorFetcher.value = ''
+  applyCompetitorFilters()
+}
+
 const openCompetitorForm = (competitor?: PriceWatchCompetitor) => {
   editingCompetitorId.value = competitor?.id ?? null
   competitorForm.value = {
@@ -177,6 +188,17 @@ const applyLinkFilters = () => {
     is_active: linkStatus.value === '' ? undefined : linkStatus.value === 'true',
     page: 1
   })
+}
+
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasLinkFilters = () =>
+  Boolean(linkSearch.value.trim() || linkCompetitorFilter.value !== '' || linkStatus.value)
+
+const clearLinkFilters = () => {
+  linkSearch.value = ''
+  linkCompetitorFilter.value = ''
+  linkStatus.value = ''
+  applyLinkFilters()
 }
 
 const openLinkForm = async (link?: PriceWatchProductLink) => {
@@ -318,7 +340,7 @@ onMounted(() => {
       </div>
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-        <div class="flex flex-wrap items-end gap-3">
+        <div class="flex flex-wrap items-end gap-4">
           <div class="flex-1 min-w-[200px] max-w-md">
             <FormInput
               v-model="competitorSearch"
@@ -351,6 +373,14 @@ onMounted(() => {
               </option>
             </select>
           </div>
+          <button
+            v-if="hasCompetitorFilters()"
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            @click="clearCompetitorFilters"
+          >
+            Clear
+          </button>
           <div class="text-sm text-gray-500 ml-auto">
             {{ store.competitorsPagination.count }} competitors
           </div>
@@ -447,7 +477,7 @@ onMounted(() => {
       </div>
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-        <div class="flex flex-wrap items-end gap-3">
+        <div class="flex flex-wrap items-end gap-4">
           <div class="flex-1 min-w-[200px] max-w-md">
             <FormInput
               v-model="linkSearch"
@@ -480,6 +510,14 @@ onMounted(() => {
               <option value="false">Inactive</option>
             </select>
           </div>
+          <button
+            v-if="hasLinkFilters()"
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            @click="clearLinkFilters"
+          >
+            Clear
+          </button>
           <div class="text-sm text-gray-500 ml-auto">
             {{ store.linksPagination.count }} links
           </div>
@@ -599,7 +637,7 @@ onMounted(() => {
       </div>
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
-        <div class="flex flex-wrap items-end gap-3">
+        <div class="flex flex-wrap items-end gap-4">
           <div>
             <label class="block text-sm font-medium text-gray-700 mb-1">Product</label>
             <select

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
+import type { RouteLocationRaw } from 'vue-router'
 import StatCard from '@/components/admin/StatCard.vue'
 import {
   useAdminDashboardStore,
@@ -12,6 +13,38 @@ const dashboard = useAdminDashboardStore()
 onMounted(() => {
   void dashboard.refresh()
 })
+
+// ── KPI drill-downs (issue #163) ─────────────────────────────────
+// Every KPI card links to the admin list behind its number. The query
+// params follow the list pages' filter vocabulary (`status`, `search`);
+// pages that predate the shared filter convention simply ignore them and
+// open the full list.
+const kpiLinks: Record<string, RouteLocationRaw> = {
+  'total-orders': { name: 'admin-orders' },
+  'total-revenue': { name: 'admin-orders' },
+  'average-order-value': { name: 'admin-orders' },
+  'delivered-amount': { name: 'admin-orders', query: { status: 'DELIVERED' } },
+  'pending-orders': { name: 'admin-orders', query: { status: 'PENDING' } },
+  'today-orders': { name: 'admin-orders', query: { date: 'today' } },
+  'total-customers': { name: 'admin-customers' },
+  'new-customers-30d': { name: 'admin-customers', query: { range: '30d' } }
+}
+
+const kpiLinkFor = (id: string): RouteLocationRaw => kpiLinks[id] ?? { name: 'admin-orders' }
+
+const ordersByStatusLink = (status: string): RouteLocationRaw => ({
+  name: 'admin-orders',
+  query: { status }
+})
+
+const attentionLinkFor = (id: string): RouteLocationRaw => {
+  // Restock rows carry the product slug in their id; the catalog gaps map
+  // onto the products list's attention filter.
+  if (id.startsWith('restock-')) {
+    return { name: 'admin-products', query: { search: id.slice('restock-'.length) } }
+  }
+  return { name: 'admin-products', query: { attention: id.replace(/^gap-/, '') } }
+}
 
 // Display formatting lives at the edge: the store maps report payloads
 // into plain numbers, the page renders money/counts/percentages.
@@ -162,14 +195,20 @@ const signupBars = computed<TrendBar[]>(() => {
     <div>
       <p v-if="dashboard.performance.loading" class="text-sm text-gray-500 mb-2">Loading the reports…</p>
       <div v-if="dashboard.kpis.length" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-        <StatCard
+        <RouterLink
           v-for="stat in dashboard.kpis"
           :key="stat.id"
-          :title="stat.title"
-          :value="formatKpi(stat.value, stat.format)"
-          :icon="stat.icon"
-          :color="stat.color"
-        />
+          :to="kpiLinkFor(stat.id)"
+          class="block rounded-lg transition hover:ring-2 hover:ring-primary-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
+          :title="`Open the ${stat.title.toLowerCase()} list`"
+        >
+          <StatCard
+            :title="stat.title"
+            :value="formatKpi(stat.value, stat.format)"
+            :icon="stat.icon"
+            :color="stat.color"
+          />
+        </RouterLink>
       </div>
       <div
         v-else-if="!dashboard.performance.loading"
@@ -329,7 +368,7 @@ const signupBars = computed<TrendBar[]>(() => {
               class="flex items-center justify-between py-2 border-b border-gray-100 last:border-0"
             >
               <RouterLink
-                to="/admin/products"
+                :to="{ name: 'admin-products', query: { search: product.slug } }"
                 class="font-medium text-gray-900 hover:text-primary-700 truncate"
               >
                 {{ product.product_name }}
@@ -382,14 +421,16 @@ const signupBars = computed<TrendBar[]>(() => {
           <div v-if="dashboard.statusCounts.length" class="mt-6 pt-4 border-t">
             <h3 class="text-sm font-medium text-gray-700 mb-2">Orders by status</h3>
             <div class="flex flex-wrap gap-2">
-              <span
+              <RouterLink
                 v-for="row in dashboard.statusCounts"
                 :key="row.status"
+                :to="ordersByStatusLink(row.status)"
                 :class="statusBadgeClass(row.status)"
-                class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full"
+                class="inline-flex items-center px-2 py-0.5 text-xs font-medium rounded-full hover:ring-2 hover:ring-primary-200 transition"
+                :title="`Open the ${row.label.toLowerCase()} orders list`"
               >
                 {{ row.label }}: {{ formatCount(row.count) }}
-              </span>
+              </RouterLink>
             </div>
           </div>
         </div>
@@ -415,10 +456,11 @@ const signupBars = computed<TrendBar[]>(() => {
               {{ dashboard.productOverview.error }}
             </div>
             <div v-if="dashboard.attentionItems.length" class="space-y-3">
-              <div
+              <RouterLink
                 v-for="item in dashboard.attentionItems"
                 :key="item.id"
-                class="flex items-start gap-3 p-3 rounded-lg border"
+                :to="attentionLinkFor(item.id)"
+                class="flex items-start gap-3 p-3 rounded-lg border hover:ring-2 hover:ring-primary-200 transition"
                 :class="item.severity === 'danger' ? 'border-red-200 bg-red-50' : 'border-yellow-200 bg-yellow-50'"
               >
                 <span
@@ -431,7 +473,7 @@ const signupBars = computed<TrendBar[]>(() => {
                   <p class="text-sm font-medium text-gray-900">{{ item.title }}</p>
                   <p class="text-sm text-gray-500">{{ item.detail }}</p>
                 </div>
-              </div>
+              </RouterLink>
             </div>
             <p v-else-if="!dashboard.restockInsight.error && !dashboard.productOverview.error" class="text-sm text-gray-500">
               Nothing needs attention right now.
@@ -441,9 +483,14 @@ const signupBars = computed<TrendBar[]>(() => {
       </div>
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200">
-        <div class="px-6 py-4 border-b border-gray-200">
-          <h2 class="text-lg font-semibold text-gray-900">Customers</h2>
-          <p class="text-sm text-gray-500">Signups and engagement from the customer reports</p>
+        <div class="px-6 py-4 border-b border-gray-200 flex items-center justify-between">
+          <div>
+            <h2 class="text-lg font-semibold text-gray-900">Customers</h2>
+            <p class="text-sm text-gray-500">Signups and engagement from the customer reports</p>
+          </div>
+          <RouterLink to="/admin/customers" class="text-sm text-primary-600 hover:text-primary-700">
+            View all
+          </RouterLink>
         </div>
         <div class="p-6 space-y-4">
           <p v-if="dashboard.customerOverview.loading" class="text-sm text-gray-500">Loading the customer overview…</p>

@@ -104,6 +104,8 @@ const addToCart = (event: Event) => {
         :src="product.images[0]"
         :alt="product.name"
         class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        loading="lazy"
+        decoding="async"
       />
       <div
         v-if="product.originalPrice"
