@@ -8,17 +8,15 @@ import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import CampaignStrip from '@/components/campaign/CampaignStrip.vue'
 import HomeBannerStrip from '@/components/home/HomeBannerStrip.vue'
+import FeaturedCategories from '@/components/category/FeaturedCategories.vue'
 
 const router = useRouter()
 const productStore = useProductStore()
 
 const featuredProducts = computed(() => productStore.featuredProducts)
-const categories = computed(() => productStore.categories)
 
-// Both home sections load together, so one retry refetches both.
 const retryHome = () => {
   void productStore.fetchProducts(true)
-  void productStore.fetchCategoryTree()
 }
 
 onMounted(() => {
@@ -26,7 +24,6 @@ onMounted(() => {
   // filters left behind by the products page.
   productStore.resetQuery()
   void productStore.fetchProducts(true)
-  void productStore.fetchCategoryTree()
 })
 </script>
 
@@ -59,31 +56,9 @@ onMounted(() => {
 
     <CampaignStrip />
 
-    <section class="py-16 bg-white">
-      <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h2 class="text-2xl md:text-3xl font-bold text-gray-900 mb-8 text-center">
-          Shop by Category
-        </h2>
-        <div v-if="categories.length > 0" class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
-          <RouterLink
-            v-for="category in categories"
-            :key="category.id"
-            :to="{ name: 'products', query: { categories: String(category.id) } }"
-            class="bg-gray-50 rounded-xl p-6 text-center hover:bg-primary-50 transition-colors group border border-transparent hover:border-primary-200"
-          >
-            <span class="text-4xl mb-3 block">{{ category.icon }}</span>
-            <h3 class="font-semibold text-gray-900 group-hover:text-primary-700">{{ category.name }}</h3>
-          </RouterLink>
-        </div>
-        <EmptyState
-          v-else-if="!productStore.loading"
-          class="py-8"
-          title="No categories to show yet."
-          action-label="Browse Products"
-          @action="router.push({ name: 'products' })"
-        />
-      </div>
-    </section>
+    <!-- issue #171: server-driven featured categories (renders nothing when
+         the admin has not featured any). -->
+    <FeaturedCategories />
 
     <section class="py-16 bg-gray-50">
       <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

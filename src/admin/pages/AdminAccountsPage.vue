@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate, formatMoney } from '@/utils/format'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
@@ -481,11 +482,6 @@ const roadmap = [
     status: 'Planned'
   }
 ]
-
-function formatCurrency(value: string | number | undefined): string {
-  const amount = typeof value === 'number' ? value : normalizeAmount(value)
-  return amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
-}
 
 function formatDisplayDate(value: string | undefined): string {
   if (!value) return '-'
@@ -1632,7 +1628,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
         <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
           <div v-for="item in movementStats" :key="item.label" class="rounded-lg border border-gray-200 bg-gray-50 px-4 py-3">
             <p class="text-xs font-medium uppercase tracking-wide text-gray-500">{{ item.label }}</p>
-            <p class="mt-2 text-2xl font-semibold text-gray-900">৳{{ formatCurrency(item.value) }}</p>
+            <p class="mt-2 text-2xl font-semibold text-gray-900">{{ formatMoney(item.value) }}</p>
           </div>
         </div>
 
@@ -2079,7 +2075,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           </template>
 
           <template #transaction_date="{ value }">
-            {{ new Date(value).toLocaleDateString() }}
+            {{ formatDate(value) }}
           </template>
 
           <template #debit_account="{ row }">
@@ -2119,11 +2115,11 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           </template>
 
           <template #total_debit="{ value }">
-            <span class="font-medium text-red-600">৳{{ formatCurrency(value) }}</span>
+            <span class="font-medium text-red-600">{{ formatMoney(value) }}</span>
           </template>
 
           <template #total_credit="{ value }">
-            <span class="font-medium text-green-600">৳{{ formatCurrency(value) }}</span>
+            <span class="font-medium text-green-600">{{ formatMoney(value) }}</span>
           </template>
         </DataTable>
 
@@ -2243,7 +2239,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           class="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm text-emerald-900"
         >
           <p class="font-semibold">
-            Opening balance: ৳{{ formatCurrency(existingOpeningBalanceSummary.amount) }}
+            Opening balance: {{ formatMoney(existingOpeningBalanceSummary.amount) }}
             <span class="font-normal">as of {{ formatDisplayDate(existingOpeningBalanceSummary.date) }}</span>
           </p>
           <p v-if="existingOpeningBalanceSummary.contraAccountName" class="mt-1 text-emerald-800">
@@ -2724,8 +2720,8 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           </button>
 
           <div class="flex flex-wrap gap-4 text-sm">
-            <span class="text-red-600 font-medium">Debit: ৳{{ formatCurrency(lineTotals.debit) }}</span>
-            <span class="text-green-600 font-medium">Credit: ৳{{ formatCurrency(lineTotals.credit) }}</span>
+            <span class="text-red-600 font-medium">Debit: {{ formatMoney(lineTotals.debit) }}</span>
+            <span class="text-green-600 font-medium">Credit: {{ formatMoney(lineTotals.credit) }}</span>
             <span :class="lineTotals.balanced ? 'text-green-600' : 'text-red-600'" class="font-medium">
               {{ lineTotals.balanced ? 'Balanced entry' : 'Debits and credits must match' }}
             </span>
@@ -2739,8 +2735,8 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           <div class="flex flex-wrap gap-4">
             <span>Transaction No: <strong class="text-gray-900">{{ accountStore.currentTransaction.transaction_no || `Draft #${accountStore.currentTransaction.id}` }}</strong></span>
             <span>Status: <strong class="text-gray-900">{{ accountStore.currentTransaction.status }}</strong></span>
-            <span>Total Debit: <strong class="text-gray-900">৳{{ formatCurrency(accountStore.currentTransaction.total_debit) }}</strong></span>
-            <span>Total Credit: <strong class="text-gray-900">৳{{ formatCurrency(accountStore.currentTransaction.total_credit) }}</strong></span>
+            <span>Total Debit: <strong class="text-gray-900">{{ formatMoney(accountStore.currentTransaction.total_debit) }}</strong></span>
+            <span>Total Credit: <strong class="text-gray-900">{{ formatMoney(accountStore.currentTransaction.total_credit) }}</strong></span>
           </div>
         </div>
       </div>

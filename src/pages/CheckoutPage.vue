@@ -3,9 +3,13 @@ import { ref, computed, watch, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useCheckoutStore } from '@/stores/checkout'
+import { formatMoney } from '@/utils/format'
 import AddressForm from '@/components/account/AddressForm.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import OrderSummary from '@/components/cart/OrderSummary.vue'
+import CheckoutSteps from '@/components/cart/CheckoutSteps.vue'
+import CartPersistenceNote from '@/components/cart/CartPersistenceNote.vue'
+import StickyOrderBar from '@/components/cart/StickyOrderBar.vue'
 
 const router = useRouter()
 const cartStore = useCartStore()
@@ -106,8 +110,13 @@ const placeOrder = async () => {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-    <h1 class="text-3xl font-bold text-gray-900 mb-8">Checkout</h1>
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 lg:pb-8">
+    <h1 class="text-3xl font-bold text-gray-900 mb-4">Checkout</h1>
+
+    <div v-if="!isEmpty" class="mb-8 space-y-3">
+      <CheckoutSteps :current="1" />
+      <CartPersistenceNote />
+    </div>
 
     <div v-if="!isEmpty" class="grid grid-cols-1 lg:grid-cols-3 gap-8">
       <div class="lg:col-span-2 space-y-8">
@@ -119,7 +128,8 @@ const placeOrder = async () => {
             </BaseButton>
           </div>
 
-          <div v-if="checkoutStore.addresses.length > 0" class="space-y-3 mb-4">
+          <fieldset v-if="checkoutStore.addresses.length > 0" class="space-y-3 mb-4 border-0 p-0 m-0">
+            <legend class="sr-only">Delivery address</legend>
             <div
               v-for="address in checkoutStore.addresses"
               :key="address.id"
@@ -158,7 +168,7 @@ const placeOrder = async () => {
                 Make default
               </button>
             </div>
-          </div>
+          </fieldset>
           <p v-else-if="!showAddressForm" class="text-gray-500 mb-4">
             No saved addresses yet. Add one to continue.
           </p>
@@ -176,7 +186,8 @@ const placeOrder = async () => {
 
         <div class="bg-white rounded-xl shadow-sm p-6">
           <h2 class="text-xl font-semibold text-gray-900 mb-6">Delivery Method</h2>
-          <div v-if="checkoutStore.shippingOptions.length > 0" class="space-y-3">
+          <fieldset v-if="checkoutStore.shippingOptions.length > 0" class="space-y-3 border-0 p-0 m-0">
+            <legend class="sr-only">Delivery method</legend>
             <label
               v-for="option in checkoutStore.shippingOptions"
               :key="option.shipping_method_id"
@@ -193,14 +204,14 @@ const placeOrder = async () => {
                 />
                 <span>
                   <span class="block font-medium text-gray-900">{{ option.shipping_method_name }}</span>
-                  <span v-if="option.is_free_shipping" class="block text-sm text-green-600">Free shipping</span>
+                  <span v-if="option.is_free_shipping" class="block text-sm text-green-700">Free shipping</span>
                 </span>
               </span>
               <span class="font-medium text-gray-900">
-                {{ Number(option.shipping_charge) === 0 ? 'FREE' : `৳${Number(option.shipping_charge).toFixed(2)}` }}
+                {{ Number(option.shipping_charge) === 0 ? 'FREE' : formatMoney(option.shipping_charge) }}
               </span>
             </label>
-          </div>
+          </fieldset>
           <p v-else class="text-gray-500">
             {{ checkoutStore.selectedAddressId == null ? 'Choose a delivery address to see the available methods.' : 'No delivery methods available for this address.' }}
           </p>
@@ -214,7 +225,8 @@ const placeOrder = async () => {
             </BaseButton>
           </div>
 
-          <div class="space-y-3">
+          <fieldset class="space-y-3 border-0 p-0 m-0">
+            <legend class="sr-only">Billing address</legend>
             <label
               class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer"
               :class="checkoutStore.selectedBillingAddressId == null ? 'border-primary-500 bg-primary-50' : 'border-gray-200'"
@@ -254,7 +266,7 @@ const placeOrder = async () => {
             <p v-if="checkoutStore.billingAddresses.length === 0 && !showBillingForm" class="text-sm text-gray-500">
               No saved billing addresses. The delivery address will be used.
             </p>
-          </div>
+          </fieldset>
 
           <AddressForm
             v-if="showBillingForm"
@@ -282,13 +294,14 @@ const placeOrder = async () => {
             v-model="checkoutStore.orderNotes"
             rows="3"
             maxlength="1000"
+            aria-label="Order notes (optional)"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
             placeholder="Delivery instructions, preferred time, gate code…"
           ></textarea>
         </div>
       </div>
 
-      <div class="lg:col-span-1">
+      <div class="lg:col-span-1 self-start lg:sticky lg:top-8">
         <OrderSummary
           :subtotal="summaryValues.subtotal"
           :shipping="summaryValues.shipping"
@@ -297,7 +310,14 @@ const placeOrder = async () => {
           :total="summaryValues.total"
           :free-shipping-threshold="pricing ? null : 100"
         >
-          <p v-if="checkoutError" class="mt-4 text-sm text-red-600">{{ checkoutError }}</p>
+          <div
+            v-if="checkoutError"
+            role="alert"
+            class="mt-4 rounded-lg border border-red-200 bg-red-50 p-3"
+          >
+            <p class="text-sm font-medium text-red-700">Please review before placing your order</p>
+            <p class="mt-1 text-sm text-red-600">{{ checkoutError }}</p>
+          </div>
           <BaseButton
             full-width
             size="lg"
@@ -314,6 +334,15 @@ const placeOrder = async () => {
         </OrderSummary>
       </div>
     </div>
+
+    <StickyOrderBar
+      v-if="!isEmpty"
+      action-label="Place Order"
+      :total-label="formatMoney(summaryValues.total)"
+      :disabled="checkoutStore.selectedShippingMethodId == null"
+      :loading="checkoutStore.placing"
+      @action="placeOrder"
+    />
 
     <div v-else class="text-center py-16 bg-white rounded-xl shadow-sm">
       <h2 class="text-xl font-semibold text-gray-900 mb-2">Your cart is empty</h2>

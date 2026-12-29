@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate as formatDateValue } from '@/utils/format'
 import { ref, onMounted } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -99,9 +100,7 @@ const runAction = async () => {
   }
 }
 
-const formatDate = (value?: string | null) => {
-  return value ? new Date(value).toLocaleDateString() : '-'
-}
+const formatDate = (value?: string | null) => formatDateValue(value, { fallback: '-' })
 </script>
 
 <template>

@@ -20,7 +20,7 @@ defineEmits<{ action: [] }>()
 </script>
 
 <template>
-  <div class="text-center py-16">
+  <div class="text-center py-16" role="status">
     <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-gray-100 mb-4">
       <slot name="icon">
         <svg class="h-6 w-6 text-gray-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">

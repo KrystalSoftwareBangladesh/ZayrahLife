@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDateTime as formatDateTimeValue, formatPercent } from '@/utils/format'
 import { onMounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -92,11 +93,7 @@ const toggleStatus = (status: MessageLogStatus) => {
   applyFilters()
 }
 
-const formatDateTime = (value: string | null) => {
-  return value
-    ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
-    : '-'
-}
+const formatDateTime = (value: string | null) => formatDateTimeValue(value, { fallback: '-' })
 
 const logStatusLabel = (row: { status: MessageLogStatus; status_label: string }): string =>
   row.status_label || MESSAGE_LOG_STATUS_OPTIONS.find(option => option.value === row.status)?.label || String(row.status)
@@ -159,7 +156,7 @@ const runTestSend = async (address: string) => {
       />
       <StatCard
         title="Failure rate"
-        :value="logStore.summary?.failure_rate != null ? `${logStore.summary.failure_rate.toFixed(1)}%` : '—'"
+        :value="logStore.summary?.failure_rate != null ? formatPercent(logStore.summary.failure_rate / 100, { decimals: 1 }) : '—'"
         icon="clock"
       />
     </div>
