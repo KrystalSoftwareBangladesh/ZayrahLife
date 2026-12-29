@@ -1,5 +1,18 @@
 <script setup>
+import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
+// ── CMS navigation wiring (issue #110) ───────────────────────────
+import CmsNavList from '@/components/cms/CmsNavList.vue'
+import { useCmsStore } from '@/stores/cms'
+
+const cmsStore = useCmsStore()
+/** CMS footer menu; empty means "keep the current static links". */
+const footerLinks = computed(() => cmsStore.navigation('footer'))
+
+onMounted(() => {
+  void cmsStore.fetchNavigation('footer')
+})
+// ── End CMS navigation wiring (issue #110) ───────────────────────
 </script>
 
 <template>
@@ -15,7 +28,15 @@ import { RouterLink } from 'vue-router'
         
         <div>
           <h4 class="text-gold-400 font-semibold mb-4">Quick Links</h4>
-          <ul class="space-y-2">
+          <!-- ── CMS navigation wiring (issue #110) ─────────────── -->
+          <CmsNavList
+            v-if="footerLinks.length > 0"
+            :nodes="footerLinks"
+            list-class="space-y-2"
+            link-class="hover:text-gold-400 transition-colors"
+          />
+          <!-- ── End CMS navigation wiring (issue #110) ─────────── -->
+          <ul v-else class="space-y-2">
             <li>
               <RouterLink to="/" class="hover:text-gold-400 transition-colors">Home</RouterLink>
             </li>

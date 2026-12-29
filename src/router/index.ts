@@ -107,7 +107,18 @@ const routes = [
     component: () => import('@/pages/ProfilePage.vue'),
     meta: { requiresAuth: true }
   },
-  ...adminRoutes
+  ...adminRoutes,
+
+  // ── CMS content pages (issue #110) ────────────────────────────
+  // Catch-all registered last: every static route above (and every
+  // /admin route) keeps match precedence, CMS pages resolve by path,
+  // and anything else renders a clean 404 state.
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'cms-page',
+    component: () => import('@/pages/CmsContentPage.vue')
+  }
+  // ── End CMS content pages (issue #110) ─────────────────────────
 ]
 
 const router = createRouter({
