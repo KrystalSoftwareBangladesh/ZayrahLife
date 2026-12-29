@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
+import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import { htmlToPlainText } from '@/utils/richText'
 import BaseButton from '@/components/common/BaseButton.vue'
+import BlogPostCard from '@/components/blog/BlogPostCard.vue'
 import BlogSidebar from '@/components/blog/BlogSidebar.vue'
 
 const route = useRoute()
@@ -24,18 +26,50 @@ const publishedDate = computed(() => {
 // policy it is shown as structured plain text, never executed as markup.
 const bodyText = computed(() => (post.value ? htmlToPlainText(post.value.content) : ''))
 
+const loadPostAndRelated = async (value: string) => {
+  await blogStore.loadPost(value)
+  await blogStore.loadRelated()
+}
+
 onMounted(() => {
   void blogStore.loadSidebar()
-  void blogStore.loadPost(slug.value)
+  if (slug.value) void loadPostAndRelated(slug.value)
+  else blogStore.resetDetail()
 })
 
 watch(slug, (next) => {
   if (next) {
-    void blogStore.loadPost(next)
+    void loadPostAndRelated(next)
   } else {
     blogStore.resetDetail()
   }
 })
+
+// Head tags come from the post's own SEO fields, with the title/summary as
+// the fallback; the util replaces the tags of the previously rendered page.
+watch(
+  [post, () => blogStore.notFound],
+  ([value, missing]) => {
+    if (value) {
+      applyPageSeo({
+        title: value.seo_title || `${value.title} | ZayrahLife`,
+        description: value.seo_description || value.summary,
+        image: value.featured_image,
+        type: 'article',
+        noindex: value.seo_noindex,
+        nofollow: value.seo_nofollow
+      })
+    } else if (missing) {
+      applyPageSeo({
+        title: 'Post Not Found | ZayrahLife',
+        description: 'This blog post does not exist or is not published.'
+      })
+    }
+  },
+  { immediate: true }
+)
+
+onBeforeUnmount(resetPageSeo)
 </script>
 
 <template>
@@ -118,6 +152,18 @@ watch(slug, (next) => {
             </RouterLink>
           </div>
         </article>
+
+        <!-- Related posts: same category or shared tags, recent posts otherwise. -->
+        <section v-if="blogStore.related.length > 0" class="mt-12">
+          <h2 class="text-2xl font-bold text-gray-900 mb-6">Related Posts</h2>
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <BlogPostCard
+              v-for="relatedPost in blogStore.related"
+              :key="relatedPost.id"
+              :post="relatedPost"
+            />
+          </div>
+        </section>
       </main>
 
       <div class="lg:w-72 flex-shrink-0">

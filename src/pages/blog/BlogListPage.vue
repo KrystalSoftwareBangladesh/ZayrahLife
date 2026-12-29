@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
+import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BlogPostCard from '@/components/blog/BlogPostCard.vue'
 import BlogSidebar from '@/components/blog/BlogSidebar.vue'
@@ -37,9 +38,16 @@ const clearFilters = () => {
 }
 
 onMounted(() => {
+  applyPageSeo({
+    title: 'Blog | ZayrahLife',
+    description: 'Guides, news and stories from ZayrahLife',
+    type: 'website'
+  })
   void blogStore.loadSidebar()
   void applyRouteQuery()
 })
+
+onBeforeUnmount(resetPageSeo)
 
 // The URL is the single source of truth: category/tag filters and the page
 // number are read back here on every query change (or link into the page).

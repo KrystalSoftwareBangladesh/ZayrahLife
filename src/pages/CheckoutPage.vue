@@ -12,6 +12,7 @@ const cartStore = useCartStore()
 const checkoutStore = useCheckoutStore()
 
 const showAddressForm = ref(false)
+const showBillingForm = ref(false)
 const checkoutError = ref('')
 
 const isEmpty = computed(() => cartStore.items.length === 0)
@@ -63,10 +64,21 @@ const saveAddress = async (payload) => {
   const result = await checkoutStore.addAddress(payload)
 
   if (result.success) {
-    showAddressForm.value = false
+    if (payload.address_type === 'BILLING') {
+      showBillingForm.value = false
+    } else {
+      showAddressForm.value = false
+    }
   } else {
     checkoutError.value = result.error || 'Failed to save the address'
   }
+}
+
+// The default is a client-side preference (the API has no default flag): it
+// preselects the delivery address and survives reloads via localStorage.
+const makeDefault = (addressId) => {
+  checkoutStore.setDefaultAddress(addressId)
+  void checkoutStore.selectAddress(addressId)
 }
 
 const placeOrder = async () => {
@@ -108,28 +120,44 @@ const placeOrder = async () => {
           </div>
 
           <div v-if="checkoutStore.addresses.length > 0" class="space-y-3 mb-4">
-            <label
+            <div
               v-for="address in checkoutStore.addresses"
               :key="address.id"
-              class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer"
+              class="flex items-start gap-3 p-4 border rounded-lg"
               :class="checkoutStore.selectedAddressId === address.id ? 'border-primary-500 bg-primary-50' : 'border-gray-200'"
             >
-              <input
-                type="radio"
-                name="shipping-address"
-                class="mt-1 h-4 w-4 text-primary-600 focus:ring-primary-500"
-                :checked="checkoutStore.selectedAddressId === address.id"
-                @change="checkoutStore.selectAddress(address.id)"
-              />
-              <span>
-                <span class="block font-medium text-gray-900">
-                  {{ address.first_name }} {{ address.last_name }}
-                  <span v-if="address.shipping_zone_name" class="ml-2 text-xs text-gray-500">{{ address.shipping_zone_name }}</span>
+              <label class="flex items-start gap-3 flex-1 cursor-pointer">
+                <input
+                  type="radio"
+                  name="shipping-address"
+                  class="mt-1 h-4 w-4 text-primary-600 focus:ring-primary-500"
+                  :checked="checkoutStore.selectedAddressId === address.id"
+                  @change="checkoutStore.selectAddress(address.id)"
+                />
+                <span>
+                  <span class="block font-medium text-gray-900">
+                    {{ address.first_name }} {{ address.last_name }}
+                    <span v-if="address.shipping_zone_name" class="ml-2 text-xs text-gray-500">{{ address.shipping_zone_name }}</span>
+                  </span>
+                  <span class="block text-sm text-gray-600">{{ formatAddressLine(address) }}</span>
+                  <span v-if="address.phone" class="block text-sm text-gray-500">{{ address.phone }}</span>
                 </span>
-                <span class="block text-sm text-gray-600">{{ formatAddressLine(address) }}</span>
-                <span v-if="address.phone" class="block text-sm text-gray-500">{{ address.phone }}</span>
+              </label>
+              <span
+                v-if="checkoutStore.defaultAddressId === address.id"
+                class="flex-shrink-0 text-xs font-medium text-primary-700 bg-primary-100 px-2 py-0.5 rounded-full"
+              >
+                Default
               </span>
-            </label>
+              <button
+                v-else
+                type="button"
+                class="flex-shrink-0 text-xs font-medium text-primary-600 hover:text-primary-700"
+                @click="makeDefault(address.id)"
+              >
+                Make default
+              </button>
+            </div>
           </div>
           <p v-else-if="!showAddressForm" class="text-gray-500 mb-4">
             No saved addresses yet. Add one to continue.
@@ -179,17 +207,31 @@ const placeOrder = async () => {
         </div>
 
         <div class="bg-white rounded-xl shadow-sm p-6">
-          <h2 class="text-xl font-semibold text-gray-900 mb-6">Billing Address</h2>
-          <label class="flex items-center gap-2 mb-4">
-            <input
-              type="checkbox"
-              class="w-4 h-4 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-              :checked="checkoutStore.selectedBillingAddressId == null"
-              @change="checkoutStore.selectBillingAddress($event.target.checked ? null : (checkoutStore.billingAddresses[0]?.id ?? null))"
-            />
-            <span class="text-gray-700">Same as delivery address</span>
-          </label>
-          <div v-if="checkoutStore.selectedBillingAddressId != null" class="space-y-2">
+          <div class="flex items-center justify-between mb-6">
+            <h2 class="text-xl font-semibold text-gray-900">Billing Address</h2>
+            <BaseButton variant="outline" size="sm" @click="showBillingForm = !showBillingForm">
+              {{ showBillingForm ? 'Cancel' : 'Add Billing Address' }}
+            </BaseButton>
+          </div>
+
+          <div class="space-y-3">
+            <label
+              class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer"
+              :class="checkoutStore.selectedBillingAddressId == null ? 'border-primary-500 bg-primary-50' : 'border-gray-200'"
+            >
+              <input
+                type="radio"
+                name="billing-address"
+                class="mt-1 h-4 w-4 text-primary-600 focus:ring-primary-500"
+                :checked="checkoutStore.selectedBillingAddressId == null"
+                @change="checkoutStore.selectBillingAddress(null)"
+              />
+              <span>
+                <span class="block font-medium text-gray-900">Same as delivery address</span>
+                <span class="block text-sm text-gray-600">Use the delivery address for billing.</span>
+              </span>
+            </label>
+
             <label
               v-for="address in checkoutStore.billingAddresses"
               :key="address.id"
@@ -208,16 +250,41 @@ const placeOrder = async () => {
                 <span class="block text-sm text-gray-600">{{ formatAddressLine(address) }}</span>
               </span>
             </label>
-            <p v-if="checkoutStore.billingAddresses.length === 0" class="text-sm text-gray-500">
+
+            <p v-if="checkoutStore.billingAddresses.length === 0 && !showBillingForm" class="text-sm text-gray-500">
               No saved billing addresses. The delivery address will be used.
             </p>
           </div>
+
+          <AddressForm
+            v-if="showBillingForm"
+            class="border-t pt-4 mt-4"
+            address-type="BILLING"
+            :saving="checkoutStore.loading"
+            :error="''"
+            @submit="saveAddress"
+            @cancel="showBillingForm = false"
+          />
         </div>
 
         <div class="bg-white rounded-xl shadow-sm p-6">
           <h2 class="text-xl font-semibold text-gray-900 mb-2">Payment Method</h2>
           <p class="font-medium text-gray-900">Cash on Delivery</p>
           <p class="text-gray-500">Pay with cash when your order is delivered.</p>
+        </div>
+
+        <div class="bg-white rounded-xl shadow-sm p-6">
+          <h2 class="text-xl font-semibold text-gray-900 mb-2">Order Notes</h2>
+          <p class="text-gray-500 mb-4">
+            Anything the delivery team should know? (optional)
+          </p>
+          <textarea
+            v-model="checkoutStore.orderNotes"
+            rows="3"
+            maxlength="1000"
+            class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
+            placeholder="Delivery instructions, preferred time, gate code…"
+          ></textarea>
         </div>
       </div>
 

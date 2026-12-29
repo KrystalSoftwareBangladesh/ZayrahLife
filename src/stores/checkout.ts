@@ -35,9 +35,37 @@ function formatError(err: unknown, fallback: string): string {
 }
 
 /**
- * Checkout flow state: pick a saved shipping address (or create one), pick a
- * delivery method for its zone, review the backend pricing from validate, and
- * place the order with confirm.
+ * Preferred default delivery address. The customer-addresses API has no
+ * default flag (its documented payload has none and an anonymous OPTIONS
+ * probe of `/api/v1/customer-addresses/` is refused), so the preference is a
+ * client-side one kept in `localStorage` and replayed on `/checkout` visits.
+ */
+export const CHECKOUT_DEFAULT_ADDRESS_KEY = 'zayrah-life.checkout.defaultShippingAddressId'
+
+function readDefaultAddressId(): number | null {
+  try {
+    const raw = localStorage.getItem(CHECKOUT_DEFAULT_ADDRESS_KEY)
+    const parsed = raw ? Number(raw) : NaN
+    return Number.isInteger(parsed) && parsed > 0 ? parsed : null
+  } catch {
+    return null
+  }
+}
+
+function persistDefaultAddressId(id: number | null): void {
+  try {
+    if (id == null) localStorage.removeItem(CHECKOUT_DEFAULT_ADDRESS_KEY)
+    else localStorage.setItem(CHECKOUT_DEFAULT_ADDRESS_KEY, String(id))
+  } catch {
+    // Storage unavailable: the preference stays session-only.
+  }
+}
+
+/**
+ * Checkout flow state: pick a saved shipping address (or create one, with a
+ * persisted default), pick a delivery method for its zone, pick a billing
+ * address (default: same as delivery), review the backend pricing from
+ * validate, and place the order with confirm (with optional order notes).
  */
 export const useCheckoutStore = defineStore('checkout', () => {
   const addressStore = useAddressStore()
@@ -52,6 +80,15 @@ export const useCheckoutStore = defineStore('checkout', () => {
   const selectedBillingAddressId = ref<number | null>(null)
   const selectedShippingMethodId = ref<number | null>(null)
   const validation = ref<CheckoutValidateResponse | null>(null)
+
+  /** Optional delivery instructions sent along with the order. */
+  const orderNotes = ref('')
+
+  /**
+   * The persisted default delivery address (see {@link DEFAULT_ADDRESS_KEY});
+   * it preselects the delivery picker on `/checkout`.
+   */
+  const defaultAddressId = ref<number | null>(readDefaultAddressId())
 
   const loading = ref(false)
   const placing = ref(false)
@@ -87,6 +124,12 @@ export const useCheckoutStore = defineStore('checkout', () => {
     if (first) selectedShippingMethodId.value = first.shipping_method_id
   }
 
+  /** Marks a saved shipping address as the default delivery address. */
+  function setDefaultAddress(addressId: number | null): void {
+    defaultAddressId.value = addressId
+    persistDefaultAddressId(addressId)
+  }
+
   /** Loads addresses, delivery areas and the options of the default address. */
   async function init(): Promise<void> {
     loading.value = true
@@ -95,7 +138,9 @@ export const useCheckoutStore = defineStore('checkout', () => {
       await addressStore.fetchAddresses()
       await addressStore.fetchZones()
       if (selectedAddressId.value == null && addresses.value.length > 0) {
-        selectedAddressId.value = addresses.value[0].id
+        // The saved default wins; the first address is the fallback.
+        const preferred = addresses.value.find(address => address.id === defaultAddressId.value)
+        selectedAddressId.value = (preferred ?? addresses.value[0]).id
       }
       await loadShippingOptions()
     } catch (err) {
@@ -119,6 +164,8 @@ export const useCheckoutStore = defineStore('checkout', () => {
         selectedBillingAddressId.value = result.address.id
       } else {
         selectedAddressId.value = result.address.id
+        // The first delivery address a customer saves becomes their default.
+        if (defaultAddressId.value == null) setDefaultAddress(result.address.id)
         await loadShippingOptions()
       }
       return { success: true }
@@ -196,6 +243,8 @@ export const useCheckoutStore = defineStore('checkout', () => {
       billing_address_id: selectedBillingAddressId.value,
       idempotency_key: idempotencyKey.value
     }
+    const notes = orderNotes.value.trim()
+    if (notes) payload.notes = notes
 
     try {
       const order = await checkoutApi.confirm(payload)
@@ -218,6 +267,7 @@ export const useCheckoutStore = defineStore('checkout', () => {
   function reset(): void {
     validation.value = null
     selectedShippingMethodId.value = null
+    orderNotes.value = ''
     error.value = null
   }
 
@@ -233,6 +283,8 @@ export const useCheckoutStore = defineStore('checkout', () => {
     pricing,
     selectedAddress,
     selectedShippingOption,
+    orderNotes,
+    defaultAddressId,
     loading,
     placing,
     error,
@@ -242,6 +294,7 @@ export const useCheckoutStore = defineStore('checkout', () => {
     selectAddress,
     selectBillingAddress,
     selectShippingMethod,
+    setDefaultAddress,
     validate,
     placeOrder,
     reset
