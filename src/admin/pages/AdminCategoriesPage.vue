@@ -7,6 +7,8 @@ import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import CategoryImportModal from '@/components/admin/catalog/CategoryImportModal.vue'
 import CategoryBulkDeleteModal from '@/components/admin/catalog/CategoryBulkDeleteModal.vue'
+import CategoryReorderModal from '@/components/admin/catalog/CategoryReorderModal.vue'
+import CategoryFeaturedModal from '@/components/admin/catalog/CategoryFeaturedModal.vue'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { Category, CategoryUpdateRequest } from '@/api/types'
@@ -52,6 +54,20 @@ const clearSelection = (): void => {
 }
 // END issue#146 cluster
 
+// ── Categories menu, ordering and featured (issue #148) ───────
+// BEGIN issue#148 cluster
+const showReorderModal = ref(false)
+const showFeaturedModal = ref(false)
+
+const handleBulkMenu = async (showInMenu: boolean): Promise<void> => {
+  const ok = await categoryStore.bulkMenuVisibility(
+    selectedCategories.value.map(category => category.id),
+    showInMenu
+  )
+  if (ok) clearSelection()
+}
+// END issue#148 cluster
+
 const selectedCategory = ref<Category | null>(null)
 
 const createForm = ref<CategoryForm>({
@@ -73,6 +89,9 @@ const columns = [
   { key: 'select', label: '', width: '44px' },
   { key: 'name', label: 'Name' },
   { key: 'slug', label: 'Slug', width: '180px' },
+  // issue #148: menu and featured state columns
+  { key: 'menu', label: 'Menu', width: '110px' },
+  { key: 'featured', label: 'Featured', width: '120px' },
   { key: 'parent', label: 'Parent', width: '180px' },
   { key: 'updated_at', label: 'Updated', width: '140px' },
   { key: 'actions', label: 'Actions', width: '150px' }
@@ -236,6 +255,21 @@ const handlePageChange = (page: number) => {
         <p class="text-gray-500 mt-1">Create and manage product category hierarchy</p>
       </div>
       <div class="flex items-center gap-2">
+        <!-- issue #148: ordering and featured management -->
+        <button
+          v-if="can(ADMIN_PERMISSIONS.changeCategory)"
+          @click="showReorderModal = true"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          Ordering
+        </button>
+        <button
+          v-if="can(ADMIN_PERMISSIONS.changeCategory)"
+          @click="showFeaturedModal = true"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-200 rounded-lg hover:bg-gray-50 transition-colors"
+        >
+          Featured
+        </button>
         <!-- issue #146: CSV/JSON/XLSX category import -->
         <button
           v-if="can(ADMIN_PERMISSIONS.addCategory)"
@@ -280,6 +314,23 @@ const handlePageChange = (page: number) => {
             <span class="text-sm font-medium text-gray-700">
               {{ selectedCategories.length }} selected
             </span>
+            <!-- issue #148: bulk menu visibility on the selection -->
+            <button
+              v-if="can(ADMIN_PERMISSIONS.changeCategory)"
+              :disabled="categoryStore.bulkBusy"
+              @click="handleBulkMenu(true)"
+              class="px-3 py-1.5 text-sm font-medium text-green-700 bg-green-50 border border-green-200 rounded-lg hover:bg-green-100 transition-colors disabled:opacity-50"
+            >
+              Show in menu
+            </button>
+            <button
+              v-if="can(ADMIN_PERMISSIONS.changeCategory)"
+              :disabled="categoryStore.bulkBusy"
+              @click="handleBulkMenu(false)"
+              class="px-3 py-1.5 text-sm font-medium text-gray-600 bg-gray-50 border border-gray-200 rounded-lg hover:bg-gray-100 transition-colors disabled:opacity-50"
+            >
+              Hide from menu
+            </button>
             <button
               v-if="can(ADMIN_PERMISSIONS.deleteCategory)"
               @click="showBulkDeleteModal = true"
@@ -322,6 +373,43 @@ const handlePageChange = (page: number) => {
       </template>
       <template #slug="{ value }">
         <span class="text-xs font-mono bg-gray-100 px-2 py-1 rounded">{{ value || '-' }}</span>
+      </template>
+      <!-- issue #148: menu and featured toggles -->
+      <template #menu="{ row }">
+        <button
+          v-if="can(ADMIN_PERMISSIONS.changeCategory)"
+          @click.stop="categoryStore.setMenuVisibility(row.id, !row.show_in_menu)"
+          class="px-2 py-1 text-xs font-medium rounded transition-colors"
+          :class="row.show_in_menu
+            ? 'text-green-700 bg-green-50 hover:bg-green-100'
+            : 'text-gray-500 bg-gray-50 hover:bg-gray-100'"
+          :title="row.show_in_menu ? 'Remove from the storefront menu' : 'Show in the storefront menu'"
+        >
+          {{ row.show_in_menu ? 'In menu' : 'Hidden' }}
+        </button>
+        <span v-else class="text-xs text-gray-400">{{ row.show_in_menu ? 'In menu' : 'Hidden' }}</span>
+      </template>
+      <template #featured="{ row }">
+        <div class="flex items-center gap-2">
+          <img
+            v-if="row.featured_icon"
+            :src="row.featured_icon"
+            :alt="`${row.name} icon`"
+            class="w-6 h-6 rounded object-cover bg-gray-100"
+          />
+          <button
+            v-if="can(ADMIN_PERMISSIONS.changeCategory)"
+            @click.stop="categoryStore.setFeatured(row.id, !row.is_featured)"
+            class="px-2 py-1 text-xs font-medium rounded transition-colors"
+            :class="row.is_featured
+              ? 'text-gold-700 bg-gold-50 hover:bg-gold-100'
+              : 'text-gray-500 bg-gray-50 hover:bg-gray-100'"
+            :title="row.is_featured ? 'Remove from featured' : 'Feature (needs a featured icon)'"
+          >
+            {{ row.is_featured ? 'Featured' : 'Feature' }}
+          </button>
+          <span v-else class="text-xs text-gray-400">{{ row.is_featured ? 'Featured' : '—' }}</span>
+        </div>
       </template>
       <template #parent="{ value }">
         {{ getParentName(value) }}
@@ -460,6 +548,16 @@ const handlePageChange = (page: number) => {
       :targets="selectedCategories"
       @close="showBulkDeleteModal = false"
       @applied="clearSelection"
+    />
+
+    <!-- issue #148: display ordering and featured management -->
+    <CategoryReorderModal
+      :show="showReorderModal"
+      @close="showReorderModal = false"
+    />
+    <CategoryFeaturedModal
+      :show="showFeaturedModal"
+      @close="showFeaturedModal = false"
     />
   </div>
 </template>

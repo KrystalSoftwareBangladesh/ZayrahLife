@@ -9,7 +9,8 @@ import type {
   CategoryImportKind,
   CategoryImportResult,
   CategoryListParams,
-  CategoryUpdateRequest
+  CategoryUpdateRequest,
+  FeaturedCategory
 } from '@/api/types'
 
 // ── Categories import and bulk delete (issue #146) ─────────────
@@ -265,6 +266,183 @@ export const useCategoryStore = defineStore('adminCategories', () => {
   }
   // END issue#146 cluster
 
+  // ── Categories menu, ordering and featured (issue #148) ─────
+  // BEGIN issue#148 cluster
+
+  const featured = ref<FeaturedCategory[]>([])
+  const featuredLoading = ref(false)
+  const featuredBusy = ref(false)
+
+  /** Every category in display order (all pages), backing the ordering modal. */
+  const orderingRows = ref<Category[]>([])
+
+  async function fetchOrderingRows(): Promise<void> {
+    try {
+      const items: Category[] = []
+      let page = 1
+      let hasNext = true
+
+      while (hasNext && page <= 50) {
+        const response = await categoriesApi.list({
+          page,
+          page_size: 100,
+          ordering: 'display_order'
+        })
+        items.push(...response.results)
+        hasNext = !!response.next
+        page += 1
+      }
+
+      orderingRows.value = items
+    } catch {
+      orderingRows.value = []
+    }
+  }
+
+  async function fetchFeatured(): Promise<void> {
+    featuredLoading.value = true
+    try {
+      featured.value = await categoriesApi.featuredList()
+    } catch {
+      featured.value = []
+    } finally {
+      featuredLoading.value = false
+    }
+  }
+
+  /** One menu-visibility mutation (mark-as-menu / remove-from-menu). */
+  async function setMenuVisibility(id: number, showInMenu: boolean): Promise<boolean> {
+    error.value = null
+    try {
+      await (showInMenu ? categoriesApi.markAsMenu(id) : categoriesApi.removeFromMenu(id))
+      await fetchCategories()
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to update the menu visibility'
+      return false
+    }
+  }
+
+  /** Menu visibility for a whole selection (`bulk-menu-update`). */
+  async function bulkMenuVisibility(ids: number[], showInMenu: boolean): Promise<boolean> {
+    bulkBusy.value = true
+    error.value = null
+    try {
+      await categoriesApi.bulkMenuUpdate({ ids, show_in_menu: showInMenu })
+      await fetchCategories()
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to update the menu visibility'
+      return false
+    } finally {
+      bulkBusy.value = false
+    }
+  }
+
+  /** Sets one category's display order (`reorder`). */
+  async function reorderCategory(id: number, displayOrder: number): Promise<boolean> {
+    try {
+      await categoriesApi.reorder(id, { display_order: displayOrder })
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to reorder the category'
+      return false
+    }
+  }
+
+  /**
+   * Saves a whole ordering pass: each entry posts its new `display_order`.
+   * Stops on the first failure and reports it; a successful pass refreshes
+   * the list.
+   */
+  async function reorderCategories(
+    items: Array<{ id: number; display_order: number }>
+  ): Promise<boolean> {
+    bulkBusy.value = true
+    error.value = null
+    try {
+      for (const item of items) {
+        const ok = await reorderCategory(item.id, item.display_order)
+        if (!ok) return false
+      }
+      await fetchCategories()
+      return true
+    } finally {
+      bulkBusy.value = false
+    }
+  }
+
+  /** One featured-state mutation (feature / unfeature) plus a list refresh. */
+  async function setFeatured(id: number, featuredState: boolean): Promise<boolean> {
+    featuredBusy.value = true
+    error.value = null
+    try {
+      await (featuredState ? categoriesApi.feature(id) : categoriesApi.unfeature(id))
+      await Promise.all([fetchCategories(), fetchCategoryOptions(), fetchFeatured()])
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to update the featured state'
+      return false
+    } finally {
+      featuredBusy.value = false
+    }
+  }
+
+  /** Uploads/replaces the featured icon (multipart). */
+  async function uploadFeaturedIcon(id: number, file: File): Promise<boolean> {
+    featuredBusy.value = true
+    error.value = null
+    try {
+      await categoriesApi.setFeaturedIcon(id, file)
+      await Promise.all([fetchCategories(), fetchCategoryOptions(), fetchFeatured()])
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to upload the featured icon'
+      return false
+    } finally {
+      featuredBusy.value = false
+    }
+  }
+
+  /** Removes the featured icon (refused while the category is featured). */
+  async function deleteFeaturedIcon(id: number): Promise<boolean> {
+    featuredBusy.value = true
+    error.value = null
+    try {
+      await categoriesApi.removeFeaturedIcon(id)
+      await Promise.all([fetchCategories(), fetchCategoryOptions(), fetchFeatured()])
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to remove the featured icon'
+      return false
+    } finally {
+      featuredBusy.value = false
+    }
+  }
+
+  /** Reorders all featured categories (every id exactly once). */
+  async function reorderFeaturedCategories(categoryIds: number[]): Promise<boolean> {
+    featuredBusy.value = true
+    error.value = null
+    try {
+      featured.value = await categoriesApi.reorderFeatured({ category_ids: categoryIds })
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to reorder the featured categories'
+      return false
+    } finally {
+      featuredBusy.value = false
+    }
+  }
+  // END issue#148 cluster
+
   function setPage(page: number): void {
     pagination.value.page = page
     fetchCategories({ page })
@@ -298,6 +476,21 @@ export const useCategoryStore = defineStore('adminCategories', () => {
     previewBulkDelete,
     applyBulkDelete,
     clearImportResult,
-    clearBulkDeleteReport
+    clearBulkDeleteReport,
+    // issue #148: menu, ordering and featured
+    featured,
+    featuredLoading,
+    featuredBusy,
+    orderingRows,
+    fetchFeatured,
+    fetchOrderingRows,
+    setMenuVisibility,
+    bulkMenuVisibility,
+    reorderCategory,
+    reorderCategories,
+    setFeatured,
+    uploadFeaturedIcon,
+    deleteFeaturedIcon,
+    reorderFeaturedCategories
   }
 })

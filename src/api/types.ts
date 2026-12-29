@@ -604,6 +604,20 @@ export interface Category {
   parent: number | null
   created_at: string
   updated_at: string
+  // BEGIN issue#148 block — menu/featured/ordering fields
+  // (optional: the admin list rows carry `show_in_menu`/`is_featured`/
+  // `featured_icon` only, while create/update responses add `display_order`)
+  /** Show this category in the storefront navigation menu. */
+  show_in_menu?: boolean
+  /** Whether the category is currently featured on the storefront. */
+  is_featured?: boolean
+  /** Uploaded featured icon URL, `null` when none. */
+  featured_icon?: string | null
+  /** Display order for this category. */
+  display_order?: number
+  short_description_title?: string | null
+  short_description?: string | null
+  // END issue#148 block
 }
 
 export interface CategoryCreateRequest {
@@ -611,6 +625,12 @@ export interface CategoryCreateRequest {
   slug?: string
   description?: string | null
   parent?: number | null
+  // BEGIN issue#148 block
+  short_description_title?: string | null
+  short_description?: string | null
+  display_order?: number
+  show_in_menu?: boolean
+  // END issue#148 block
 }
 
 export interface CategoryUpdateRequest {
@@ -618,6 +638,12 @@ export interface CategoryUpdateRequest {
   slug?: string
   description?: string | null
   parent?: number | null
+  // BEGIN issue#148 block
+  short_description_title?: string | null
+  short_description?: string | null
+  display_order?: number
+  show_in_menu?: boolean
+  // END issue#148 block
 }
 
 export interface CategoryListParams {
@@ -627,6 +653,14 @@ export interface CategoryListParams {
   ordering?: string
   parent?: number
   is_active?: boolean
+  // BEGIN issue#148 block — menu/hierarchy filters of GET /categories/
+  /** Filter by whether the category is shown in the storefront menu. */
+  is_menu?: boolean
+  /** Alias filter of the same menu flag. */
+  show_in_menu?: boolean
+  /** Filter by whether the category is a parent (root) or not. */
+  is_parent?: boolean
+  // END issue#148 block
 }
 
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE'
@@ -4583,3 +4617,54 @@ export interface CategoryBulkDeleteResponse {
 }
 
 // END issue#146 block
+
+// ── Categories menu, ordering and featured (issue #148) ───────
+// BEGIN issue#148 block
+
+/** `GET /api/v1/categories/featured/` row (also the feature/unfeature response). */
+export interface FeaturedCategory {
+  id: number
+  name: string
+  slug: string | null
+  /** Uploaded featured icon URL, `null` when none. */
+  featured_icon: string | null
+}
+
+/** `POST /api/v1/categories/{id-or-slug}/reorder/` body. */
+export interface CategoryReorderRequest {
+  display_order: number
+}
+
+/** `PATCH /api/v1/categories/featured/reorder/` body; every featured id exactly once. */
+export interface FeaturedCategoryReorderRequest {
+  category_ids: number[]
+}
+
+/** `POST /api/v1/categories/bulk-menu-update/` body (ids and/or slugs). */
+export interface CategoryBulkMenuUpdateRequest {
+  ids?: number[]
+  slugs?: string[]
+  show_in_menu: boolean
+}
+
+export interface CategoryBulkMenuUpdateResponse {
+  updated_count: number
+  show_in_menu: boolean
+}
+
+/** `GET /api/v1/categories/counts/?ids=` row. */
+export interface CategoryCounts {
+  id: number
+  product_count: number
+  subcategory_count: number
+}
+
+/** `GET /api/v1/categories/summary/` — counts grouped by hierarchy and menu visibility. */
+export interface CategoryStatistics {
+  total_categories: number
+  root_categories: number
+  sub_categories: number
+  menu_categories: number
+  sub_menu_categories: number
+}
+// END issue#148 block
