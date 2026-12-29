@@ -77,6 +77,30 @@ const routes = [
     name: 'track-order',
     component: () => import('@/pages/TrackOrderPage.vue')
   },
+  // ── Blog & account routes (issues #105/#107) — one delimited cluster ──
+  // BEGIN blog-account routes
+  {
+    path: '/blog',
+    name: 'blog',
+    component: () => import('@/pages/blog/BlogListPage.vue')
+  },
+  {
+    path: '/blog/:slug',
+    name: 'blog-post',
+    component: () => import('@/pages/blog/BlogPostPage.vue')
+  },
+  {
+    path: '/wishlist',
+    name: 'wishlist',
+    component: () => import('@/pages/WishlistPage.vue'),
+    meta: { requiresAuth: true }
+  },
+  {
+    path: '/verify-email',
+    name: 'verify-email',
+    component: () => import('@/pages/VerifyEmailPage.vue')
+  },
+  // END blog-account routes
   {
     path: '/profile',
     name: 'profile',
@@ -93,7 +117,18 @@ const routes = [
   },
   // ── End marketing data routes (issue#113) ─────────────────────
 
-  ...adminRoutes
+  ...adminRoutes,
+
+  // ── CMS content pages (issue #110) ────────────────────────────
+  // Catch-all registered last: every static route above (and every
+  // /admin route) keeps match precedence, CMS pages resolve by path,
+  // and anything else renders a clean 404 state.
+  {
+    path: '/:pathMatch(.*)*',
+    name: 'cms-page',
+    component: () => import('@/pages/CmsContentPage.vue')
+  }
+  // ── End CMS content pages (issue #110) ─────────────────────────
 ]
 
 const router = createRouter({

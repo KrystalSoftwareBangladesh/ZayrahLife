@@ -274,8 +274,10 @@ function mapApiProduct(
 ): StorefrontProduct {
   const extras = product as ProductList & ProductCatalogExtras
   const categoryRef = extras.categories?.[0] ?? null
-  const categoryName = (typeof product.category === 'string' && product.category) ||
-    categoryRef?.name || 'Uncategorized'
+  // The embedded ref wins the display name as well as the slug/id; the legacy
+  // name string is only the fallback for rows without a ref.
+  const categoryName = categoryRef?.name ||
+    (typeof product.category === 'string' && product.category) || 'Uncategorized'
   const category = categoryRef?.slug || slugify(categoryName) || 'uncategorized'
 
   // `current_selling_price` is the regular price; `price`/`effective_price` is

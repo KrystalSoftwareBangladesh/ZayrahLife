@@ -3,6 +3,8 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useProductStore } from '@/stores/products'
 import { useCartStore } from '@/stores/cart'
+import { useAuthStore } from '@/stores/auth'
+import { useWishlistStore } from '@/stores/wishlist'
 import { useProductVariants } from '@/composables/useProductVariants'
 import BaseButton from '@/components/common/BaseButton.vue'
 import PriceDisplay from '@/components/common/PriceDisplay.vue'
@@ -73,6 +75,23 @@ watch(productStore.products, () => {
 })
 
 const productId = computed(() => product.value?.id ?? (Array.isArray(route.params.id) ? route.params.id[0] : route.params.id))
+
+// ── Wishlist toggle (issue #107) ────────────────────────────────
+const authStore = useAuthStore()
+const wishlistStore = useWishlistStore()
+void wishlistStore.ensureLoaded()
+
+const isWishlisted = computed(() => wishlistStore.isWishlisted(Number(productId.value)))
+const isWishlistToggling = computed(() => wishlistStore.toggling === Number(productId.value))
+
+const toggleWishlist = () => {
+  if (!authStore.isAuthenticated) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  void wishlistStore.toggle({ id: Number(productId.value) })
+}
+// ── End wishlist toggle ─────────────────────────────────────────
 
 const navigateToCategory = () => {
   if (product.value?.category) {
@@ -235,6 +254,27 @@ const isSizeAvailable = (size: string) => {
             >
               Buy Now
             </BaseButton>
+            <!-- Wishlist toggle (issue #107). -->
+            <button
+              type="button"
+              class="flex-1 inline-flex items-center justify-center gap-2 px-6 py-3 text-lg font-medium rounded-lg border-2 transition-colors disabled:opacity-60"
+              :class="isWishlisted
+                ? 'border-red-500 text-red-500 bg-red-50'
+                : 'border-gray-300 text-gray-700 hover:border-red-500 hover:text-red-500'"
+              :disabled="isWishlistToggling"
+              :aria-pressed="isWishlisted"
+              @click="toggleWishlist"
+            >
+              <svg class="w-5 h-5" :fill="isWishlisted ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
+                <path
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="2"
+                  d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+                />
+              </svg>
+              {{ isWishlisted ? 'Saved' : 'Wishlist' }}
+            </button>
           </div>
         </div>
       </div>

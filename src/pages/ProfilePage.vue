@@ -370,6 +370,14 @@ const submitPasswordChange = async () => {
             <p class="mt-2 text-sm text-gray-500">
               Verification happens through a link sent to your email address.
             </p>
+            <!-- BEGIN blog-account verify-email link (issue #107) -->
+            <p class="mt-2 text-sm text-gray-500">
+              Already have a verification link?
+              <RouterLink :to="{ name: 'verify-email' }" class="text-primary-600 hover:text-primary-700 font-medium">
+                Open the verification page
+              </RouterLink>
+            </p>
+            <!-- END blog-account verify-email link -->
             <div class="mt-3">
               <BaseButton size="sm" :loading="emailSending" @click="sendEmailVerification">
                 Send verification

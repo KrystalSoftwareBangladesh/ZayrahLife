@@ -97,6 +97,19 @@ const adminRoutes = [
         name: 'admin-campaigns',
         component: () => import('@/admin/pages/AdminCampaignsPage.vue')
       },
+      // ── Blog routes (issue #106) — one delimited cluster ──
+      // BEGIN blog-account admin routes
+      {
+        path: 'blog',
+        name: 'admin-blog',
+        component: () => import('@/admin/pages/AdminBlogPage.vue')
+      },
+      {
+        path: 'blog/tags',
+        name: 'admin-blog-tags',
+        component: () => import('@/admin/pages/AdminBlogTagsPage.vue')
+      },
+      // END blog-account admin routes
       {
         path: 'tasks',
         name: 'admin-tasks',
@@ -162,8 +175,34 @@ const adminRoutes = [
         path: 'notifications',
         name: 'admin-notifications',
         component: () => import('@/admin/pages/AdminNotificationsPage.vue')
-      }
+      },
       // ── End company settings & order notifications routes (issue#114) ─
+      // ── CMS admin (issues #112, #115) ────────────────────────
+      {
+        path: 'cms',
+        redirect: '/admin/cms/pages'
+      },
+      {
+        path: 'cms/pages',
+        name: 'admin-cms-pages',
+        component: () => import('@/admin/pages/AdminCmsPagesPage.vue')
+      },
+      {
+        path: 'cms/media',
+        name: 'admin-cms-media',
+        component: () => import('@/admin/pages/AdminCmsMediaPage.vue')
+      },
+      {
+        path: 'cms/navigation',
+        name: 'admin-cms-navigation',
+        component: () => import('@/admin/pages/AdminCmsNavigationPage.vue')
+      },
+      {
+        path: 'cms/redirects',
+        name: 'admin-cms-redirects',
+        component: () => import('@/admin/pages/AdminCmsRedirectsPage.vue')
+      }
+      // ── End CMS admin (issues #112, #115) ────────────────────
     ]
   }
 ]
