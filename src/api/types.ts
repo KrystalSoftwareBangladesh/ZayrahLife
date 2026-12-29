@@ -3749,3 +3749,427 @@ export interface AdminUserProfile extends UserProfile {
   is_superadmin?: boolean
 }
 // END issue#123 block
+
+// ── Content security admin (issue#135) ─────────────────────────
+// BEGIN issue#135 block
+// One delimited block for the content-security admin suite —
+// src/api/contentSecurity.ts, src/stores/admin/contentSecurity*.ts and
+// the admin page built on them. Every shape mirrors the backend's
+// content_security_api serializers (which split list, detail and
+// create/update representations per rule family).
+
+/** Rule classification shared by all seven detection-rule families. */
+export type ContentSecurityRuleCategory =
+  | 'GAMBLING'
+  | 'ADULT'
+  | 'DRUG'
+  | 'MALWARE'
+  | 'SCAM'
+  | 'SPAM'
+  | 'PHISHING'
+  | 'REDIRECT'
+  | 'INJECTION'
+  | 'OBFUSCATION'
+  | 'HIDDEN_CONTENT'
+
+export type ContentSecurityRuleSeverity = 'INFO' | 'LOW' | 'MEDIUM' | 'HIGH' | 'CRITICAL'
+
+export type KeywordRuleMatchType = 'WORD' | 'SUBSTRING'
+export type DomainRuleMatchType = 'EXACT' | 'SUBDOMAIN'
+export type HtmlAttributePatternType = 'ATTRIBUTE' | 'SCHEME'
+export type RedirectMechanismType = 'JAVASCRIPT' | 'META_REFRESH'
+export type ObfuscationIndicator = 'HTML_ENTITY' | 'PERCENT_ENCODING' | 'JS_ESCAPE' | 'BASE64'
+
+export type ContentScanContentType = 'PRODUCT' | 'CATEGORY'
+export type ContentScanType = 'OBJECT' | 'CONTENT_TYPE' | 'ALL'
+export type ContentScanStatus = 'CLEAN' | 'LOW_RISK' | 'REVIEW' | 'HIGH_RISK' | 'CRITICAL'
+export type ContentScanDetector =
+  | 'KEYWORD'
+  | 'DOMAIN'
+  | 'HTML_TAG'
+  | 'HTML_ATTRIBUTE'
+  | 'REDIRECT'
+  | 'HIDDEN_CONTENT'
+  | 'OBFUSCATION'
+
+/**
+ * Human review state of a finding:
+ * PENDING -> FALSE_POSITIVE (terminal), PENDING -> CONFIRMED -> RESOLVED
+ * (terminal). Every other transition is refused (400).
+ */
+export type ContentFindingReviewStatus = 'PENDING' | 'FALSE_POSITIVE' | 'CONFIRMED' | 'RESOLVED'
+
+/** The seven detection-rule families, keyed to their API path segments. */
+export type ContentSecurityRuleFamily =
+  | 'keyword'
+  | 'domain'
+  | 'hidden-content'
+  | 'obfuscation'
+  | 'redirect'
+  | 'html-tag'
+  | 'html-attribute'
+
+/** Fields every rule list row carries (`BaseRuleListSerializer`). */
+export interface ContentSecurityRuleRowBase {
+  id: number
+  category: ContentSecurityRuleCategory
+  severity: ContentSecurityRuleSeverity
+  is_enabled: boolean
+  is_active: boolean
+  created_at: string
+}
+
+/** Fields every rule detail carries (`BaseRuleDetailSerializer`). */
+export interface ContentSecurityRuleDetailBase extends ContentSecurityRuleRowBase {
+  description: string
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+/** Fields every rule create/update payload carries. */
+export interface ContentSecurityRuleWriteBase {
+  category: ContentSecurityRuleCategory
+  severity: ContentSecurityRuleSeverity
+  is_enabled: boolean
+  description: string
+}
+
+// ── Keyword rules ──────────────────────────────────────────────
+export interface KeywordRuleRow extends ContentSecurityRuleRowBase {
+  keyword: string
+  match_type: KeywordRuleMatchType
+}
+
+export interface KeywordRuleDetail extends ContentSecurityRuleDetailBase {
+  keyword: string
+  match_type: KeywordRuleMatchType
+}
+
+export interface KeywordRuleWrite extends ContentSecurityRuleWriteBase {
+  keyword: string
+  match_type: KeywordRuleMatchType
+}
+
+export interface KeywordRuleListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  ordering?: string
+  category?: ContentSecurityRuleCategory
+  severity?: ContentSecurityRuleSeverity
+  is_enabled?: boolean
+  is_active?: boolean
+  match_type?: KeywordRuleMatchType
+}
+
+// ── Domain rules ───────────────────────────────────────────────
+export interface DomainRuleRow extends ContentSecurityRuleRowBase {
+  domain: string
+  match_type: DomainRuleMatchType
+}
+
+export interface DomainRuleDetail extends ContentSecurityRuleDetailBase {
+  domain: string
+  match_type: DomainRuleMatchType
+}
+
+export interface DomainRuleWrite extends ContentSecurityRuleWriteBase {
+  domain: string
+  match_type: DomainRuleMatchType
+}
+
+export interface DomainRuleListParams extends Omit<KeywordRuleListParams, 'match_type'> {
+  match_type?: DomainRuleMatchType
+}
+
+// ── Hidden-content rules ───────────────────────────────────────
+export interface HiddenContentRuleRow extends ContentSecurityRuleRowBase {
+  pattern: string
+}
+
+export interface HiddenContentRuleDetail extends ContentSecurityRuleDetailBase {
+  pattern: string
+}
+
+export interface HiddenContentRuleWrite extends ContentSecurityRuleWriteBase {
+  pattern: string
+}
+
+export type HiddenContentRuleListParams = Omit<KeywordRuleListParams, 'match_type'>
+
+// ── Obfuscation rules ──────────────────────────────────────────
+export interface ObfuscationRuleRow extends ContentSecurityRuleRowBase {
+  indicator: ObfuscationIndicator
+}
+
+export interface ObfuscationRuleDetail extends ContentSecurityRuleDetailBase {
+  indicator: ObfuscationIndicator
+  /** BASE64 rules only; other indicators ignore it. */
+  min_length: number
+}
+
+export interface ObfuscationRuleWrite extends ContentSecurityRuleWriteBase {
+  indicator: ObfuscationIndicator
+  /** BASE64 rules only; omitted otherwise. */
+  min_length?: number
+}
+
+export interface ObfuscationRuleListParams extends Omit<KeywordRuleListParams, 'match_type'> {
+  indicator?: ObfuscationIndicator
+}
+
+// ── Redirect rules ─────────────────────────────────────────────
+export interface RedirectRuleRow extends ContentSecurityRuleRowBase {
+  mechanism: string
+  mechanism_type: RedirectMechanismType
+}
+
+export interface RedirectRuleDetail extends ContentSecurityRuleDetailBase {
+  mechanism: string
+  mechanism_type: RedirectMechanismType
+}
+
+export interface RedirectRuleWrite extends ContentSecurityRuleWriteBase {
+  mechanism: string
+  mechanism_type: RedirectMechanismType
+}
+
+export interface RedirectRuleListParams extends Omit<KeywordRuleListParams, 'match_type'> {
+  mechanism_type?: RedirectMechanismType
+}
+
+// ── HTML tag rules ─────────────────────────────────────────────
+export interface HtmlTagRuleRow extends ContentSecurityRuleRowBase {
+  tag: string
+}
+
+export interface HtmlTagRuleDetail extends ContentSecurityRuleDetailBase {
+  tag: string
+}
+
+export interface HtmlTagRuleWrite extends ContentSecurityRuleWriteBase {
+  tag: string
+}
+
+export type HtmlTagRuleListParams = Omit<KeywordRuleListParams, 'match_type'>
+
+// ── HTML attribute rules ───────────────────────────────────────
+export interface HtmlAttributeRuleRow extends ContentSecurityRuleRowBase {
+  pattern: string
+  pattern_type: HtmlAttributePatternType
+}
+
+export interface HtmlAttributeRuleDetail extends ContentSecurityRuleDetailBase {
+  pattern: string
+  pattern_type: HtmlAttributePatternType
+}
+
+export interface HtmlAttributeRuleWrite extends ContentSecurityRuleWriteBase {
+  pattern: string
+  pattern_type: HtmlAttributePatternType
+}
+
+export interface HtmlAttributeRuleListParams extends Omit<KeywordRuleListParams, 'match_type'> {
+  pattern_type?: HtmlAttributePatternType
+}
+
+// ── Per-family lookup maps ─────────────────────────────────────
+export interface ContentSecurityRuleRowMap {
+  keyword: KeywordRuleRow
+  domain: DomainRuleRow
+  'hidden-content': HiddenContentRuleRow
+  obfuscation: ObfuscationRuleRow
+  redirect: RedirectRuleRow
+  'html-tag': HtmlTagRuleRow
+  'html-attribute': HtmlAttributeRuleRow
+}
+
+export interface ContentSecurityRuleDetailMap {
+  keyword: KeywordRuleDetail
+  domain: DomainRuleDetail
+  'hidden-content': HiddenContentRuleDetail
+  obfuscation: ObfuscationRuleDetail
+  redirect: RedirectRuleDetail
+  'html-tag': HtmlTagRuleDetail
+  'html-attribute': HtmlAttributeRuleDetail
+}
+
+export interface ContentSecurityRuleWriteMap {
+  keyword: KeywordRuleWrite
+  domain: DomainRuleWrite
+  'hidden-content': HiddenContentRuleWrite
+  obfuscation: ObfuscationRuleWrite
+  redirect: RedirectRuleWrite
+  'html-tag': HtmlTagRuleWrite
+  'html-attribute': HtmlAttributeRuleWrite
+}
+
+export interface ContentSecurityRuleParamsMap {
+  keyword: KeywordRuleListParams
+  domain: DomainRuleListParams
+  'hidden-content': HiddenContentRuleListParams
+  obfuscation: ObfuscationRuleListParams
+  redirect: RedirectRuleListParams
+  'html-tag': HtmlTagRuleListParams
+  'html-attribute': HtmlAttributeRuleListParams
+}
+
+/** Any rule list row, for union-typed renderers. */
+export type ContentSecurityRuleRow = ContentSecurityRuleRowMap[ContentSecurityRuleFamily]
+/** Any rule detail, for union-typed renderers. */
+export type ContentSecurityRuleDetail = ContentSecurityRuleDetailMap[ContentSecurityRuleFamily]
+/** Any rule create/update payload. */
+export type ContentSecurityRuleWrite = ContentSecurityRuleWriteMap[ContentSecurityRuleFamily]
+
+/** `GET /api/v1/content-security/detection-rules/summary/` — tab badges. */
+export interface DetectionRuleSummary {
+  keyword_rules: number
+  domain_rules: number
+  hidden_content_rules: number
+  obfuscation_rules: number
+  redirect_rules: number
+  html_attribute_rules: number
+  html_tag_rules: number
+  total: number
+}
+
+// ── Scans ──────────────────────────────────────────────────────
+/** Row of `GET /api/v1/content-security/scans/` (`ContentScanListSerializer`). */
+export interface ContentScanListRow {
+  id: number
+  content_type: ContentScanContentType
+  object_id: number
+  field_name: string
+  status: ContentScanStatus
+  risk_score: number
+  finding_count: number
+  scanner_version: string
+  scanned_at: string
+}
+
+/** `GET /api/v1/content-security/scans/{id}/` — adds the label and findings. */
+export interface ContentScanDetail {
+  id: number
+  content_type: ContentScanContentType
+  object_id: number
+  /** Name of the scanned object; empty once the object is gone. */
+  object_label: string
+  field_name: string
+  status: ContentScanStatus
+  risk_score: number
+  scanner_version: string
+  content_hash: string
+  scanned_at: string
+  created_at: string
+  updated_at: string
+  findings: ContentScanFindingDetail[]
+}
+
+/** Body of `POST /api/v1/content-security/scans/`; `scan_type` defaults to OBJECT. */
+export interface ContentScanRunRequest {
+  scan_type: ContentScanType
+  content_type?: ContentScanContentType
+  object_id?: number
+  field_names?: string[]
+}
+
+/**
+ * `201` body of `POST /api/v1/content-security/scans/`. A CONTENT_TYPE or
+ * ALL run reports counters only (`scans` stays empty).
+ */
+export interface ContentScanRunResult {
+  scanned_objects: number
+  scanned_fields: number
+  flagged_fields: number
+  total_findings: number
+  status_counts: Partial<Record<ContentScanStatus, number>>
+  scans: ContentScanListRow[]
+}
+
+export interface ContentScanListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  ordering?: string
+  content_type?: ContentScanContentType
+  object_id?: number
+  field_name?: string
+  status?: ContentScanStatus
+  scanner_version?: string
+  risk_score_min?: number
+  risk_score_max?: number
+  scanned_after?: string
+  scanned_before?: string
+}
+
+// ── Findings ───────────────────────────────────────────────────
+/** Row of `GET /api/v1/content-security/findings/` (list serializer). */
+export interface ContentScanFindingListRow {
+  id: number
+  scan: number
+  content_type: ContentScanContentType
+  object_id: number
+  field_name: string
+  detector: ContentScanDetector
+  category: ContentSecurityRuleCategory
+  severity: ContentSecurityRuleSeverity
+  rule_value: string
+  matched_value: string
+  message: string
+  review_status: ContentFindingReviewStatus
+  created_at: string
+}
+
+/** Finding detail — adds rule id, metadata and the review record. */
+export interface ContentScanFindingDetail {
+  id: number
+  scan: number
+  content_type: ContentScanContentType
+  object_id: number
+  field_name: string
+  detector: ContentScanDetector
+  rule_id_value: number | null
+  rule_value: string
+  category: ContentSecurityRuleCategory
+  severity: ContentSecurityRuleSeverity
+  matched_value: string
+  message: string
+  metadata: Record<string, unknown>
+  review_status: ContentFindingReviewStatus
+  reviewed_by: string | null
+  reviewed_at: string | null
+  review_note: string
+  created_at: string
+  updated_at: string
+}
+
+/** Body of `POST /findings/{id}/review/` — only FALSE_POSITIVE or CONFIRMED. */
+export interface ContentScanFindingReviewRequest {
+  review_status: 'FALSE_POSITIVE' | 'CONFIRMED'
+  review_note?: string
+}
+
+/** Body of `POST /findings/{id}/resolve/` — CONFIRMED findings only. */
+export interface ContentScanFindingResolveRequest {
+  review_note?: string
+}
+
+export interface ContentScanFindingListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  ordering?: string
+  scan?: number
+  detector?: ContentScanDetector
+  category?: ContentSecurityRuleCategory
+  severity?: ContentSecurityRuleSeverity
+  review_status?: ContentFindingReviewStatus
+  content_type?: ContentScanContentType
+  object_id?: number
+  field_name?: string
+  /** Parent scan status. */
+  status?: ContentScanStatus
+  rule_id?: number
+}
+// END issue#135 block
