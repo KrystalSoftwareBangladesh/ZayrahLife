@@ -200,7 +200,7 @@ const isActive = (path: string) => {
   >
     <div class="p-4 border-b border-gray-800 flex items-center gap-2">
       <RouterLink to="/admin/dashboard" class="flex items-center gap-3 min-w-0">
-        <img src="/logo.png" alt="ZayrahLife" class="h-10 w-auto brightness-200" />
+        <img src="/logo.png" alt="ZayrahLife" width="500" height="500" loading="eager" decoding="async" class="h-10 w-auto brightness-200" />
         <div v-if="!sidebarCollapsed" class="min-w-0">
           <div class="font-bold text-lg truncate">ZayrahLife</div>
           <div class="text-xs text-gray-400">Admin Panel</div>

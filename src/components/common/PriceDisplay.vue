@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { formatMoney } from '@/utils/format'
 
 type PriceDisplaySize = 'sm' | 'md' | 'lg' | 'xl'
 
@@ -7,20 +8,21 @@ const props = withDefaults(defineProps<{
   price: number
   originalPrice?: number | null
   size?: PriceDisplaySize
+  /** Overrides the active display currency symbol (see `utils/format`). */
   currency?: string
 }>(), {
   originalPrice: null,
   size: 'md',
-  currency: '৳'
+  currency: undefined
 })
 
 const formattedPrice = computed(() => {
-  return `${props.currency}${props.price.toFixed(2)}`
+  return formatMoney(props.price, { currencySymbol: props.currency })
 })
 
 const formattedOriginalPrice = computed(() => {
   if (!props.originalPrice) return null
-  return `${props.currency}${props.originalPrice.toFixed(2)}`
+  return formatMoney(props.originalPrice, { currencySymbol: props.currency })
 })
 
 const discount = computed(() => {
@@ -47,7 +49,7 @@ const discount = computed(() => {
     <span
       v-if="originalPrice"
       :class="[
-        'text-gray-400 line-through',
+        'text-gray-500 line-through',
         {
           'text-xs': size === 'sm',
           'text-sm': size === 'md',
@@ -60,7 +62,7 @@ const discount = computed(() => {
     </span>
     <span
       v-if="discount > 0"
-      class="px-2 py-0.5 text-xs font-semibold text-white bg-red-500 rounded-full"
+      class="px-2 py-0.5 text-xs font-semibold text-white bg-red-600 rounded-full"
     >
       -{{ discount }}%
     </span>

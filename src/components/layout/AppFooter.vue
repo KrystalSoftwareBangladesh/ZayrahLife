@@ -93,7 +93,10 @@ onBeforeUnmount(() => {
         <div class="col-span-1 md:col-span-2">
           <!-- Company data from the public company settings (issue #159);
                the static fallback renders until it loads or on failure. -->
-          <img :src="companyLogo" :alt="companyName" class="h-16 w-auto mb-4" />
+          <!-- The uploaded logo has unknown intrinsic ratio, so no width/height
+               attrs here (issue #179): a wrong ratio hint would shift worse than
+               the auto width does. The footer slot keeps a fixed height. -->
+          <img :src="companyLogo" :alt="companyName" loading="lazy" decoding="async" class="h-16 w-auto mb-4" />
           <p class="text-gold-400 font-semibold mb-2">{{ companyName }}</p>
           <p class="text-primary-300 mb-4 max-w-md">
             Your one-stop destination for quality products. We bring you the best selection at competitive prices.

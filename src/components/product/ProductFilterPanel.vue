@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatMoney } from '@/utils/format'
 import { ref, watch, onUnmounted } from 'vue'
 import BaseInput from '@/components/common/BaseInput.vue'
 import ProductCategoryNode from '@/components/product/ProductCategoryNode.vue'
@@ -145,7 +146,6 @@ const applyPrice = () => {
   }
 }
 
-const formatPrice = (value: number) => value.toLocaleString()
 </script>
 
 <template>
@@ -220,7 +220,7 @@ const formatPrice = (value: number) => value.toLocaleString()
         <BaseInput v-model="priceMaxText" type="number" placeholder="Max" @change="applyPrice" />
       </div>
       <p v-if="priceBounds" class="mt-2 text-xs text-gray-500">
-        ৳{{ formatPrice(priceBounds.min) }} – ৳{{ formatPrice(priceBounds.max) }} in this category
+        {{ formatMoney(priceBounds.min) }} – {{ formatMoney(priceBounds.max) }} in this category
       </p>
     </div>
 

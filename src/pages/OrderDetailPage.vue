@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useOrderStore } from '@/stores/orders'
 import type { Order } from '@/stores/orders'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
+import { returnRequestState } from '@/api/orders'
 
 const route = useRoute()
 const orderStore = useOrderStore()
@@ -52,6 +53,15 @@ const getStatusClass = (status: string) => {
 }
 
 const canCancel = () => order.value && order.value.status === 'pending'
+
+// ── Returns & exchanges (issue #177) ───────────────────────────
+// The shared API has no customer return surface (probe evidence in
+// `src/api/orders.ts`), so this is guidance only — nothing invented:
+// eligibility comes from the order status and the flow goes through
+// support with the invoice number.
+const returnState = computed(() => returnRequestState(order.value?.status ?? ''))
+const invoiceRef = computed(() => order.value?.invoiceNumber || order.value?.id || '')
+// ── End returns & exchanges ────────────────────────────────────
 
 const cancelOrder = async () => {
   if (!order.value) return
@@ -201,6 +211,29 @@ const buyAgain = async () => {
             </div>
           </div>
         </div>
+      </div>
+
+      <!-- issue #177: returns & exchanges — support-handled guidance (the
+           API exposes no customer return surface; see src/api/orders.ts). -->
+      <div class="mt-8 bg-white rounded-xl shadow-sm p-6">
+        <h2 class="font-semibold text-gray-900 mb-2">Returns & Exchanges</h2>
+        <p v-if="returnState === 'ELIGIBLE'" class="text-gray-600">
+          This order is eligible for a return or exchange under our 30-day return policy.
+          Contact our support team with your invoice number
+          <span class="font-mono font-medium text-gray-900">{{ invoiceRef }}</span>
+          and the items you would like to return.
+        </p>
+        <p v-else-if="returnState === 'ALREADY_RETURNED'" class="text-gray-600">
+          This order has been returned. Our support team processes refunds for returned
+          orders — reach out with your invoice number
+          <span class="font-mono font-medium text-gray-900">{{ invoiceRef }}</span>
+          if you have any questions.
+        </p>
+        <p v-else class="text-gray-600">
+          Returns and exchanges are available for delivered orders. If you need help with
+          this order, contact our support team with your invoice number
+          <span class="font-mono font-medium text-gray-900">{{ invoiceRef }}</span>.
+        </p>
       </div>
 
       <div class="mt-6">

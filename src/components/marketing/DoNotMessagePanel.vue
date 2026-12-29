@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate } from '@/utils/format'
 import { reactive, ref } from 'vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import type { MessageChannel } from './marketingLabels'
@@ -115,7 +116,7 @@ const addressOf = (entry: EmailDoNotMessage | SmsDoNotMessage): string =>
             <td class="px-4 py-2 text-gray-900">{{ addressOf(entry) }}</td>
             <td class="px-4 py-2 text-gray-600">{{ entry.note || '—' }}</td>
             <td class="px-4 py-2 text-gray-600">
-              {{ entry.created_at ? new Date(entry.created_at).toLocaleDateString() : '—' }}
+              {{ formatDate(entry.created_at, { fallback: '—' }) }}
             </td>
             <td class="px-4 py-2">
               <button
