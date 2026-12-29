@@ -72,6 +72,12 @@ function rowsOf<T>(payload: T[] | PaginatedResponse<T>): T[] {
   return Array.isArray(payload) ? payload : payload.results ?? []
 }
 
+/** Bare array or envelope, normalized for callers that page through rows. */
+function envelopeOf<T>(payload: T[] | PaginatedResponse<T>): PaginatedResponse<T> {
+  if (Array.isArray(payload)) return { count: payload.length, results: payload, next: null, previous: null }
+  return payload
+}
+
 /** Unauthenticated, unpermitted or missing staff route — all readable by the public list instead. */
 function isUnreadable(err: unknown): boolean {
   const status = (err as { status?: number } | null)?.status
@@ -215,12 +221,6 @@ export const cmsPublicApi = {
 }
 
 // ── Staff pages ──────────────────────────────────────────────────
-
-/** Bare array or envelope, normalized for callers that page through rows. */
-function envelopeOf<T>(payload: T[] | PaginatedResponse<T>): PaginatedResponse<T> {
-  if (Array.isArray(payload)) return { count: payload.length, results: payload, next: null, previous: null }
-  return payload
-}
 
 export const cmsPagesApi = {
   /** `GET /api/v1/cms/pages/` — drafts included; `search` is the only filter the API takes. */
@@ -396,11 +396,11 @@ export const cmsSectionTypesApi = {
 // ── Navigation (staff) ───────────────────────────────────────────
 
 export const cmsNavigationApi = {
-  async listMenus(params: CmsPagedListParams = {}): Promise<CmsNavigationMenu[]> {
+  async listMenus(params: CmsPagedListParams = {}): Promise<PaginatedResponse<CmsNavigationMenu>> {
     const payload = await http.get<CmsNavigationMenu[] | PaginatedResponse<CmsNavigationMenu>>(
       `/api/v1/cms/navigation/${buildQuery(params)}`
     )
-    return rowsOf(payload)
+    return envelopeOf(payload)
   },
 
   /** Detail carries the full item tree rows (`items` is flat, parent-linked). */
@@ -450,11 +450,11 @@ export const cmsNavigationApi = {
 // ── Media ────────────────────────────────────────────────────────
 
 export const cmsMediaApi = {
-  async listImages(params: CmsPagedListParams = {}): Promise<CmsImageListRow[]> {
+  async listImages(params: CmsPagedListParams = {}): Promise<PaginatedResponse<CmsImageListRow>> {
     const payload = await http.get<CmsImageListRow[] | PaginatedResponse<CmsImageListRow>>(
       `/api/v1/cms/media/images/${buildQuery(params)}`
     )
-    return rowsOf(payload)
+    return envelopeOf(payload)
   },
 
   async getImage(id: number): Promise<CmsImage> {
@@ -475,11 +475,11 @@ export const cmsMediaApi = {
     await http.delete<void>(`/api/v1/cms/media/images/${id}/`)
   },
 
-  async listDocuments(params: CmsPagedListParams = {}): Promise<CmsDocumentListRow[]> {
+  async listDocuments(params: CmsPagedListParams = {}): Promise<PaginatedResponse<CmsDocumentListRow>> {
     const payload = await http.get<CmsDocumentListRow[] | PaginatedResponse<CmsDocumentListRow>>(
       `/api/v1/cms/media/documents/${buildQuery(params)}`
     )
-    return rowsOf(payload)
+    return envelopeOf(payload)
   },
 
   async getDocument(id: number): Promise<CmsDocument> {
@@ -512,11 +512,11 @@ export const cmsMediaApi = {
 // ── Redirects (read-only) ────────────────────────────────────────
 
 export const cmsRedirectsApi = {
-  async list(params: CmsPagedListParams = {}): Promise<CmsRedirect[]> {
+  async list(params: CmsPagedListParams = {}): Promise<PaginatedResponse<CmsRedirect>> {
     const payload = await http.get<CmsRedirect[] | PaginatedResponse<CmsRedirect>>(
       `/api/v1/cms/redirects/${buildQuery(params)}`
     )
-    return rowsOf(payload)
+    return envelopeOf(payload)
   },
 
   async getById(id: number): Promise<CmsRedirect> {

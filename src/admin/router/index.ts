@@ -111,6 +111,21 @@ const adminRoutes = [
         path: 'cms/pages',
         name: 'admin-cms-pages',
         component: () => import('@/admin/pages/AdminCmsPagesPage.vue')
+      },
+      {
+        path: 'cms/media',
+        name: 'admin-cms-media',
+        component: () => import('@/admin/pages/AdminCmsMediaPage.vue')
+      },
+      {
+        path: 'cms/navigation',
+        name: 'admin-cms-navigation',
+        component: () => import('@/admin/pages/AdminCmsNavigationPage.vue')
+      },
+      {
+        path: 'cms/redirects',
+        name: 'admin-cms-redirects',
+        component: () => import('@/admin/pages/AdminCmsRedirectsPage.vue')
       }
       // ── End CMS admin (issues #112, #115) ────────────────────
     ]
