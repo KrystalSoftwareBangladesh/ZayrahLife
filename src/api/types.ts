@@ -549,6 +549,16 @@ export interface CustomerProfileDetail extends CustomerProfileList {
   notes: string
   is_active: boolean
   updated_at: string
+  // Issue #147 (customer 360) — rendered by the detail endpoint.
+  /** Backing auth account id (phone-verifications are keyed by user). */
+  user_id?: number
+  phone_verified?: boolean
+  /** OWNER / STAFF / CUSTOMER. */
+  role?: string
+  date_joined?: string
+  sms_marketing_opt_out?: boolean
+  sms_marketing_changed_at?: string | null
+  sms_marketing_changed_by?: 'CUSTOMER' | 'STAFF' | ''
 }
 
 export interface CustomerCreateRequest {
@@ -570,6 +580,8 @@ export interface CustomerUpdateRequest {
   facebook_profile_url?: string | null
   customer_type?: CustomerType
   notes?: string
+  /** Issue #147: staff toggle for the promotional-SMS opt-out. */
+  sms_marketing_opt_out?: boolean
 }
 
 export interface CustomerProfileDetailRequest {
@@ -4540,3 +4552,94 @@ export interface ContentScanFindingListParams {
   rule_id?: number
 }
 // END issue#135 block
+// ── Customer 360 detail tabs (issue #147) — ONE block ──────────
+// (one delimited block for the staff customer-360 surface in
+// src/api/customers.ts — summary / cart / wishlist / addresses /
+// verification / phone history / staff actions. Shapes pinned against
+// the deployed OpenAPI schema at /schema/.)
+
+/** Latest order slice of {@link CustomerSummary}. */
+export interface CustomerSummaryLastOrder {
+  id: number
+  invoice_number: string | null
+  sale_date: string
+  status: string
+}
+
+/** Response of `GET /api/v1/customers/{id}/summary/` (read-only). */
+export interface CustomerSummary {
+  customer_id: number
+  /** Money kept after returns/reversals, decimal string. */
+  net_ltv: string
+  /** Decimal string; `null` when the customer has no completed order. */
+  average_order_value: string | null
+  total_orders: number
+  cancelled_orders: number
+  delivered_orders: number
+  returned_orders: number
+  /** Returned out of delivered + returned orders, in %; `null` when n/a. */
+  return_rate: string | null
+  last_order: CustomerSummaryLastOrder | null
+}
+
+/** Slim product for the staff cart and wishlist views. */
+export interface CustomerActivityProduct {
+  id: number
+  name: string
+  slug: string
+  current_selling_price: string
+  default_image: ProductImageRef | null
+}
+
+/** One line of the customer's live cart (`GET /api/v1/customers/{id}/cart/`). */
+export interface CustomerCartItem {
+  id: number
+  product: CustomerActivityProduct
+  quantity: number
+  unit_price: string
+  line_total: string
+  added_at: string
+}
+
+/** Response of `GET /api/v1/customers/{id}/cart/` (read-only). */
+export interface CustomerCart {
+  id: number | null
+  updated_at: string | null
+  items: CustomerCartItem[]
+  total_quantity: number
+  subtotal: string
+}
+
+/** One row of `GET /api/v1/customers/{id}/wishlist/` (paginated). */
+export interface CustomerWishlistItem {
+  id: number
+  product: CustomerActivityProduct
+  added_at: string
+}
+
+/** Response of `GET /api/v1/customers/{id}/verification/`. */
+export interface CustomerVerificationFlags {
+  customer_id: number
+  email_verified: boolean
+  phone_verified: boolean
+}
+
+/** One row of `GET /api/v1/phone-verifications/?user=` — never the code. */
+export interface PhoneVerificationRecord {
+  id: number
+  user: number
+  phone: string
+  attempts: number
+  expires_at: string
+  verified_at: string | null
+  created_at: string
+  /** VERIFIED, LOCKED (too many wrong attempts), EXPIRED or PENDING. */
+  status: string
+}
+
+/** Body of `PATCH /api/v1/customers/{id}/phone/` (staff-only). */
+export interface CustomerPhoneChangeRequest {
+  /** The new phone in the stored form, e.g. +8801712345678. */
+  phone: string
+}
+// ── End customer 360 detail tabs (issue #147) ──────────────────
