@@ -1,6 +1,5 @@
 import http from './http'
 import type {
-  ApiError,
   EmailCampaign,
   EmailCampaignListParams,
   EmailCampaignPreview,
@@ -33,11 +32,8 @@ import type {
   MessageLogSummary,
   MessageSummaryPeriod,
   PaginatedResponse,
-  SendTestEmailRequest,
-  TokenRefreshResponse
+  SendTestEmailRequest
 } from './types'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://apizayrahlife.rkshaon.info'
 
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
@@ -61,68 +57,6 @@ function toFormData(data: object): FormData {
     else form.append(key, String(value))
   })
   return form
-}
-
-/**
- * A contact import can carry a CSV/.xlsx file, which needs
- * `multipart/form-data` — something the shared JSON-only client cannot send
- * and which is owned outside this feature. This mirrors its bearer-token and
- * refresh handling for the upload calls only; the JSON calls go through
- * `http` as everywhere else. (Same documented pattern as `src/api/banners.ts`,
- * to be consolidated into a shared `postForm` later.)
- */
-async function sendForm<T>(method: 'POST' | 'PATCH' | 'PUT', endpoint: string, form: FormData): Promise<T> {
-  const send = (token: string | null): Promise<globalThis.Response> =>
-    fetch(`${API_BASE_URL}${endpoint}`, {
-      method,
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form
-    })
-
-  const expired: ApiError = { message: 'Session expired', status: 401 }
-  let response = await send(localStorage.getItem('accessToken'))
-
-  if (response.status === 401) {
-    const refreshToken = localStorage.getItem('refreshToken')
-    if (!refreshToken) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-    let tokens: TokenRefreshResponse
-    try {
-      tokens = await http.post<TokenRefreshResponse>('/api/v1/auth/refresh/', { refresh: refreshToken })
-    } catch (err) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw err
-    }
-    localStorage.setItem('accessToken', tokens.access)
-    response = await send(tokens.access)
-    if (response.status === 401) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-  }
-
-  if (!response.ok) {
-    let errorData: { detail?: string; message?: string } | null = null
-    try {
-      errorData = await response.json()
-    } catch {
-      errorData = null
-    }
-    const error: ApiError = {
-      message: errorData?.detail || errorData?.message || 'Request failed',
-      status: response.status,
-      data: errorData
-    }
-    throw error
-  }
-
-  if (response.status === 204) return {} as T
-  return response.json()
 }
 
 // ── Email templates & campaigns (issue#109) ─────────────────────
@@ -220,7 +154,7 @@ export const emailContactListsApi = {
    * import report of that first batch.
    */
   async create(data: EmailContactListCreateRequest): Promise<EmailContactListCreateResult> {
-    return sendForm<EmailContactListCreateResult>('POST', '/api/v1/email-contact-lists/', toFormData(data))
+    return http.postForm<EmailContactListCreateResult>('/api/v1/email-contact-lists/', toFormData(data))
   },
 
   async remove(id: number): Promise<void> {
@@ -229,17 +163,17 @@ export const emailContactListsApi = {
 
   /** What an import would do (this batch only); saves nothing. */
   async importPreview(data: EmailContactImportPreviewRequest): Promise<EmailContactImportReport> {
-    return sendForm<EmailContactImportReport>('POST', '/api/v1/email-contact-lists/import-preview/', toFormData(data))
+    return http.postForm<EmailContactImportReport>('/api/v1/email-contact-lists/import-preview/', toFormData(data))
   },
 
   /** The same preview for adding to one list: addresses already in it are not counted again. */
   async appendPreview(id: number, data: EmailContactImportPreviewRequest): Promise<EmailContactImportReport> {
-    return sendForm<EmailContactImportReport>('POST', `/api/v1/email-contact-lists/${id}/import-preview/`, toFormData(data))
+    return http.postForm<EmailContactImportReport>(`/api/v1/email-contact-lists/${id}/import-preview/`, toFormData(data))
   },
 
   /** Appends addresses to a list; needs `consent_confirmed: true`. */
   async append(id: number, data: EmailContactImportRequest): Promise<EmailContactImportReport> {
-    return sendForm<EmailContactImportReport>('POST', `/api/v1/email-contact-lists/${id}/import/`, toFormData(data))
+    return http.postForm<EmailContactImportReport>(`/api/v1/email-contact-lists/${id}/import/`, toFormData(data))
   },
 
   /** The list's contacts, paginated; `search` covers address and name. */

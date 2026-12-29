@@ -122,7 +122,7 @@ export const useAdminCmsMediaStore = defineStore('adminCmsMedia', () => {
     }
   }
 
-  /** Multipart create; the payload is assembled by the API module's `sendForm`. */
+  /** Multipart create; the payload is assembled by the API module's `toFormData`. */
   async function createImage(data: CmsImageCreateRequest): Promise<CmsActionResult> {
     error.value = null
     try {

@@ -1,6 +1,5 @@
 import http from './http'
 import type {
-  ApiError,
   CmsAuditLogEntry,
   CmsDocument,
   CmsDocumentCreateRequest,
@@ -52,11 +51,8 @@ import type {
   CmsSectionTypeMeta,
   CmsSitemapEntry,
   CmsStaffPageListParams,
-  PaginatedResponse,
-  TokenRefreshResponse
+  PaginatedResponse
 } from './types'
-
-const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://apizayrahlife.rkshaon.info'
 
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
@@ -96,68 +92,6 @@ function toFormData(data: object): FormData {
     else form.append(key, String(value))
   })
   return form
-}
-
-/**
- * A media write needs `multipart/form-data` (the file fields are binaries),
- * which the shared JSON-only client cannot send and which is owned outside
- * this feature. This mirrors its bearer-token and refresh handling for the
- * upload calls only; the JSON calls go through `http` as everywhere else.
- * (Copied from src/api/banners.ts — a later issue consolidates it into a
- * shared `postForm`.)
- */
-async function sendForm<T>(method: 'POST' | 'PATCH' | 'PUT', endpoint: string, form: FormData): Promise<T> {
-  const send = (token: string | null): Promise<globalThis.Response> =>
-    fetch(`${API_BASE_URL}${endpoint}`, {
-      method,
-      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-      body: form
-    })
-
-  const expired: ApiError = { message: 'Session expired', status: 401 }
-  let response = await send(localStorage.getItem('accessToken'))
-
-  if (response.status === 401) {
-    const refreshToken = localStorage.getItem('refreshToken')
-    if (!refreshToken) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-    let tokens: TokenRefreshResponse
-    try {
-      tokens = await http.post<TokenRefreshResponse>('/api/v1/auth/refresh/', { refresh: refreshToken })
-    } catch (err) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw err
-    }
-    localStorage.setItem('accessToken', tokens.access)
-    response = await send(tokens.access)
-    if (response.status === 401) {
-      http.clearTokens()
-      window.dispatchEvent(new CustomEvent('auth:logout'))
-      throw expired
-    }
-  }
-
-  if (!response.ok) {
-    let errorData: { detail?: string; message?: string } | null = null
-    try {
-      errorData = await response.json()
-    } catch {
-      errorData = null
-    }
-    const error: ApiError = {
-      message: errorData?.detail || errorData?.message || 'Request failed',
-      status: response.status,
-      data: errorData
-    }
-    throw error
-  }
-
-  if (response.status === 204) return {} as T
-  return response.json()
 }
 
 // ── Public (storefront) ──────────────────────────────────────────
@@ -463,11 +397,11 @@ export const cmsMediaApi = {
 
   /** `multipart/form-data`; `image` is required, `title`/`alt_text` optional. */
   async createImage(data: CmsImageCreateRequest): Promise<CmsImage> {
-    return sendForm<CmsImage>('POST', '/api/v1/cms/media/images/', toFormData(data))
+    return http.postForm<CmsImage>('/api/v1/cms/media/images/', toFormData(data))
   },
 
   async updateImage(id: number, data: CmsImageUpdateRequest): Promise<CmsImage> {
-    return sendForm<CmsImage>('PATCH', `/api/v1/cms/media/images/${id}/`, toFormData(data))
+    return http.postForm<CmsImage>(`/api/v1/cms/media/images/${id}/`, toFormData(data), 'PATCH')
   },
 
   /** A delete refused for dependencies answers 400 with the usage in `data`. */
@@ -488,11 +422,11 @@ export const cmsMediaApi = {
 
   /** `multipart/form-data`; `file` is required. */
   async createDocument(data: CmsDocumentCreateRequest): Promise<CmsDocument> {
-    return sendForm<CmsDocument>('POST', '/api/v1/cms/media/documents/', toFormData(data))
+    return http.postForm<CmsDocument>('/api/v1/cms/media/documents/', toFormData(data))
   },
 
   async updateDocument(id: number, data: CmsDocumentUpdateRequest): Promise<CmsDocument> {
-    return sendForm<CmsDocument>('PATCH', `/api/v1/cms/media/documents/${id}/`, toFormData(data))
+    return http.postForm<CmsDocument>(`/api/v1/cms/media/documents/${id}/`, toFormData(data), 'PATCH')
   },
 
   async removeDocument(id: number): Promise<void> {
