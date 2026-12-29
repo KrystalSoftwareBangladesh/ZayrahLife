@@ -65,6 +65,41 @@ interface StorefrontCategory {
   icon: string
 }
 
+/**
+ * Sort keys accepted by the products list's `ordering` param (the
+ * backend's `ProductOrderingFilter`; unknown keys silently fall back to
+ * the default there and are rejected by {@link parseCatalogSort} here).
+ */
+export type CatalogSort =
+  | 'popularity'
+  | 'price_low'
+  | 'price_high'
+  | 'rating'
+  | 'latest'
+  | 'name_asc'
+  | 'name_desc'
+
+/** The backend's own default order (`-view_count`). */
+export const DEFAULT_CATALOG_SORT: CatalogSort = 'popularity'
+
+/** Sort select options (value → label), most useful first. */
+export const CATALOG_SORT_OPTIONS: Array<{ value: CatalogSort; label: string }> = [
+  { value: 'popularity', label: 'Popularity' },
+  { value: 'latest', label: 'Newest' },
+  { value: 'price_low', label: 'Price: Low to High' },
+  { value: 'price_high', label: 'Price: High to Low' },
+  { value: 'rating', label: 'Top Rated' },
+  { value: 'name_asc', label: 'Name: A to Z' },
+  { value: 'name_desc', label: 'Name: Z to A' }
+]
+
+/** Validates a raw `ordering` value; anything unknown is the default. */
+export function parseCatalogSort(value: string | undefined | null): CatalogSort {
+  return CATALOG_SORT_OPTIONS.some(option => option.value === value)
+    ? (value as CatalogSort)
+    : DEFAULT_CATALOG_SORT
+}
+
 /** The server-driven catalog query behind `/products`. */
 export interface CatalogQuery {
   search: string
@@ -75,6 +110,8 @@ export interface CatalogQuery {
   priceMin: number | null
   priceMax: number | null
   onSale: boolean
+  /** Server sort (`ordering`); the default stays out of the URL. */
+  sort: CatalogSort
   page: number
   pageSize: number
 }
@@ -112,6 +149,7 @@ export function defaultCatalogQuery(): CatalogQuery {
     priceMin: null,
     priceMax: null,
     onSale: false,
+    sort: DEFAULT_CATALOG_SORT,
     page: 1,
     pageSize: CATALOG_PAGE_SIZE
   }
@@ -139,8 +177,8 @@ function toIntOrNull(value: string | undefined | null): number | null {
 /**
  * Reads the URL query of `/products`. The keys mirror the API contract
  * (`search`, `categories`, `attr_<slug>`, `min_price`, `max_price`,
- * `on_sale`, `page`); the legacy `category=<slug>` key — linked from the
- * product page — is returned separately for id resolution.
+ * `on_sale`, `ordering`, `page`); the legacy `category=<slug>` key —
+ * linked from the product page — is returned separately for id resolution.
  */
 export function parseCatalogQuery(raw: LocationQuery): { query: CatalogQuery; legacyCategorySlug: string | null } {
   const query = defaultCatalogQuery()
@@ -161,6 +199,7 @@ export function parseCatalogQuery(raw: LocationQuery): { query: CatalogQuery; le
   query.priceMin = toIntOrNull(queryValues(raw, 'min_price')[0])
   query.priceMax = toIntOrNull(queryValues(raw, 'max_price')[0])
   query.onSale = ['true', '1'].includes(queryValues(raw, 'on_sale')[0] ?? '')
+  query.sort = parseCatalogSort(queryValues(raw, 'ordering')[0])
 
   const page = toIntOrNull(queryValues(raw, 'page')[0])
   query.page = page !== null && page >= 1 ? Math.floor(page) : 1
@@ -183,6 +222,7 @@ export function serializeCatalogQuery(query: CatalogQuery): LocationQuery {
   if (query.priceMin !== null) out.min_price = String(query.priceMin)
   if (query.priceMax !== null) out.max_price = String(query.priceMax)
   if (query.onSale) out.on_sale = 'true'
+  if (query.sort !== DEFAULT_CATALOG_SORT) out.ordering = query.sort
   if (query.page > 1) out.page = String(query.page)
 
   return out
@@ -409,7 +449,8 @@ export const useProductStore = defineStore('products', () => {
       on_sale: current.onSale ? true : undefined,
       min_price: current.priceMin ?? undefined,
       max_price: current.priceMax ?? undefined,
-      attributes: Object.keys(current.attributes).length > 0 ? current.attributes : undefined
+      attributes: Object.keys(current.attributes).length > 0 ? current.attributes : undefined,
+      ordering: current.sort
     }
   }
 

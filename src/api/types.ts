@@ -1105,6 +1105,12 @@ export interface CatalogProductListParams extends Omit<ProductListParams, 'categ
   max_price?: number
   campaign?: string
   attributes?: Record<string, string[]>
+  /**
+   * Server sort; one of `popularity`, `price_low`, `price_high`,
+   * `rating`, `latest`, `name_asc`, `name_desc` (issue #157). Unknown
+   * values fall back to the backend's default order.
+   */
+  ordering?: string
 }
 
 /** One selectable value of an attribute facet; `count` is disjunctive. */
@@ -4769,3 +4775,146 @@ export interface AdminChangeUserEmailRequest {
   email: string | null
 }
 // ── End users & roles admin (issue #150) ───────────────────────
+
+// ── Shipping admin (issue #153) ─────────────────────────────────
+// BEGIN issue#153 block
+// (one delimited block for the admin shipping surface —
+// src/api/shipping.ts. Zones, methods and the per-zone/method rates
+// behind the storefront's /api/v1/shipping/options/.)
+
+/** One delivery area (`/api/v1/shipping/zones/{id}/`). */
+export interface ShippingZone {
+  id: number
+  name: string
+  code: string
+  /** Detail payload only; list rows omit it. */
+  description?: string | null
+  is_default: boolean
+  is_active: boolean
+  display_order: number
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/zones/`. */
+export interface ShippingZoneRequest {
+  name: string
+  code: string
+  description?: string
+  is_default: boolean
+  is_active: boolean
+  display_order: number
+}
+
+/** One delivery method (`/api/v1/shipping/methods/{id}/`). */
+export interface ShippingMethod {
+  id: number
+  name: string
+  code: string
+  /** Detail payload only; list rows omit it. */
+  description?: string | null
+  is_active: boolean
+  display_order: number
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/methods/`. */
+export interface ShippingMethodRequest {
+  name: string
+  code: string
+  description?: string
+  is_active: boolean
+  display_order: number
+}
+
+/**
+ * One (zone, method) charge row (`/api/v1/shipping/rates/{id}/`).
+ * The backend keeps at most one active rate per zone+method and
+ * answers `400` ("An active rate for this zone and method already
+ * exists.") when a second one is created.
+ */
+export interface ShippingRate {
+  id: number
+  zone: number
+  zone_name: string
+  method: number
+  method_name: string
+  base_charge: string | number
+  free_shipping_threshold: string | number | null
+  is_active: boolean
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/rates/`. */
+export interface ShippingRateRequest {
+  zone: number
+  method: number
+  /** BDT, `>= 0`. */
+  base_charge: number
+  /** BDT, `>= 0` when set; `null` disables the free-shipping rule. */
+  free_shipping_threshold: number | null
+  is_active: boolean
+}
+
+/**
+ * List query for the three shipping collections. The viewsets expose
+ * no `search`/`ordering`/filter backends (probe: `?ordering=` is
+ * silently ignored) — lists paginate by `page`/`page_size` only, in
+ * model order (`display_order, name` for zones/methods, `zone, method`
+ * for rates). Search/sort is done client-side in the admin store.
+ */
+export interface ShippingListParams {
+  page?: number
+  page_size?: number
+}
+// END issue#153 block
+
+// ── SEO suite (issue #155) ──────────────────────────────────────
+// BEGIN issue#155 block
+// (one delimited block for the SEO surface — src/utils/seo.ts and
+// src/utils/sitemap.ts. The payload below is the public
+// GET /api/v1/seo/sitemap-urls/ response.)
+
+/** One indexable row of `GET /api/v1/seo/sitemap-urls/`. */
+export interface SitemapUrlEntry {
+  /** Backend slug; the caller turns it into a storefront URL. */
+  slug: string
+  /** W3C datetime of the last content change. */
+  lastmod: string
+}
+
+/**
+ * `GET /api/v1/seo/sitemap-urls/` (public, no auth). Active products,
+ * categories, brands and published blog posts. `brands` currently maps
+ * to no storefront route and is skipped by `sitemapPayloadToEntries`.
+ */
+export interface SitemapUrlsResponse {
+  products: SitemapUrlEntry[]
+  categories: SitemapUrlEntry[]
+  brands: SitemapUrlEntry[]
+  blogs: SitemapUrlEntry[]
+}
+// END issue#155 block
+
+// ── Company info storefront (issue #159) ────────────────────────
+// BEGIN issue#159 block
+// (one delimited block for the storefront-facing company info —
+// src/api/companySettings.ts `getPublic`.)
+
+/**
+ * `GET /api/v1/company-settings/public/` (public, no auth). The
+ * storefront-safe subset of the company singleton: never address,
+ * contact or tax — those stay staff-only on `/api/v1/company-settings/`
+ * and the footer renders its static fallback for them.
+ */
+export interface PublicCompanySettings {
+  name: string
+  website: string
+  logo_url: string | null
+}
+// END issue#159 block

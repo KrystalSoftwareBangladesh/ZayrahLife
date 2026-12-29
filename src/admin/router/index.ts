@@ -235,6 +235,14 @@ const adminRoutes = [
         component: () => import('@/admin/pages/AdminPriceWatchPage.vue')
       },
       // ── End price watch cluster ───────────────────────────────
+
+      // ── Shipping admin (issue #153) — ONE cluster ─────────────
+      {
+        path: 'shipping',
+        name: 'admin-shipping',
+        component: () => import('@/admin/pages/AdminShippingPage.vue')
+      },
+      // ── End shipping admin cluster ────────────────────────────
       // ── Users & roles admin (issue #150) — ONE cluster ─────────
       {
         path: 'users',
