@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import { wishlistApi } from '@/api/wishlist'
 import { useAuthStore } from '@/stores/auth'
+import { useCartStore } from '@/stores/cart'
 import { formatApiError } from '@/utils/apiErrors'
 import type { ProductList, WishlistItem } from '@/api/types'
 
@@ -89,9 +90,15 @@ export const useWishlistStore = defineStore('wishlist', () => {
   const error = ref<string | null>(null)
   /** Product id with a toggle in flight, for the heart spinner. */
   const toggling = ref<number | null>(null)
+  /** Wishlist row id with a move-to-cart in flight (issue #134). */
+  const moving = ref<number | null>(null)
   const authStore = useAuthStore()
+  const cartStore = useCartStore()
 
   const productIds = computed(() => new Set(items.value.map(item => item.product.id)))
+
+  /** Header badge (issue #134): how many rows the wishlist holds. */
+  const count = computed(() => items.value.length)
 
   /** Card-shaped rows for `/wishlist` (and anywhere a ProductCard renders). */
   const cards = computed(() =>
@@ -178,12 +185,44 @@ export const useWishlistStore = defineStore('wishlist', () => {
     }
   }
 
+  /**
+   * Moves one wishlist row into the cart (issue #134) through the existing
+   * cart store/API: the product is added to the cart first, then the wishlist
+   * row is removed. Running in that order means a failing removal can never
+   * lose the product — it stays in both lists and the error is surfaced.
+   * Guests carry no wishlist, so they are told to sign in first.
+   */
+  async function moveToCart(itemId: number): Promise<{ success: boolean; error?: string }> {
+    if (!authStore.isAuthenticated) {
+      return { success: false, error: 'Sign in to move wishlist items to your cart.' }
+    }
+
+    const entry = items.value.find(item => item.id === itemId)
+    if (!entry) return { success: false, error: 'This item is no longer in your wishlist.' }
+
+    if (moving.value !== null) return { success: false }
+    moving.value = itemId
+    error.value = null
+
+    try {
+      cartStore.addItem(toWishlistCardProduct(entry.product), 1)
+      return await remove(itemId)
+    } catch (err) {
+      const message = formatApiError(err, 'Failed to move the item to your cart')
+      error.value = message
+      return { success: false, error: message }
+    } finally {
+      moving.value = null
+    }
+  }
+
   function reset(): void {
     items.value = []
     loaded.value = false
     loading.value = false
     error.value = null
     toggling.value = null
+    moving.value = null
   }
 
   // The wishlist belongs to the account session: it clears on sign-out and
@@ -202,15 +241,18 @@ export const useWishlistStore = defineStore('wishlist', () => {
   return {
     items,
     cards,
+    count,
     loading,
     loaded,
     error,
     toggling,
+    moving,
     isWishlisted,
     load,
     ensureLoaded,
     toggle,
     remove,
+    moveToCart,
     reset
   }
 })
