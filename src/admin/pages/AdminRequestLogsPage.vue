@@ -3,16 +3,24 @@ import { computed, onMounted, ref, watch } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormModal from '@/components/admin/FormModal.vue'
+import FormSelect from '@/components/admin/FormSelect.vue'
+import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import {
   useAdminRequestLogStore,
   useAdminInventoryMovementStore
 } from '@/stores/admin/systemStore'
+import { useInventoryAdjustmentStore } from '@/stores/admin/inventoryAdjustmentStore'
+import { useAdminPermissions } from '@/composables/useAdminPermissions'
 import type { InventoryMovementType, RequestLog } from '@/api/types'
 
 type TabKey = 'logs' | 'movements'
 
 const logStore = useAdminRequestLogStore()
 const movementStore = useAdminInventoryMovementStore()
+const adjustmentStore = useInventoryAdjustmentStore()
+// Permission seam: posting a movement needs `add_inventorymovement`.
+const { can } = useAdminPermissions()
+const ADD_MOVEMENT_PERMISSION = 'inventory_api.add_inventorymovement'
 
 const activeTab = ref<TabKey>('logs')
 
@@ -27,6 +35,82 @@ const movementTypeFilter = ref('')
 const movementProductFilter = ref('')
 
 const showDetailModal = ref(false)
+
+// ── Stock adjustments (issue #133) ──────────────────────────────
+const showAdjustModal = ref(false)
+const confirmAdjust = ref(false)
+const adjustVariantId = ref<'' | number>('')
+const adjustQuantity = ref('')
+const adjustReferenceId = ref('')
+const adjustError = ref('')
+const adjustNotice = ref('')
+const variantSearchQuery = ref('')
+const variantSearchTimeout = ref<number | null>(null)
+
+const variantOptions = computed(() => adjustmentStore.variantOptions)
+
+const openAdjustModal = () => {
+  adjustVariantId.value = ''
+  adjustQuantity.value = ''
+  adjustReferenceId.value = ''
+  adjustError.value = ''
+  variantSearchQuery.value = ''
+  showAdjustModal.value = true
+  if (adjustmentStore.variantOptions.length === 0) void adjustmentStore.fetchVariantOptions()
+}
+
+const handleVariantSearch = () => {
+  if (variantSearchTimeout.value) clearTimeout(variantSearchTimeout.value)
+  variantSearchTimeout.value = window.setTimeout(() => {
+    void adjustmentStore.fetchVariantOptions(variantSearchQuery.value.trim() || undefined)
+  }, 400)
+}
+
+const closeAdjustModal = () => {
+  showAdjustModal.value = false
+  adjustError.value = ''
+  adjustmentStore.clearError()
+}
+
+const selectedVariantLabel = computed(() => {
+  const option = adjustmentStore.variantOptions.find(item => Number(item.value) === Number(adjustVariantId.value))
+  return option?.label ?? 'the selected variant'
+})
+
+const submitAdjust = () => {
+  const quantity = Number(adjustQuantity.value)
+  if (adjustVariantId.value === '') {
+    adjustError.value = 'Choose a product variant to adjust.'
+    return
+  }
+  if (adjustQuantity.value.trim() === '' || !Number.isInteger(quantity) || quantity === 0) {
+    adjustError.value = 'The adjustment quantity must be a non-zero whole number (negative reduces stock).'
+    return
+  }
+  adjustError.value = ''
+  confirmAdjust.value = true
+}
+
+const runAdjust = async () => {
+  if (adjustmentStore.submitting) return
+  confirmAdjust.value = false
+
+  const result = await adjustmentStore.adjustStock({
+    variantId: Number(adjustVariantId.value),
+    quantity: Number(adjustQuantity.value),
+    referenceId: adjustReferenceId.value.trim() ? Number(adjustReferenceId.value) : null
+  })
+
+  if (result.success) {
+    const quantity = Number(adjustQuantity.value)
+    adjustNotice.value = `Stock adjusted by ${quantity > 0 ? '+' : ''}${quantity} for ${selectedVariantLabel.value} (movement #${result.movement.id}).`
+    closeAdjustModal()
+    // Newest first: show the fresh movement on page 1, keeping filters.
+    void movementStore.fetchMovements({ page: 1 })
+  } else {
+    adjustError.value = result.error
+  }
+}
 
 const methodOptions = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
@@ -145,7 +229,7 @@ const jsonPreview = (value: unknown): string => {
     <div>
       <h1 class="text-2xl font-bold text-gray-900">System Tools</h1>
       <p class="text-gray-500 mt-1">
-        Read-only request log viewer and inventory movement history
+        Request log viewer, inventory movement history and manual stock adjustments
       </p>
     </div>
 
@@ -304,6 +388,9 @@ const jsonPreview = (value: unknown): string => {
 
     <!-- Inventory movements -->
     <template v-else>
+      <div v-if="adjustNotice" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
+        {{ adjustNotice }}
+      </div>
       <div v-if="movementStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
         {{ movementStore.error }}
       </div>
@@ -332,9 +419,21 @@ const jsonPreview = (value: unknown): string => {
             />
           </div>
           <div class="text-sm text-gray-500 ml-auto">
-            {{ movementStore.pagination.count }} movements · read-only
+            {{ movementStore.pagination.count }} movements
           </div>
+          <button
+            v-if="can(ADD_MOVEMENT_PERMISSION)"
+            class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
+            @click="openAdjustModal"
+          >
+            Adjust Stock
+          </button>
         </div>
+        <p class="text-xs text-gray-400 mt-2">
+          The audit trail of every stock change: purchases, sales, refunds, adjustments and opening
+          balances. Manual corrections post an ADJUSTMENT movement — stock is the sum of movements,
+          so it updates at once.
+        </p>
       </div>
 
       <DataTable
@@ -489,5 +588,74 @@ const jsonPreview = (value: unknown): string => {
         </button>
       </template>
     </FormModal>
+
+    <!-- Stock adjustment (issue #133): posts one ADJUSTMENT movement -->
+    <FormModal
+      :show="showAdjustModal"
+      title="Adjust Stock"
+      size="lg"
+      @close="closeAdjustModal"
+      @submit="submitAdjust"
+    >
+      <div class="space-y-4">
+        <p class="text-xs text-gray-400">
+          A correction posts one ADJUSTMENT movement (reference type MANUAL). Stock is the sum of
+          movements, so it changes immediately and stays in the audit trail below.
+        </p>
+
+        <FormInput
+          v-model="variantSearchQuery"
+          placeholder="Search SKU, color, size or product..."
+          @input="handleVariantSearch"
+        />
+
+        <FormSelect
+          v-model="adjustVariantId"
+          label="Product variant"
+          :options="variantOptions"
+          placeholder="Select a variant"
+          :disabled="adjustmentStore.variantsLoading"
+        />
+
+        <FormInput
+          v-model="adjustQuantity"
+          type="number"
+          label="Quantity change"
+          placeholder="e.g. -5 or 12"
+        />
+        <p class="text-xs text-gray-400 -mt-2">
+          Signed: positive adds stock, negative removes it. Must be a whole number.
+        </p>
+
+        <FormInput
+          v-model="adjustReferenceId"
+          type="number"
+          label="Reference id (optional)"
+          placeholder="Document or count-sheet id"
+        />
+
+        <p v-if="adjustError" class="text-sm text-red-600">{{ adjustError }}</p>
+      </div>
+
+      <template #actions>
+        <button
+          type="submit"
+          class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50"
+          :disabled="adjustmentStore.submitting"
+        >
+          Review Adjustment
+        </button>
+      </template>
+    </FormModal>
+
+    <ConfirmModal
+      :show="confirmAdjust"
+      title="Post Stock Adjustment"
+      :message="`Post an ADJUSTMENT movement of ${adjustQuantity} for ${selectedVariantLabel}? Stock updates immediately and the movement cannot be edited afterwards.`"
+      confirm-text="Post Adjustment"
+      variant="warning"
+      @confirm="runAdjust"
+      @cancel="confirmAdjust = false"
+    />
   </div>
 </template>
