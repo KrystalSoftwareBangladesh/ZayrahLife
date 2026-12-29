@@ -218,8 +218,16 @@ const adminRoutes = [
         path: 'cms/redirects',
         name: 'admin-cms-redirects',
         component: () => import('@/admin/pages/AdminCmsRedirectsPage.vue')
-      }
+      },
       // ── End CMS admin (issues #112, #115) ────────────────────
+
+      // ── Price watch (issues #131, #133) — ONE cluster ─────────
+      {
+        path: 'price-watch',
+        name: 'admin-price-watch',
+        component: () => import('@/admin/pages/AdminPriceWatchPage.vue')
+      }
+      // ── End price watch cluster ───────────────────────────────
     ]
   }
 ]
