@@ -106,9 +106,18 @@ export function useContactVerification() {
     }
   }
 
+  /**
+   * Re-reads only the two verification statuses. After a contact field is set
+   * (issue #161) or a verification completes in another tab, this flips the
+   * cards to the API's state without touching the SMS preference.
+   */
+  async function refreshStatuses(): Promise<void> {
+    await Promise.all([loadEmailStatus(), loadPhoneStatus()])
+  }
+
   /** Loads all three cards at once; the profile page calls this on mount. */
   async function load(): Promise<void> {
-    await Promise.all([loadEmailStatus(), loadPhoneStatus(), loadSmsPreferences()])
+    await Promise.all([refreshStatuses(), loadSmsPreferences()])
   }
 
   async function sendEmailVerification(): Promise<void> {
@@ -216,6 +225,7 @@ export function useContactVerification() {
     smsChangedByLabel,
     smsOptIn,
     load,
+    refreshStatuses,
     sendEmailVerification,
     sendPhoneCode,
     openCodeForm,

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import { useAddressStore } from '@/stores/addresses'
@@ -57,6 +57,7 @@ const {
   smsChangedByLabel,
   smsOptIn,
   load: loadContactVerification,
+  refreshStatuses: refreshContactStatuses,
   sendEmailVerification,
   sendPhoneCode,
   openCodeForm,
@@ -64,30 +65,54 @@ const {
   confirmPhoneCode
 } = useContactVerification()
 
+const onVisibilityChange = () => {
+  if (document.visibilityState === 'visible' && authStore.isAuthenticated) {
+    void refreshContactStatuses()
+  }
+}
+
 onMounted(() => {
   if (authStore.isAuthenticated) {
     void addressStore.fetchAddresses()
     void loadContactVerification()
   }
+  // Verification (especially the email link) happens outside this page; a
+  // refetch on return keeps the status cards in sync with the backend.
+  document.addEventListener('visibilitychange', onVisibilityChange)
+})
+
+onUnmounted(() => {
+  document.removeEventListener('visibilitychange', onVisibilityChange)
 })
 
 const profileForm = ref({
   firstName: '',
   middleName: '',
   lastName: '',
-  email: ''
+  email: '',
+  phone: ''
 })
+
+// The verification API is the source of truth for what the account already
+// has; PATCH /users/me/ accepts email/phone only while each one is unset, so
+// the fields below are editable exactly while these are empty.
+const emailOnFile = computed(() => user.value?.email || emailStatus.value?.email || '')
+const phoneOnFile = computed(() => phoneStatus.value?.phone || '')
 
 const initForm = () => {
   profileForm.value = {
     firstName: user.value?.firstName || '',
     middleName: user.value?.middleName || '',
     lastName: user.value?.lastName || '',
-    email: user.value?.email || ''
+    email: emailOnFile.value,
+    phone: phoneOnFile.value
   }
 }
 
 watch(user, initForm, { immediate: true })
+watch(phoneStatus, () => {
+  if (!isEditing.value) profileForm.value.phone = phoneOnFile.value
+})
 
 const startEditing = () => {
   initForm()
@@ -110,9 +135,13 @@ const saveProfile = async () => {
     last_name: profileForm.value.lastName.trim() || null
   }
 
-  // The backend accepts an email only while the account has none.
-  if (!user.value?.email && profileForm.value.email.trim()) {
+  // The backend accepts email/phone only while the account has none — mirror
+  // that rule here so a set value is never sent back as a change.
+  if (!emailOnFile.value && profileForm.value.email.trim()) {
     payload.email = profileForm.value.email.trim()
+  }
+  if (!phoneOnFile.value && profileForm.value.phone.trim()) {
+    payload.phone = profileForm.value.phone.trim()
   }
 
   const result = await authStore.updateProfile(payload)
@@ -120,6 +149,9 @@ const saveProfile = async () => {
 
   if (result.success) {
     isEditing.value = false
+    // The verification cards must show the new address and its "not
+    // verified" state right away.
+    void refreshContactStatuses()
   } else {
     saveError.value = result.error || 'Failed to update profile'
   }
@@ -309,11 +341,24 @@ const submitPasswordChange = async () => {
                 label="Email"
                 type="email"
                 placeholder="your@email.com"
-                :disabled="!!user?.email"
+                :disabled="!!emailOnFile"
+              />
+              <BaseInput
+                v-model="profileForm.phone"
+                label="Phone"
+                type="tel"
+                placeholder="Your phone number"
+                :disabled="!!phoneOnFile"
               />
             </div>
-            <p v-if="user?.email" class="text-sm text-gray-500">
+            <p v-if="emailOnFile" class="text-sm text-gray-500">
               Email is set and cannot be changed here.
+            </p>
+            <p v-if="phoneOnFile" class="text-sm text-gray-500">
+              Phone is set and cannot be changed here.
+            </p>
+            <p class="text-sm text-gray-500">
+              Email and phone can each be set once, while the account has none.
             </p>
             <p v-if="saveError" class="text-sm text-red-600">{{ saveError }}</p>
             <div class="flex gap-3 pt-4">
@@ -329,7 +374,11 @@ const submitPasswordChange = async () => {
             </div>
             <div>
               <p class="text-sm text-gray-500">Email</p>
-              <p class="font-medium text-gray-900">{{ user?.email || '-' }}</p>
+              <p class="font-medium text-gray-900">{{ emailOnFile || '-' }}</p>
+            </div>
+            <div>
+              <p class="text-sm text-gray-500">Phone</p>
+              <p class="font-medium text-gray-900">{{ phoneOnFile || '-' }}</p>
             </div>
             <div>
               <p class="text-sm text-gray-500">Username</p>
@@ -411,7 +460,7 @@ const submitPasswordChange = async () => {
           <p v-else class="text-gray-600">
             No phone number is on file for this account.
             <span class="block text-sm text-gray-500 mt-1">
-              Verification codes can't be sent until a phone number is added to your account.
+              Add one with Edit Profile above — verification codes can't be sent until the account has a phone number.
             </span>
           </p>
 
