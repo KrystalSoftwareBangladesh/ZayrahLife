@@ -126,6 +126,17 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(applySearch, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () =>
+  Boolean(searchQuery.value || cmsStore.filters.status || cmsStore.filters.archived)
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  cmsStore.filters.status = ''
+  cmsStore.filters.archived = ''
+  applySearch()
+}
+
 /** Badge status from the backend fields; "unpublished changes" is shown as its own note. */
 const badgeStatus = (page: CmsPageListRow): string => {
   const status: CmsPageStatus = statusOf(page)
@@ -318,6 +329,14 @@ const runConfirm = async () => {
             <option value="archived">Archived only</option>
           </select>
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500 ml-auto">
           {{ cmsStore.visiblePages.length }} of {{ cmsStore.totalPages }} pages
         </div>

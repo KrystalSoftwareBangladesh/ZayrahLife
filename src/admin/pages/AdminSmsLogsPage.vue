@@ -62,6 +62,27 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(applyFilters, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () =>
+  Boolean(
+    searchQuery.value ||
+    typeFilter.value ||
+    statusFilter.value.length > 0 ||
+    campaignFilter.value.trim() ||
+    providerFilter.value.trim() ||
+    periodFilter.value !== '7d'
+  )
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  typeFilter.value = ''
+  statusFilter.value = []
+  campaignFilter.value = ''
+  providerFilter.value = ''
+  periodFilter.value = '7d'
+  applyFilters()
+}
+
 const toggleStatus = (status: MessageLogStatus) => {
   const index = statusFilter.value.indexOf(status)
   if (index >= 0) statusFilter.value.splice(index, 1)
@@ -209,6 +230,14 @@ const runCheckStatus = async (row: SmsLog, event?: Event) => {
           @click="toggleStatus(option.value)"
         >
           {{ option.label }}
+        </button>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
         </button>
       </div>
     </div>

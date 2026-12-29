@@ -101,6 +101,15 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(applyFilters, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || statusFilter.value)
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  statusFilter.value = ''
+  applyFilters()
+}
+
 const formatDateTime = (value: string | null) => {
   return value
     ? new Date(value).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
@@ -324,6 +333,14 @@ const runCancel = async () => {
             </option>
           </select>
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500 ml-auto">
           {{ campaignStore.pagination.count }} campaigns
         </div>

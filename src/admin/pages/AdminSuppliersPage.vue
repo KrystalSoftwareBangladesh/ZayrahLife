@@ -154,6 +154,15 @@ const handleSearch = () => {
   }, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || paymentTypeFilter.value)
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  paymentTypeFilter.value = ''
+  fetchSupplierList(1)
+}
+
 const handleFilterChange = () => {
   fetchSupplierList(1)
 }
@@ -376,6 +385,14 @@ const handleUpdateSupplierModalSubmit = (payload: SupplierForm) => {
             @update:model-value="handleFilterChange"
           />
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500">
           {{ supplierStore.pagination.count }} suppliers
         </div>

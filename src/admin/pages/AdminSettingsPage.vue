@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, reactive, ref, watch } from 'vue'
 import FormInput from '@/components/admin/FormInput.vue'
+import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useSettingsStore } from '@/stores/admin/settingsStore'
 import type { CompanySettingsRequest } from '@/api/types'
 
@@ -19,6 +20,7 @@ const form = reactive({
 const formError = ref('')
 const notice = ref('')
 const logoFile = ref<File | null>(null)
+const removeLogoConfirmOpen = ref(false)
 
 const fillForm = () => {
   const settings = settingsStore.settings
@@ -80,6 +82,7 @@ const uploadLogo = async () => {
 }
 
 const removeLogo = async () => {
+  removeLogoConfirmOpen.value = false
   formError.value = ''
   notice.value = ''
   const result = await settingsStore.removeLogo()
@@ -178,7 +181,7 @@ const formatDateTime = (value: string | null | undefined) => {
             <button
               class="px-4 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-60"
               :disabled="settingsStore.saving || !settingsStore.settings?.logo_url"
-              @click="removeLogo"
+              @click="removeLogoConfirmOpen = true"
             >
               Remove
             </button>
@@ -229,5 +232,14 @@ const formatDateTime = (value: string | null | undefined) => {
         </div>
       </div>
     </div>
+
+    <ConfirmModal
+      :show="removeLogoConfirmOpen"
+      title="Remove Logo"
+      message="Remove the company logo from the storefront and printed documents?"
+      confirm-text="Remove"
+      @confirm="removeLogo"
+      @cancel="removeLogoConfirmOpen = false"
+    />
   </div>
 </template>
