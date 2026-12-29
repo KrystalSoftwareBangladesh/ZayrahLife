@@ -18,6 +18,27 @@ const menuItems = [
   { name: 'Reviews', path: '/admin/reviews', icon: 'M11.049 2.927c.3-.921 1.603-.921 1.902 0l1.07 3.292a1 1 0 00.95.69h3.462c.969 0 1.371 1.24.588 1.81l-2.8 2.034a1 1 0 00-.364 1.118l1.07 3.292c.3.921-.755 1.688-1.54 1.118l-2.8-2.034a1 1 0 00-1.175 0l-2.8 2.034c-.784.57-1.838-.197-1.539-1.118l1.07-3.292a1 1 0 00-.364-1.118L2.98 8.72c-.783-.57-.38-1.81.588-1.81h3.461a1 1 0 00.951-.69l1.07-3.292z' },
   { name: 'Product Questions', path: '/admin/product-questions', icon: 'M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
   { name: 'Campaigns', path: '/admin/campaigns', icon: 'M11 3.055A9.001 9.001 0 1020.945 13H11V3.055z M20.488 9H15V3.512A9.025 9.025 0 0120.488 9z' },
+  // ── Email marketing nav (issue#109) ────────────────────────────
+  { name: 'Email Templates', path: '/admin/email/templates', icon: 'M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z' },
+  { name: 'Email Campaigns', path: '/admin/email/campaigns', icon: 'M11 19a8 8 0 100-16 8 8 0 000 16zm1-8v6m-3-3h6' },
+  // ── End email marketing nav (issue#109) ────────────────────────
+
+  // ── SMS marketing nav (issue#111) ──────────────────────────────
+  { name: 'SMS Templates', path: '/admin/sms/templates', icon: 'M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8-1.38 0-2.67-.32-3.83-.89L3 21l1.32-4.16C3.5 15.5 3 13.82 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
+  { name: 'SMS Campaigns', path: '/admin/sms/campaigns', icon: 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8' },
+  // ── End SMS marketing nav (issue#111) ──────────────────────────
+
+  // ── Marketing data nav (issue#113) ─────────────────────────────
+  { name: 'Email Contacts', path: '/admin/email/contacts', icon: 'M17 20h5v-1a4 4 0 00-5.9-3.5M17 20H7m10 0v-1c0-.7-.1-1.4-.3-2M7 20H2v-1a4 4 0 015.9-3.5M7 20v-1c0-.7.1-1.4.3-2m0 0a5 5 0 119.4 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+  { name: 'Email Logs', path: '/admin/email/logs', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.6a2 2 0 011.4.6l3.4 3.4a2 2 0 01.6 1.4V19a2 2 0 01-2 2z' },
+  { name: 'SMS Contacts', path: '/admin/sms/contacts', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
+  { name: 'SMS Logs', path: '/admin/sms/logs', icon: 'M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8-1.38 0-2.67-.32-3.83-.89L3 21l1.32-4.16C3.5 15.5 3 13.82 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
+  // ── End marketing data nav (issue#113) ─────────────────────────
+
+  // ── Company settings & order notifications nav (issue#114) ────
+  { name: 'Order Notifications', path: '/admin/notifications', icon: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9' },
+  { name: 'Settings', path: '/admin/settings', icon: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z' },
+  // ── End company settings & order notifications nav (issue#114) ─
   // ── CMS admin nav (issues #112, #115) ──────────────────────────
   { name: 'CMS Pages', path: '/admin/cms/pages', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.6a2 2 0 011.4.6l3.4 3.4a2 2 0 01.6 1.4V19a2 2 0 01-2 2z' },
   { name: 'CMS Media', path: '/admin/cms/media', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },

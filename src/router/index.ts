@@ -107,6 +107,16 @@ const routes = [
     component: () => import('@/pages/ProfilePage.vue'),
     meta: { requiresAuth: true }
   },
+
+  // ── Marketing data routes (issue#113) ─────────────────────────
+  {
+    // The campaign email's unsubscribe link; works signed-out.
+    path: '/unsubscribe',
+    name: 'unsubscribe',
+    component: () => import('@/pages/UnsubscribePage.vue')
+  },
+  // ── End marketing data routes (issue#113) ─────────────────────
+
   ...adminRoutes,
 
   // ── CMS content pages (issue #110) ────────────────────────────

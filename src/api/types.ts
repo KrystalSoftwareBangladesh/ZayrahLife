@@ -2746,3 +2746,699 @@ export interface EmailVerificationConfirmRequest {
   token: string
 }
 // END issue#107 verify-email block
+
+// ── Email marketing admin (issue#109) ───────────────────────────
+// One delimited block per marketing topic: the shared message-campaign
+// primitives live here, and the SMS block (issue#111) and the marketing
+// data block (issue#113) build on them.
+
+/** `audience_type` of a message campaign: all customers, picked customers, or imported lists only. */
+export type MessageAudienceType = 'ALL' | 'SELECTED' | 'NONE'
+
+/** Campaign lifecycle as the backend reports it; never derived in the UI. */
+export type MessageCampaignStatus = 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'COMPLETED' | 'CANCELLED'
+
+/** Message log status codes: 1 Pending, 2 Processing, 3 Sent, 4 Failed. */
+export type MessageLogStatus = 1 | 2 | 3 | 4
+
+/** Summary window: `today` (since local midnight), `7d` (default), `30d` or `all`. */
+export type MessageSummaryPeriod = 'today' | '7d' | '30d' | 'all'
+
+/** Per-campaign send progress, summed from its recipient rows. */
+export interface MessageCampaignProgress {
+  pending: number
+  in_progress: number
+  sent: number
+  failed: number
+  skipped: number
+  cancelled: number
+}
+
+export interface EmailTemplate {
+  id: number
+  name: string
+  subject: string
+  body: string
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Create needs all three; the update is a partial of it. */
+export interface EmailTemplateRequest {
+  name: string
+  subject: string
+  body: string
+}
+
+export type EmailTemplateUpdateRequest = Partial<EmailTemplateRequest>
+
+/** `POST /api/v1/email-templates/preview/`: render for a sample customer, send nothing. */
+export interface EmailTemplatePreviewRequest {
+  subject: string
+  body: string
+  first_name?: string
+  full_name?: string
+}
+
+export interface EmailTemplatePreview {
+  subject: string
+  body: string
+}
+
+export interface EmailTemplateListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+/** Why an address was kept out of the audience. */
+export type EmailSkipReason =
+  | 'OPTED_OUT'
+  | 'INACTIVE'
+  | 'NO_EMAIL'
+  | 'INVALID_EMAIL'
+  | 'DUPLICATE'
+  | 'DO_NOT_MESSAGE'
+
+export interface EmailCampaign {
+  id: number
+  name: string
+  /** Email template id; `null` when the subject/body were written by hand. */
+  template: number | null
+  subject: string
+  body: string
+  audience_type: MessageAudienceType
+  /** Customer profile ids (`audience_type: 'SELECTED'`). */
+  customers: number[]
+  /** Imported contact-list ids. */
+  contact_lists: number[]
+  status: MessageCampaignStatus
+  scheduled_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  total_recipients: number
+  /** Customers left out of the audience, by reason. */
+  skipped: Partial<Record<EmailSkipReason, number>>
+  progress: MessageCampaignProgress
+  /** The dispatcher is overdue (Beat or the worker is probably stopped). */
+  stalled: boolean
+  overdue_seconds: number | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Only `name` is required: write a subject and body, or choose a template. */
+export interface EmailCampaignRequest {
+  name: string
+  template?: number | null
+  subject?: string
+  body?: string
+  audience_type?: MessageAudienceType
+  customers?: number[]
+  contact_lists?: number[]
+}
+
+export type EmailCampaignUpdateRequest = Partial<EmailCampaignRequest>
+
+export interface EmailCampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: MessageCampaignStatus
+  audience_type?: MessageAudienceType
+  ordering?: string
+}
+
+/** A rendered sample of the campaign text, as the preview shows it. */
+export interface EmailCampaignSample {
+  email: string
+  subject: string
+  body: string
+}
+
+/** `GET /api/v1/email-campaigns/{id}/preview/`: who would get it now; sends nothing. */
+export interface EmailCampaignPreview {
+  recipients: number
+  from_customers: number
+  from_lists: number
+  skipped: Partial<Record<EmailSkipReason, number>>
+  skipped_total: number
+  samples: EmailCampaignSample[]
+  warnings: string[]
+}
+
+/** Omit `scheduled_at` to send now; a naive time is read in the campaign timezone. */
+export interface EmailCampaignSendRequest {
+  scheduled_at?: string | null
+}
+
+/** The campaign after `send/`; the action adds `warnings`. */
+export type EmailCampaignSendResult = EmailCampaign & { warnings?: string[] }
+
+export interface EmailCampaignTestSendRequest {
+  email: string
+}
+
+export interface EmailCampaignMessages {
+  total: number
+  in_progress: number
+  sent: number
+  failed: number
+  failure_rate: number | null
+}
+
+/** `GET /api/v1/email-campaigns/summary/` for the summary cards. */
+export interface EmailCampaignSummary {
+  period: string
+  total: number
+  by_status: Partial<Record<MessageCampaignStatus, number>>
+  next_scheduled_at: string | null
+  /** Campaigns whose dispatcher is overdue. */
+  stalled: number
+  messages: EmailCampaignMessages
+}
+// ── End email marketing admin (issue#109) ───────────────────────
+
+// ── SMS marketing admin (issue#111) ─────────────────────────────
+// Typed up front with the shared marketing components (issue#109), which
+// render both channels; the SMS API/store/page surface lands with issue#111.
+
+/** Masked (sender ID) or non-masked (the gateway's own number). */
+export type SmsSenderType = 'MASKED' | 'NON_MASKED'
+
+/** How the gateway counts a message: characters, encoding and linked parts. */
+export interface SmsSize {
+  characters: number
+  /** `GSM-7` or `Unicode`. */
+  encoding: string
+  parts: number
+}
+
+/** Why a number was kept out of the audience. */
+export type SmsSkipReason =
+  | 'OPTED_OUT'
+  | 'INACTIVE'
+  | 'NO_PHONE'
+  | 'INVALID_PHONE'
+  | 'DUPLICATE'
+  | 'DO_NOT_MESSAGE'
+
+export interface SmsTemplate {
+  id: number
+  name: string
+  body: string
+  /** SMS size of the body rendered for a customer without a name. */
+  size: SmsSize
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface SmsTemplateRequest {
+  name: string
+  body: string
+}
+
+export type SmsTemplateUpdateRequest = Partial<SmsTemplateRequest>
+
+/** `POST /api/v1/sms-templates/preview/`: render for a sample customer, send nothing. */
+export interface SmsTemplatePreviewRequest {
+  body: string
+  first_name?: string
+  full_name?: string
+}
+
+/** The rendered message plus its size. */
+export interface SmsTemplatePreview extends SmsSize {
+  message: string
+}
+
+export interface SmsTemplateListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+export interface SmsCampaign {
+  id: number
+  name: string
+  /** SMS template id; `null` when the message was written by hand. */
+  template: number | null
+  message: string
+  sender_type: SmsSenderType
+  audience_type: MessageAudienceType
+  /** Customer profile ids (`audience_type: 'SELECTED'`). */
+  customers: number[]
+  /** Imported contact-list ids. */
+  contact_lists: number[]
+  status: MessageCampaignStatus
+  scheduled_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  total_recipients: number
+  /** Customers left out of the audience, by reason. */
+  skipped: Partial<Record<SmsSkipReason, number>>
+  progress: MessageCampaignProgress
+  /** SMS size of the message for a customer without a name. */
+  size: SmsSize
+  /** The dispatcher is overdue (Beat or the worker is probably stopped). */
+  stalled: boolean
+  overdue_seconds: number | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Only `name` is required: write a message, or choose a template. */
+export interface SmsCampaignRequest {
+  name: string
+  template?: number | null
+  message?: string
+  sender_type?: SmsSenderType
+  audience_type?: MessageAudienceType
+  customers?: number[]
+  contact_lists?: number[]
+}
+
+export type SmsCampaignUpdateRequest = Partial<SmsCampaignRequest>
+
+export interface SmsCampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: MessageCampaignStatus
+  audience_type?: MessageAudienceType
+  ordering?: string
+}
+
+/** A rendered sample of the message, with its size, as the preview shows it. */
+export interface SmsCampaignSample extends SmsSize {
+  phone: string
+  message: string
+}
+
+/** `GET /api/v1/sms-campaigns/{id}/preview/`: who would get it now; sends nothing. */
+export interface SmsCampaignPreview {
+  recipients: number
+  from_customers: number
+  from_lists: number
+  skipped: Partial<Record<SmsSkipReason, number>>
+  skipped_total: number
+  /** Total SMS parts the send would take. */
+  total_parts: number
+  samples: SmsCampaignSample[]
+  warnings: string[]
+}
+
+/** Omit `scheduled_at` to send now; a naive time is read in the campaign timezone. */
+export interface SmsCampaignSendRequest {
+  scheduled_at?: string | null
+}
+
+/** The campaign after `send/`; the action adds `warnings`. */
+export type SmsCampaignSendResult = SmsCampaign & { warnings?: string[] }
+
+export interface SmsCampaignTestSendRequest {
+  phone: string
+}
+
+export interface SmsCampaignMessages {
+  total: number
+  in_progress: number
+  sent: number
+  failed: number
+  failure_rate: number | null
+}
+
+/** `GET /api/v1/sms-campaigns/summary/` for the summary cards. */
+export interface SmsCampaignSummary {
+  period: string
+  total: number
+  by_status: Partial<Record<MessageCampaignStatus, number>>
+  next_scheduled_at: string | null
+  /** Campaigns whose dispatcher is overdue. */
+  stalled: number
+  messages: SmsCampaignMessages
+}
+// ── End SMS marketing admin (issue#111) ──────────────────────────
+
+// ── Marketing data: contact lists, do-not-message, logs (issue#113) ─
+// One delimited block for the shared marketing-data surface of both
+// channels (imported contact lists, do-not-message entries, message logs
+// and the storefront unsubscribe link).
+
+export type EmailType =
+  | 'WELCOME'
+  | 'EMAIL_VERIFICATION'
+  | 'PASSWORD_RESET'
+  | 'PASSWORD_CHANGED'
+  | 'ORDER_CONFIRMATION'
+  | 'ORDER_CANCELLED'
+  | 'ORDER_SHIPPED'
+  | 'ORDER_PLACED_NOTIFICATION'
+  | 'ORDER_CANCELLED_NOTIFICATION'
+  | 'CAMPAIGN'
+  | 'TEST'
+
+export type SmsType = 'TEST' | 'PHONE_VERIFICATION' | 'WELCOME' | 'CAMPAIGN'
+
+/** Imported contact list; the SMS list row is the same shape. */
+export interface EmailContactList {
+  id: number
+  name: string
+  /** Where the addresses came from, e.g. an event sign-up. */
+  source: string
+  consent_confirmed: boolean
+  contact_count: number
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+export type SmsContactList = EmailContactList
+
+/** A row of an imported email list. */
+export interface EmailContact {
+  id: number
+  email: string
+  name: string
+}
+
+/** A row of an imported SMS list, with its recorded consent. */
+export interface SmsContact {
+  id: number
+  phone: string
+  name: string
+  consent_source: string
+  consent_confirmed_by: number | null
+  consent_confirmed_at: string | null
+}
+
+/** One bad line of an import, with its row number. */
+export interface MessageImportInvalidRow {
+  row: number
+  value: string
+  reason: string
+}
+
+export interface EmailContactImportReport {
+  total_rows: number
+  valid: number
+  /** Rows that would be added. */
+  to_add: number
+  duplicates_in_file: number
+  already_in_list: number
+  do_not_message: number
+  already_customers: number
+  invalid: number
+  invalid_rows: MessageImportInvalidRow[]
+  /** The first few addresses that would be added. */
+  samples: Array<{ email: string; name: string }>
+}
+
+/** Same report as email, plus how many numbers needed a leading 0 restored. */
+export interface SmsContactImportReport {
+  total_rows: number
+  valid: number
+  to_add: number
+  duplicates_in_file: number
+  leading_zero_added: number
+  already_in_list: number
+  do_not_message: number
+  already_customers: number
+  invalid: number
+  invalid_rows: MessageImportInvalidRow[]
+  samples: Array<{ phone: string; name: string }>
+}
+
+/** The addresses/numbers to import: an uploaded CSV/.xlsx `file` or pasted `text`. */
+export interface EmailContactImportPreviewRequest {
+  text?: string
+  file?: File
+}
+
+export interface EmailContactImportRequest extends EmailContactImportPreviewRequest {
+  /** Importing needs this confirmed. */
+  consent_confirmed: boolean
+}
+
+/** Creating a list imports its first addresses in the same call. */
+export interface EmailContactListCreateRequest extends EmailContactImportRequest {
+  name: string
+  source?: string
+}
+
+export interface SmsContactImportPreviewRequest {
+  text?: string
+  file?: File
+  /** Retry a number that is invalid as written with the leading 0 a spreadsheet may have removed. */
+  add_leading_zero?: boolean
+}
+
+export interface SmsContactImportRequest extends SmsContactImportPreviewRequest {
+  /** Importing needs this confirmed. */
+  consent_confirmed: boolean
+}
+
+export interface SmsContactListCreateRequest extends SmsContactImportRequest {
+  name: string
+  source?: string
+}
+
+/** Appending to an existing list; `source` becomes the consent source of the added contacts. */
+export interface SmsContactAppendRequest extends SmsContactImportRequest {
+  source?: string
+}
+
+/** Creating a list answers with its row plus the import report of its first batch. */
+export type EmailContactListCreateResult = EmailContactList & { import: EmailContactImportReport }
+export type SmsContactListCreateResult = SmsContactList & { import: SmsContactImportReport }
+
+export interface EmailContactListSummary {
+  lists: number
+  contacts: number
+}
+
+export type SmsContactListSummary = EmailContactListSummary
+
+/** An address that never gets promotional email (transactional email is unaffected). */
+export interface EmailDoNotMessage {
+  id: number
+  email: string
+  note: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface EmailDoNotMessageRequest {
+  email: string
+  note?: string
+}
+
+/** A number that never gets promotional SMS. */
+export interface SmsDoNotMessage {
+  id: number
+  phone: string
+  note: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface SmsDoNotMessageRequest {
+  phone: string
+  note?: string
+}
+
+export interface MessageDoNotMessageSummary {
+  /** Addresses/numbers on the do-not-message list. */
+  blocked: number
+  /** Active customers who opted out of promotional messages. */
+  customers_opted_out: number
+}
+
+/** One row of the email message log (read-only). */
+export interface EmailLog {
+  id: number
+  email_type: EmailType
+  email_type_label: string
+  status: MessageLogStatus
+  status_label: string
+  recipient: string
+  sender: string
+  subject: string
+  provider: string
+  provider_message_id: string
+  error_message: string
+  sent_at: string | null
+  related_user: number | null
+  /** Email campaign id when the message belongs to one. */
+  campaign: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** One row of the SMS message log (read-only). */
+export interface SmsLog {
+  id: number
+  sms_type: SmsType
+  status: MessageLogStatus
+  status_label: string
+  /** Normalised phone. */
+  recipient: string
+  message: string
+  sender_type: SmsSenderType
+  provider: string
+  provider_message_id: string
+  /** Status code the gateway returned for the send. */
+  provider_status: string
+  provider_response: unknown
+  /** Raw answer of the last delivery-status check. */
+  delivery_report: unknown
+  delivery_checked_at: string | null
+  error_message: string
+  sent_at: string | null
+  related_user: number | null
+  /** SMS campaign id when the message belongs to one. */
+  campaign: number | null
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface EmailLogListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  /** Filter to one campaign's messages. */
+  campaign?: number
+  email_type?: EmailType
+  provider?: string
+  /** One or several statuses (1 Pending, 2 Processing, 3 Sent, 4 Failed). */
+  status?: MessageLogStatus[]
+}
+
+export interface SmsLogListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  campaign?: number
+  sms_type?: SmsType
+  provider?: string
+  status?: MessageLogStatus[]
+}
+
+/** Counts by status for the summary cards (`{sms,email}-logs/summary/`). */
+export interface MessageLogSummary {
+  period: string
+  total: number
+  pending: number
+  processing: number
+  /** Pending plus processing. */
+  in_progress: number
+  sent: number
+  failed: number
+  /** Failed / (sent + failed) in percent; null when none has finished. */
+  failure_rate: number | null
+}
+
+/** `POST /api/v1/email-logs/send-test/`: one test email, queued to the log. */
+export interface SendTestEmailRequest {
+  recipient: string
+  subject?: string
+  body?: string
+}
+
+/** `POST /api/v1/sms-logs/send-test/`: one test SMS, queued to the log. */
+export interface SendTestSmsRequest {
+  phone: string
+  message?: string
+  sender_type?: SmsSenderType
+}
+
+/**
+ * The storefront unsubscribe link (`GET/POST /api/v1/email/unsubscribe/`).
+ * `unsubscribed` only comes back from the POST.
+ */
+export interface EmailUnsubscribeResponse {
+  email: string
+  unsubscribed?: boolean
+}
+// ── End marketing data (issue#113) ───────────────────────────────
+
+// ── Company settings & order notifications (issue#114) ───────────
+
+/** Stored company values (what the admin form edits) plus the resolved `effective` values. */
+export interface CompanySettings {
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  tax_id_label: string
+  tax_id: string
+  invoice_footer_note: string
+  /** Absolute URL of the uploaded logo, or `null`. */
+  logo_url: string | null
+  /** What documents actually print: the stored values with env fallbacks applied. */
+  effective: CompanyEffectiveSettings
+  updated_at: string
+}
+
+export interface CompanyEffectiveSettings {
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  tax_id_label: string
+  tax_id: string
+  invoice_footer_note: string
+  has_logo: boolean
+}
+
+/** `PATCH /api/v1/company-settings/`; every field is optional. */
+export type CompanySettingsRequest = Partial<Pick<CompanySettings,
+  | 'name'
+  | 'address'
+  | 'phone'
+  | 'email'
+  | 'website'
+  | 'tax_id_label'
+  | 'tax_id'
+  | 'invoice_footer_note'
+>>
+
+/** An internal address notified when an order is placed or cancelled. */
+export interface OrderNotificationRecipient {
+  id: number
+  email: string
+  /** Optional label, e.g. "Warehouse" or a person. */
+  name: string
+  /** Pauses a recipient without removing it. */
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface OrderNotificationRecipientDetail extends OrderNotificationRecipient {
+  created_by: string
+  updated_by: string
+}
+
+export interface OrderNotificationRecipientRequest {
+  email: string
+  name?: string
+  is_active?: boolean
+}
+
+export interface OrderNotificationRecipientParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+  ordering?: string
+}
+// ── End company settings & order notifications (issue#114) ───────

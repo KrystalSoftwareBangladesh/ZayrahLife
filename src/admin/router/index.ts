@@ -115,6 +115,68 @@ const adminRoutes = [
         name: 'admin-tasks',
         component: () => import('@/admin/pages/AdminTasksPage.vue')
       },
+
+      // ── Email marketing admin routes (issue#109) ─────────────────
+      {
+        path: 'email/templates',
+        name: 'admin-email-templates',
+        component: () => import('@/admin/pages/AdminEmailTemplatesPage.vue')
+      },
+      {
+        path: 'email/campaigns',
+        name: 'admin-email-campaigns',
+        component: () => import('@/admin/pages/AdminEmailCampaignsPage.vue')
+      },
+      // ── End email marketing admin routes (issue#109) ─────────────
+
+      // ── SMS marketing admin routes (issue#111) ──────────────────
+      {
+        path: 'sms/templates',
+        name: 'admin-sms-templates',
+        component: () => import('@/admin/pages/AdminSmsTemplatesPage.vue')
+      },
+      {
+        path: 'sms/campaigns',
+        name: 'admin-sms-campaigns',
+        component: () => import('@/admin/pages/AdminSmsCampaignsPage.vue')
+      },
+      // ── End SMS marketing admin routes (issue#111) ───────────────
+
+      // ── Marketing data admin routes (issue#113) ─────────────────
+      {
+        path: 'email/contacts',
+        name: 'admin-email-contacts',
+        component: () => import('@/admin/pages/AdminEmailContactsPage.vue')
+      },
+      {
+        path: 'email/logs',
+        name: 'admin-email-logs',
+        component: () => import('@/admin/pages/AdminEmailLogsPage.vue')
+      },
+      {
+        path: 'sms/contacts',
+        name: 'admin-sms-contacts',
+        component: () => import('@/admin/pages/AdminSmsContactsPage.vue')
+      },
+      {
+        path: 'sms/logs',
+        name: 'admin-sms-logs',
+        component: () => import('@/admin/pages/AdminSmsLogsPage.vue')
+      },
+      // ── End marketing data admin routes (issue#113) ─────────────
+
+      // ── Company settings & order notifications routes (issue#114) ─
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/admin/pages/AdminSettingsPage.vue')
+      },
+      {
+        path: 'notifications',
+        name: 'admin-notifications',
+        component: () => import('@/admin/pages/AdminNotificationsPage.vue')
+      },
+      // ── End company settings & order notifications routes (issue#114) ─
       // ── CMS admin (issues #112, #115) ────────────────────────
       {
         path: 'cms',
