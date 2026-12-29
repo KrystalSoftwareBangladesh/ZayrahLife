@@ -194,6 +194,13 @@ const adminRoutes = [
         component: () => import('@/admin/pages/AdminNotificationsPage.vue')
       },
       // ── End company settings & order notifications routes (issue#114) ─
+      // ── Content security admin routes (issue#135) — ONE cluster ──
+      {
+        path: 'content-security',
+        name: 'admin-content-security',
+        component: () => import('@/admin/pages/AdminContentSecurityPage.vue')
+      },
+      // ── End content security admin routes (issue#135) ────────────
       // ── CMS admin (issues #112, #115) ────────────────────────
       {
         path: 'cms',

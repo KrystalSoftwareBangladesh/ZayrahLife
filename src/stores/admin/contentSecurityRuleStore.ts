@@ -3,6 +3,7 @@ import { ref } from 'vue'
 import { contentSecurityApi } from '@/api/contentSecurity'
 import { formatApiError } from '@/utils/apiErrors'
 import type {
+  ContentSecurityRuleDetail,
   ContentSecurityRuleFamily,
   ContentSecurityRuleParamsMap,
   ContentSecurityRuleRow,
@@ -80,6 +81,11 @@ export const useAdminContentSecurityRuleStore = defineStore('adminContentSecurit
   const summaryLoading = ref(false)
   const summaryError = ref<string | null>(null)
 
+  /** Detail of the rule being edited (list rows omit `description`). */
+  const currentRule = ref<ContentSecurityRuleDetail | null>(null)
+  const detailLoading = ref(false)
+  const detailError = ref<string | null>(null)
+
   async function fetchRules(
     family: ContentSecurityRuleFamily,
     params: ContentSecurityRuleParams = {}
@@ -132,6 +138,25 @@ export const useAdminContentSecurityRuleStore = defineStore('adminContentSecurit
     } finally {
       summaryLoading.value = false
     }
+  }
+
+  /** Loads one rule's detail (the edit form reads `description` from it). */
+  async function loadRule(family: ContentSecurityRuleFamily, id: number): Promise<void> {
+    detailLoading.value = true
+    detailError.value = null
+    try {
+      currentRule.value = await contentSecurityApi.rules.getById(family, id)
+    } catch (err) {
+      currentRule.value = null
+      detailError.value = formatApiError(err, 'Failed to load the rule')
+    } finally {
+      detailLoading.value = false
+    }
+  }
+
+  function clearCurrentRule(): void {
+    currentRule.value = null
+    detailError.value = null
   }
 
   async function createRule(
@@ -194,10 +219,15 @@ export const useAdminContentSecurityRuleStore = defineStore('adminContentSecurit
     summary,
     summaryLoading,
     summaryError,
+    currentRule,
+    detailLoading,
+    detailError,
     fetchRules,
     setPage,
     refresh,
     fetchSummary,
+    loadRule,
+    clearCurrentRule,
     createRule,
     updateRule,
     deleteRule
