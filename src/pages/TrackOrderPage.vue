@@ -207,7 +207,7 @@ const trackAnother = () => {
             <span>Shipping</span>
             <span>{{ Number(order.shipping_amount) === 0 ? 'FREE' : `৳${formatAmount(order.shipping_amount)}` }}</span>
           </div>
-          <div v-if="Number(order.discount_amount) > 0" class="flex justify-between py-2 text-green-600">
+          <div v-if="Number(order.discount_amount) > 0" class="flex justify-between py-2 text-green-700">
             <span>Discount</span>
             <span>-৳{{ formatAmount(order.discount_amount) }}</span>
           </div>

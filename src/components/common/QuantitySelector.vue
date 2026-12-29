@@ -46,6 +46,8 @@ const handleInput = (event: Event) => {
     ]"
   >
     <button
+      type="button"
+      aria-label="Decrease quantity"
       :class="[
         'flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
         {
@@ -57,7 +59,7 @@ const handleInput = (event: Event) => {
       :disabled="modelValue <= min"
       @click="decrease"
     >
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 12H4" />
       </svg>
     </button>
@@ -66,6 +68,7 @@ const handleInput = (event: Event) => {
       :value="modelValue"
       :min="min"
       :max="max"
+      aria-label="Quantity"
       :class="[
         'text-center border-x border-gray-300 focus:outline-none',
         {
@@ -77,6 +80,8 @@ const handleInput = (event: Event) => {
       @input="handleInput"
     />
     <button
+      type="button"
+      aria-label="Increase quantity"
       :class="[
         'flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
         {
@@ -88,7 +93,7 @@ const handleInput = (event: Event) => {
       :disabled="modelValue >= max"
       @click="increase"
     >
-      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
       </svg>
     </button>

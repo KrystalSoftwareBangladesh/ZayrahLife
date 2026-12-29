@@ -75,7 +75,9 @@ const proceedToCheckout = () => {
                 @update:model-value="updateQuantity(index, $event)"
               />
               <button
+                type="button"
                 class="text-sm text-red-600 hover:text-red-700"
+                :aria-label="`Remove ${item.name} from cart`"
                 @click="removeItem(index)"
               >
                 Remove

@@ -41,12 +41,12 @@ const remainingForFreeShipping = computed(() => {
       
       <div class="flex justify-between text-gray-600">
         <span>Shipping</span>
-        <span :class="{ 'text-green-600 font-medium': freeShipping }">
+        <span :class="{ 'text-green-700 font-medium': freeShipping }">
           {{ freeShipping ? 'FREE' : formatPrice(shipping) }}
         </span>
       </div>
       
-      <div v-if="discount > 0" class="flex justify-between text-green-600">
+      <div v-if="discount > 0" class="flex justify-between text-green-700">
         <span>Discount</span>
         <span>-{{ formatPrice(discount) }}</span>
       </div>
@@ -60,10 +60,14 @@ const remainingForFreeShipping = computed(() => {
         <div class="flex gap-2">
           <input
             type="text"
+            aria-label="Promo code"
             placeholder="Promo code"
             class="flex-1 px-3 py-2 border border-gray-300 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
           />
-          <button class="px-4 py-2 text-sm font-medium text-primary-600 hover:text-primary-700">
+          <button
+            type="button"
+            class="px-4 py-2 text-sm font-medium text-primary-600 hover:text-primary-700"
+          >
             Apply
           </button>
         </div>

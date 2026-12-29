@@ -119,7 +119,8 @@ const placeOrder = async () => {
             </BaseButton>
           </div>
 
-          <div v-if="checkoutStore.addresses.length > 0" class="space-y-3 mb-4">
+          <fieldset v-if="checkoutStore.addresses.length > 0" class="space-y-3 mb-4 border-0 p-0 m-0">
+            <legend class="sr-only">Delivery address</legend>
             <div
               v-for="address in checkoutStore.addresses"
               :key="address.id"
@@ -158,7 +159,7 @@ const placeOrder = async () => {
                 Make default
               </button>
             </div>
-          </div>
+          </fieldset>
           <p v-else-if="!showAddressForm" class="text-gray-500 mb-4">
             No saved addresses yet. Add one to continue.
           </p>
@@ -176,7 +177,8 @@ const placeOrder = async () => {
 
         <div class="bg-white rounded-xl shadow-sm p-6">
           <h2 class="text-xl font-semibold text-gray-900 mb-6">Delivery Method</h2>
-          <div v-if="checkoutStore.shippingOptions.length > 0" class="space-y-3">
+          <fieldset v-if="checkoutStore.shippingOptions.length > 0" class="space-y-3 border-0 p-0 m-0">
+            <legend class="sr-only">Delivery method</legend>
             <label
               v-for="option in checkoutStore.shippingOptions"
               :key="option.shipping_method_id"
@@ -193,14 +195,14 @@ const placeOrder = async () => {
                 />
                 <span>
                   <span class="block font-medium text-gray-900">{{ option.shipping_method_name }}</span>
-                  <span v-if="option.is_free_shipping" class="block text-sm text-green-600">Free shipping</span>
+                  <span v-if="option.is_free_shipping" class="block text-sm text-green-700">Free shipping</span>
                 </span>
               </span>
               <span class="font-medium text-gray-900">
                 {{ Number(option.shipping_charge) === 0 ? 'FREE' : `৳${Number(option.shipping_charge).toFixed(2)}` }}
               </span>
             </label>
-          </div>
+          </fieldset>
           <p v-else class="text-gray-500">
             {{ checkoutStore.selectedAddressId == null ? 'Choose a delivery address to see the available methods.' : 'No delivery methods available for this address.' }}
           </p>
@@ -214,7 +216,8 @@ const placeOrder = async () => {
             </BaseButton>
           </div>
 
-          <div class="space-y-3">
+          <fieldset class="space-y-3 border-0 p-0 m-0">
+            <legend class="sr-only">Billing address</legend>
             <label
               class="flex items-start gap-3 p-4 border rounded-lg cursor-pointer"
               :class="checkoutStore.selectedBillingAddressId == null ? 'border-primary-500 bg-primary-50' : 'border-gray-200'"
@@ -254,7 +257,7 @@ const placeOrder = async () => {
             <p v-if="checkoutStore.billingAddresses.length === 0 && !showBillingForm" class="text-sm text-gray-500">
               No saved billing addresses. The delivery address will be used.
             </p>
-          </div>
+          </fieldset>
 
           <AddressForm
             v-if="showBillingForm"
@@ -282,6 +285,7 @@ const placeOrder = async () => {
             v-model="checkoutStore.orderNotes"
             rows="3"
             maxlength="1000"
+            aria-label="Order notes (optional)"
             class="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-500"
             placeholder="Delivery instructions, preferred time, gate code…"
           ></textarea>
@@ -297,7 +301,7 @@ const placeOrder = async () => {
           :total="summaryValues.total"
           :free-shipping-threshold="pricing ? null : 100"
         >
-          <p v-if="checkoutError" class="mt-4 text-sm text-red-600">{{ checkoutError }}</p>
+          <p v-if="checkoutError" role="alert" class="mt-4 text-sm text-red-600">{{ checkoutError }}</p>
           <BaseButton
             full-width
             size="lg"

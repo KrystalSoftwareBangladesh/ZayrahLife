@@ -150,7 +150,7 @@ const downloadPdf = async () => {
               <span>Shipping</span>
               <span>{{ order.shipping === 0 ? 'FREE' : `৳${order.shipping.toFixed(2)}` }}</span>
             </div>
-            <div v-if="order.discount > 0" class="flex justify-between py-2 text-green-600">
+            <div v-if="order.discount > 0" class="flex justify-between py-2 text-green-700">
               <span>Discount</span>
               <span>-৳{{ order.discount.toFixed(2) }}</span>
             </div>

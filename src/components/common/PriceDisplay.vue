@@ -47,7 +47,7 @@ const discount = computed(() => {
     <span
       v-if="originalPrice"
       :class="[
-        'text-gray-400 line-through',
+        'text-gray-500 line-through',
         {
           'text-xs': size === 'sm',
           'text-sm': size === 'md',
@@ -60,7 +60,7 @@ const discount = computed(() => {
     </span>
     <span
       v-if="discount > 0"
-      class="px-2 py-0.5 text-xs font-semibold text-white bg-red-500 rounded-full"
+      class="px-2 py-0.5 text-xs font-semibold text-white bg-red-600 rounded-full"
     >
       -{{ discount }}%
     </span>

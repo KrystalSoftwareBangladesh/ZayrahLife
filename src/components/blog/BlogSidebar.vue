@@ -39,7 +39,7 @@ function postDate(value: string | null, fallback: string): string {
             class="flex items-center justify-between text-sm text-gray-600 hover:text-primary-700"
           >
             <span>{{ category.name }}</span>
-            <span class="text-xs text-gray-400">{{ category.blog_post_count }}</span>
+            <span class="text-xs text-gray-500">{{ category.blog_post_count }}</span>
           </RouterLink>
         </li>
       </ul>
