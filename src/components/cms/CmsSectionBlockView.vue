@@ -105,10 +105,14 @@ const itemBody = (item: Record<string, unknown>): string =>
 
 <template>
   <div class="cms-block">
+    <!-- issue #179: section media is authored content that usually sits below
+         the fold; the (unknown) intrinsic ratio means no width/height attrs. -->
     <img
       v-if="image"
       :src="image"
       :alt="heading || 'Content image'"
+      loading="lazy"
+      decoding="async"
       class="w-full h-auto rounded-lg object-cover"
     />
 

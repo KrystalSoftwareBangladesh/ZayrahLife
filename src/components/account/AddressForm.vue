@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from 'vue'
+import { ref, computed, watch, onMounted, nextTick } from 'vue'
 import { useAddressStore } from '@/stores/addresses'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
@@ -43,6 +43,23 @@ const emit = defineEmits<{
 const addressStore = useAddressStore()
 const errors = ref<Record<string, string>>({})
 
+// issue #185: inline validation summary — listed, announced and focused after
+// a failed submit, in addition to the per-field errors.
+const summaryRef = ref<HTMLElement | null>(null)
+const showSummary = ref(false)
+const hasErrors = computed(() => Object.keys(errors.value).length > 0)
+
+const fieldLabels: Record<string, string> = {
+  firstName: 'First Name',
+  lastName: 'Last Name',
+  phone: 'Phone',
+  postcode: 'Postcode',
+  address1: 'Address Line 1',
+  city: 'City',
+  state: 'State / Division',
+  shippingZone: 'Delivery Area'
+}
+
 const form = ref<AddressFormState>({
   addressType: props.addressType,
   firstName: '',
@@ -75,6 +92,7 @@ const initForm = () => {
     shippingZone: address?.shipping_zone ?? null
   }
   errors.value = {}
+  showSummary.value = false
 }
 
 watch(() => props.address, initForm, { immediate: true })
@@ -100,8 +118,14 @@ const validate = () => {
   return Object.keys(next).length === 0
 }
 
-const submit = () => {
-  if (!validate()) return
+const submit = async () => {
+  if (!validate()) {
+    showSummary.value = true
+    await nextTick()
+    summaryRef.value?.focus()
+    return
+  }
+  showSummary.value = false
 
   const f = form.value
   emit('submit', {
@@ -121,7 +145,23 @@ const submit = () => {
 </script>
 
 <template>
-  <form class="grid grid-cols-1 md:grid-cols-2 gap-4" @submit.prevent="submit">
+  <form class="grid grid-cols-1 md:grid-cols-2 gap-4" novalidate @submit.prevent="submit">
+    <!-- issue #185: validation summary (focused and announced after submit) -->
+    <div
+      v-if="showSummary && hasErrors"
+      ref="summaryRef"
+      tabindex="-1"
+      role="alert"
+      class="md:col-span-2 rounded-lg border border-red-200 bg-red-50 p-4 focus:outline-none"
+    >
+      <p class="text-sm font-medium text-red-700">Please fix the following before saving:</p>
+      <ul class="mt-2 list-disc list-inside space-y-1 text-sm text-red-600">
+        <li v-for="(message, field) in errors" :key="field">
+          {{ fieldLabels[field] || field }}: {{ message }}
+        </li>
+      </ul>
+    </div>
+
     <div v-if="allowTypeChange">
       <label class="block text-sm font-medium text-gray-700 mb-1">Address Type</label>
       <select

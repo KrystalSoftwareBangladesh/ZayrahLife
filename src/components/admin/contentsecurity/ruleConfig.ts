@@ -1,3 +1,4 @@
+import { formatDateTime as formatDateTimeValue } from '@/utils/format'
 import type {
   ContentScanDetector,
   ContentScanStatus,
@@ -264,5 +265,5 @@ export function humanizeFieldName(field: string): string {
 
 /** Locale date+time for `scanned_at` / `created_at` style timestamps. */
 export function formatDateTime(value: string | null | undefined): string {
-  return value ? new Date(value).toLocaleString() : '-'
+  return value ? formatDateTimeValue(value) : '-'
 }

@@ -51,7 +51,7 @@ const handleLogin = async () => {
 
     <div class="max-w-md w-full">
       <div class="text-center mb-8">
-        <img src="/logo.png" alt="ZayrahLife" class="h-16 mx-auto mb-4 brightness-200" />
+        <img src="/logo.png" alt="ZayrahLife" width="64" height="64" loading="eager" decoding="async" class="h-16 mx-auto mb-4 brightness-200" />
         <h1 class="text-2xl font-bold text-white">Admin Panel</h1>
         <p class="text-gray-400 mt-2">Sign in to access the dashboard</p>
       </div>

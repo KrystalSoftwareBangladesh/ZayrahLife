@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { formatDate as formatDateValue } from '@/utils/format'
 import { computed, onMounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -83,7 +84,7 @@ const clearFilters = () => {
   applyFilters()
 }
 
-const formatDate = (value?: string | null) => (value ? new Date(value).toLocaleDateString() : '-')
+const formatDate = (value?: string | null) => formatDateValue(value, { fallback: '-' })
 
 const resetForm = () => {
   form.value = {
@@ -430,7 +431,11 @@ const runAction = async () => {
             <img
               :src="blogStore.post.featured_image"
               :alt="blogStore.post.featured_image_alt_text || blogStore.post.title"
-              class="h-24 rounded-lg object-cover"
+              width="96"
+              height="96"
+              loading="lazy"
+              decoding="async"
+              class="h-24 w-24 rounded-lg object-cover"
             />
             <label class="mt-1 flex items-center gap-2 text-sm text-gray-600">
               <input v-model="form.removeImage" type="checkbox" />

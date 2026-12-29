@@ -81,7 +81,7 @@ const isActive = (path: string) => {
   <aside class="w-64 bg-gray-900 text-white flex flex-col">
     <div class="p-4 border-b border-gray-800">
       <RouterLink to="/admin/dashboard" class="flex items-center gap-3">
-        <img src="/logo.png" alt="ZayrahLife" class="h-10 w-auto brightness-200" />
+        <img src="/logo.png" alt="ZayrahLife" width="500" height="500" loading="eager" decoding="async" class="h-10 w-auto brightness-200" />
         <div>
           <div class="font-bold text-lg">ZayrahLife</div>
           <div class="text-xs text-gray-400">Admin Panel</div>
