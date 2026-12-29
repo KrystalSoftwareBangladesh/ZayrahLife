@@ -1,4 +1,5 @@
 import { nextTick } from 'vue'
+import type { VueWrapper } from '@vue/test-utils'
 import type { ApiError } from '@/api/types'
 
 /**
@@ -33,4 +34,18 @@ export function deferred<T>(): Deferred<T> {
 /** Builds the error shape the HTTP client throws (`ApiError`). */
 export function apiError(message: string, data?: unknown, status = 400): ApiError {
   return { message, status, data }
+}
+
+/**
+ * Finds a `<button>` by its exact rendered label. Throws when missing or
+ * ambiguous so a renamed control fails loudly instead of silently passing.
+ */
+export function getButton(wrapper: VueWrapper, label: string) {
+  const matches = wrapper
+    .findAll('button')
+    .filter(button => button.text().trim() === label)
+  if (matches.length !== 1) {
+    throw new Error(`Expected exactly one button labelled "${label}", found ${matches.length}`)
+  }
+  return matches[0]!
 }
