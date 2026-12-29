@@ -253,8 +253,15 @@ const adminRoutes = [
         path: 'roles',
         name: 'admin-roles',
         component: () => import('@/admin/pages/AdminRolesPage.vue')
-      }
+      },
       // ── End users & roles cluster ─────────────────────────────
+      // ── Banners & admin governance (issues #174, #176) — ONE cluster ──
+      {
+        path: 'banners',
+        name: 'admin-banners',
+        component: () => import('@/admin/pages/AdminBannersPage.vue')
+      }
+      // ── End banners & admin governance cluster ──────────────────────
     ]
   }
 ]
