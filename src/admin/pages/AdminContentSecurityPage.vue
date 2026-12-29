@@ -2,16 +2,18 @@
 import { ref } from 'vue'
 import ContentSecurityRulesPanel from '@/components/admin/contentsecurity/ContentSecurityRulesPanel.vue'
 import ContentSecurityScansPanel from '@/components/admin/contentsecurity/ContentSecurityScansPanel.vue'
+import ContentSecurityFindingsPanel from '@/components/admin/contentsecurity/ContentSecurityFindingsPanel.vue'
 
 /**
  * Content security admin suite (issue #135): detection rules, scan runs
  * and findings triage over `/api/v1/content-security/*`.
  */
-const tab = ref<'rules' | 'scans'>('rules')
+const tab = ref<'rules' | 'scans' | 'findings'>('rules')
 
 const tabs = [
   { key: 'rules', label: 'Detection Rules' },
-  { key: 'scans', label: 'Scans' }
+  { key: 'scans', label: 'Scans' },
+  { key: 'findings', label: 'Findings' }
 ] as const
 </script>
 
@@ -40,5 +42,6 @@ const tabs = [
 
     <ContentSecurityRulesPanel v-if="tab === 'rules'" />
     <ContentSecurityScansPanel v-else-if="tab === 'scans'" />
+    <ContentSecurityFindingsPanel v-else />
   </div>
 </template>
