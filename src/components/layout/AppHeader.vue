@@ -3,10 +3,17 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
+import { useCmsStore } from '@/stores/cms'
+import CmsNavList from '@/components/cms/CmsNavList.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 
 const cartStore = useCartStore()
 const authStore = useAuthStore()
+// ── CMS navigation wiring (issue #110) ───────────────────────────
+const cmsStore = useCmsStore()
+/** CMS header menu; empty means "keep the current static links". */
+const headerLinks = computed(() => cmsStore.navigation('header'))
+// ── End CMS navigation wiring (issue #110) ───────────────────────
 
 const mobileMenuOpen = ref(false)
 const isScrolled = ref(false)
@@ -57,6 +64,9 @@ const handleScroll = () => {
 onMounted(() => {
   handleScroll()
   window.addEventListener('scroll', handleScroll, { passive: true })
+  // ── CMS navigation wiring (issue #110) ─────────────────────────
+  void cmsStore.fetchNavigation('header')
+  // ── End CMS navigation wiring (issue #110) ─────────────────────
 })
 
 onBeforeUnmount(() => {
@@ -73,18 +83,28 @@ onBeforeUnmount(() => {
         </RouterLink>
         
         <nav :class="desktopNavClasses">
-          <RouterLink
-            to="/"
-            class="nav-link text-gray-600 hover:text-primary-700 font-medium"
-          >
-            Home
-          </RouterLink>
-          <RouterLink
-            to="/products"
-            class="nav-link text-gray-600 hover:text-primary-700 font-medium"
-          >
-            Products
-          </RouterLink>
+          <!-- ── CMS navigation wiring (issue #110) ─────────────── -->
+          <CmsNavList
+            v-if="headerLinks.length > 0"
+            :nodes="headerLinks"
+            list-class="flex items-center gap-8"
+            link-class="nav-link text-gray-600 hover:text-primary-700 font-medium"
+          />
+          <!-- ── End CMS navigation wiring (issue #110) ─────────── -->
+          <template v-else>
+            <RouterLink
+              to="/"
+              class="nav-link text-gray-600 hover:text-primary-700 font-medium"
+            >
+              Home
+            </RouterLink>
+            <RouterLink
+              to="/products"
+              class="nav-link text-gray-600 hover:text-primary-700 font-medium"
+            >
+              Products
+            </RouterLink>
+          </template>
         </nav>
         
         <div class="flex items-center gap-4">
@@ -155,20 +175,30 @@ onBeforeUnmount(() => {
     <Transition name="slide">
       <div v-if="mobileMenuOpen" class="md:hidden bg-white border-t">
         <div class="px-4 py-4 space-y-3">
-          <RouterLink
-            to="/"
-            class="block py-2 text-gray-600 hover:text-primary-700"
-            @click="closeMobileMenu"
-          >
-            Home
-          </RouterLink>
-          <RouterLink
-            to="/products"
-            class="block py-2 text-gray-600 hover:text-primary-700"
-            @click="closeMobileMenu"
-          >
-            Products
-          </RouterLink>
+          <!-- ── CMS navigation wiring (issue #110) ─────────────── -->
+          <CmsNavList
+            v-if="headerLinks.length > 0"
+            :nodes="headerLinks"
+            list-class="space-y-3"
+            link-class="block py-2 text-gray-600 hover:text-primary-700"
+          />
+          <!-- ── End CMS navigation wiring (issue #110) ─────────── -->
+          <template v-else>
+            <RouterLink
+              to="/"
+              class="block py-2 text-gray-600 hover:text-primary-700"
+              @click="closeMobileMenu"
+            >
+              Home
+            </RouterLink>
+            <RouterLink
+              to="/products"
+              class="block py-2 text-gray-600 hover:text-primary-700"
+              @click="closeMobileMenu"
+            >
+              Products
+            </RouterLink>
+          </template>
           <template v-if="isLoggedIn">
             <RouterLink
               to="/profile"

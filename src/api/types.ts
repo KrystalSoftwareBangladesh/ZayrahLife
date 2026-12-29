@@ -1505,7 +1505,8 @@ export interface CampaignPublicDetail extends CampaignPublicSummary {
 export interface CampaignBannerRef {
   id: number
   title: string
-  placement: string
+  /** Placement id (integer per the schema). */
+  placement: number
 }
 
 export interface CampaignPageRef {
@@ -1959,6 +1960,34 @@ export interface CmsPageListParams {
   page_size?: number
   search?: string
 }
+// ── Banner public display (issue #117) ──────────────────────────
+// (one delimited block: the storefront's view of `GET /api/v1/banners/`
+// rows — the home strip and the campaign landing; see src/api/banners.ts)
+
+/**
+ * A banner row as the storefront renders it: the image pair plus the
+ * title/subtitle/CTA copy. `is_active`/`start_at`/`end_at` are optional
+ * because a slim public serializer may omit them; a missing flag then means
+ * "active" and a missing date "unbounded", which is how the display filter
+ * in `src/components/home/HomeBannerStrip.vue` reads them.
+ */
+export interface BannerDisplay {
+  id: number
+  title: string
+  subtitle: string
+  image: string
+  mobile_image: string | null
+  cta_text: string
+  cta_url: string
+  display_order: number
+  is_active?: boolean
+  start_at?: string | null
+  end_at?: string | null
+  /** Placement id (the fuller rows carry it; slim rows may omit it). */
+  placement?: number
+}
+// ── End banner public display (issue #117) ──────────────────────
+
 // ── Account verification & contact preferences (issue #95) ──────
 // (one delimited block for the email/phone verification endpoints —
 // src/api/verification.ts — and the promotional-SMS preference,
@@ -2000,6 +2029,1419 @@ export interface SmsMarketingPreferencesUpdate {
   sms_marketing_opt_out: boolean
 }
 // ── End account verification & contact preferences (issue #95) ──
+// ── CMS content suite (issues #108–#115) ─────────────────────────
+// (one delimited block for the whole CMS surface — src/api/cms.ts:
+// public pages/navigation/sitemap/preview, staff pages + composition
+// rows + revisions + lifecycle, global sections, navigation menus,
+// media, redirects and audit logs. Shapes pinned against the deployed
+// OpenAPI schema at /schema/; see the notes in src/api/cms.ts.)
+
+/** One entry of a section `content` list: a single Wagtail block. */
+export interface CmsSectionBlock {
+  type: string
+  value: unknown
+}
+
+/**
+ * A composition row as the page detail and the preview resolve it:
+ * `global` rows carry the referenced section's blocks, `local` rows
+ * their own inline block.
+ */
+export interface CmsResolvedSectionRow {
+  name: string
+  source: 'global' | 'local'
+  global_section: number | null
+  content: Array<Record<string, unknown>> | null
+}
+
+export type CmsTemplateKey = 'blank' | 'landing' | 'about' | 'contact' | 'campaign'
+
+/** Read shape of one page composition row (`CmsPageSection`). */
+export interface CmsPageSectionRow {
+  id: number
+  name: string
+  /** Set when the row points at a global section instead of inline content. */
+  global_section: number | null
+  /** Exactly one section block; `null` for global-section rows. */
+  content: CmsSectionBlock[] | null
+  archived_at: string | null
+  sort_order: number | null
+}
+
+/** Write shape of one composition row; create needs exactly one of `global_section`/`content`. */
+export interface CmsPageSectionWriteRequest {
+  name?: string
+  global_section?: number | null
+  content?: CmsSectionBlock[] | null
+  archived?: boolean
+  base_revision_id?: number | null
+}
+
+/** `PUT /api/v1/cms/pages/{id}/sections/reorder/` — the new order of the row ids. */
+export interface CmsPageSectionReorderRequest {
+  order: number[]
+  base_revision_id?: number | null
+}
+
+/** Row of `GET /api/v1/cms/pages/{id}/revisions/`. */
+export interface CmsPageRevision {
+  id: number
+  created_at: string
+  user: string
+}
+
+/**
+ * Staff page detail (`GET /api/v1/cms/pages/{id}/`). The composition is read
+ * here: `GET /pages/{id}/sections/` does not exist (that route is the
+ * POST-only "add section" action).
+ */
+export interface CmsPageDetail {
+  id: number
+  title: string
+  slug: string
+  url_path: string
+  template_key: CmsTemplateKey
+  live: boolean
+  has_unpublished_changes: boolean
+  archived_at: string | null
+  last_published_at: string | null
+  draft_title: string
+  seo_title: string
+  seo_description: string
+  meta_keywords: string
+  og_title: string
+  og_description: string
+  /** Media image id. */
+  og_image: number | null
+  canonical_url: string
+  seo_noindex: boolean
+  seo_nofollow: boolean
+  first_published_at: string | null
+  latest_revision_created_at: string | null
+  latest_revision_id: number | null
+  owner: number | null
+  go_live_at: string | null
+  expire_at: string | null
+  expired: boolean
+  sections: CmsPageSectionRow[]
+}
+
+/** `POST /api/v1/cms/pages/`; `title` and `slug` are required. */
+export interface CmsPageCreateRequest {
+  title: string
+  slug: string
+  parent?: number | null
+  template_key?: CmsTemplateKey
+  seo_title?: string
+  seo_description?: string
+  meta_keywords?: string
+  og_title?: string
+  og_description?: string
+  og_image?: number | null
+  canonical_url?: string
+  seo_noindex?: boolean
+  seo_nofollow?: boolean
+  sections?: CmsPageSectionWriteRequest[]
+}
+
+/** `PATCH /api/v1/cms/pages/{id}/` (the route also accepts PUT). */
+export interface CmsPageUpdateRequest {
+  title?: string
+  slug?: string
+  parent?: number | null
+  template_key?: CmsTemplateKey
+  seo_title?: string
+  seo_description?: string
+  meta_keywords?: string
+  og_title?: string
+  og_description?: string
+  og_image?: number | null
+  canonical_url?: string
+  seo_noindex?: boolean
+  seo_nofollow?: boolean
+  sections?: CmsPageSectionWriteRequest[]
+  /** Optimistic-concurrency check against the revision the edit was based on. */
+  base_revision_id?: number | null
+}
+
+export interface CmsPagePublishRequest {
+  revision_id?: number | null
+  go_live_at?: string | null
+  expire_at?: string | null
+}
+
+/** `POST /api/v1/cms/pages/{id}/rollback/` — the revision to restore. */
+export interface CmsPageRollbackRequest {
+  revision_id: number
+}
+
+export interface CmsPagePreviewTokenRequest {
+  revision_id?: number | null
+}
+
+export interface CmsPagePreviewToken {
+  token: string
+  revision_id: number
+  expires_in: number
+}
+
+/** Published page + resolved composition (`GET /api/v1/cms/public/pages/?path=`/`?slug=`). */
+export interface CmsPublicPage {
+  id: number
+  title: string
+  slug: string
+  path: string
+  template_key: string
+  seo_title: string
+  seo_description: string
+  meta_keywords: string
+  og_title: string
+  og_description: string
+  og_image: number | null
+  canonical_url: string
+  seo_noindex: boolean
+  seo_nofollow: boolean
+  sections: CmsResolvedSectionRow[]
+}
+
+/** Row of `GET /api/v1/cms/public/sitemap/`. */
+export interface CmsSitemapEntry {
+  id: number
+  title: string
+  slug: string
+  path: string
+  seo_noindex: boolean
+  lastmod: string
+}
+
+/** One node of `GET /api/v1/cms/public/navigation/{key}/` (nested tree). */
+export interface CmsPublicNavNode {
+  id: number
+  label: string
+  slug: string | null
+  url: string
+  open_in_new_tab: boolean
+  children: CmsPublicNavNode[]
+}
+
+/** A previewed revision's content (`GET /api/v1/cms/public/preview/{token}/`). */
+export interface CmsPreviewPage {
+  id: number
+  title: string
+  slug: string
+  path: string | null
+  template_key: string
+  seo_title: string
+  seo_description: string
+  meta_keywords: string
+  og_title: string
+  og_description: string
+  canonical_url: string
+  seo_noindex: boolean
+  seo_nofollow: boolean
+  sections: CmsResolvedSectionRow[]
+}
+
+export type CmsSectionType =
+  | 'hero_banner'
+  | 'rich_text'
+  | 'heading'
+  | 'paragraph'
+  | 'image_with_text'
+  | 'image_gallery'
+  | 'video'
+  | 'product_collection'
+  | 'product_slider'
+  | 'category_collection'
+  | 'brand_collection'
+  | 'testimonials'
+  | 'faq'
+  | 'statistics'
+  | 'call_to_action'
+  | 'promotional_banner'
+  | 'features'
+  | 'announcement_marquee'
+  | 'contact_information'
+  | 'embed'
+
+/** Global (reusable) section — `GET /api/v1/cms/sections/{id}/`. */
+export interface CmsGlobalSection {
+  id: number
+  name: string
+  section_type: CmsSectionType
+  content: CmsSectionBlock[]
+  live: boolean
+  has_unpublished_changes: boolean
+  first_published_at: string | null
+  last_published_at: string | null
+  go_live_at: string | null
+  expire_at: string | null
+  expired: boolean
+  archived_at: string | null
+  latest_revision_id: number | null
+  created_at: string
+  updated_at: string
+  created_by: string
+  updated_by: string
+}
+
+/** Row of `GET /api/v1/cms/sections/` (global sections list). */
+export interface CmsGlobalSectionListRow {
+  id: number
+  name: string
+  section_type: CmsSectionType
+  live: boolean
+  has_unpublished_changes: boolean
+  archived_at: string | null
+  updated_at: string
+}
+
+export interface CmsGlobalSectionCreateRequest {
+  name: string
+  section_type: CmsSectionType
+  content: CmsSectionBlock[]
+}
+
+export interface CmsGlobalSectionUpdateRequest {
+  name?: string
+  content?: CmsSectionBlock[]
+  base_revision_id?: number | null
+}
+
+/** Row of `GET /api/v1/cms/section-types/` — `content` is the free-form block schema. */
+export interface CmsSectionTypeMeta {
+  type: string
+  label: string
+  content: unknown
+}
+
+/** Row of `GET /api/v1/cms/sections/{id}/references/` — where a global section is used. */
+export interface CmsSectionReference {
+  model: string | null
+  object_id: string
+  object: string | null
+  fields: string[]
+}
+
+export interface CmsSectionPublishRequest {
+  revision_id?: number | null
+  go_live_at?: string | null
+  expire_at?: string | null
+}
+
+export interface CmsSectionRollbackRequest {
+  revision_id: number
+}
+
+export interface CmsSectionPreviewTokenRequest {
+  revision_id?: number | null
+}
+
+export interface CmsSectionPreviewToken {
+  token: string
+  revision_id: number
+  expires_in: number
+}
+
+export type CmsNavLinkType = 'PAGE' | 'EXTERNAL'
+
+export interface CmsNavigationMenu {
+  id: number
+  name: string
+  key: string
+  is_active: boolean
+}
+
+export interface CmsNavigationMenuItem {
+  id: number
+  menu: number
+  parent: number | null
+  label: string
+  link_type: CmsNavLinkType
+  /** Page id for `PAGE` links. */
+  page: number | null
+  external_url: string
+  is_visible: boolean
+  open_in_new_tab: boolean
+  sort_order: number
+}
+
+export interface CmsNavigationMenuDetail extends CmsNavigationMenu {
+  created_at: string
+  updated_at: string
+  items: CmsNavigationMenuItem[]
+}
+
+/** `POST /api/v1/cms/navigation/`; `is_active` is not writable. */
+export interface CmsNavigationMenuRequest {
+  name: string
+  key: string
+}
+
+export interface CmsNavigationItemRequest {
+  label: string
+  link_type: CmsNavLinkType
+  parent?: number | null
+  page?: number | null
+  external_url?: string
+  is_visible?: boolean
+  open_in_new_tab?: boolean
+}
+
+export type CmsNavigationItemUpdateRequest = Partial<CmsNavigationItemRequest>
+
+/** `PUT /api/v1/cms/navigation/{id}/items/reorder/` — new order of the children of `parent`. */
+export interface CmsNavigationItemReorderRequest {
+  parent: number | null
+  order: number[]
+}
+
+export interface CmsImage {
+  id: number
+  title: string
+  alt_text: string
+  image: string
+  width: number
+  height: number
+  created_at: string
+  file_size: number | null
+  uploaded_by_user: string
+}
+
+/** Row of `GET /api/v1/cms/media/images/` (no `file_size`/uploader on the list). */
+export interface CmsImageListRow {
+  id: number
+  title: string
+  alt_text: string
+  image: string
+  width: number
+  height: number
+  created_at: string
+}
+
+export interface CmsImageCreateRequest {
+  image: File
+  title?: string
+  alt_text?: string
+}
+
+export type CmsImageUpdateRequest = Partial<Omit<CmsImageCreateRequest, 'image'>> & { image?: File }
+
+export interface CmsDocument {
+  id: number
+  title: string
+  file: string
+  created_at: string
+  file_size: number | null
+  uploaded_by_user: string
+}
+
+export interface CmsDocumentListRow {
+  id: number
+  title: string
+  file: string
+  created_at: string
+}
+
+export interface CmsDocumentCreateRequest {
+  file: File
+  title?: string
+}
+
+export type CmsDocumentUpdateRequest = Partial<Omit<CmsDocumentCreateRequest, 'file'>> & { file?: File }
+
+/** `GET /api/v1/cms/media-config/` — upload limits; extension lists are free-form. */
+export interface CmsMediaConfig {
+  max_image_upload_size: number
+  max_image_pixels: number
+  allowed_image_extensions: unknown
+  max_document_upload_size: number
+  allowed_document_extensions: unknown
+  updated_at: string
+}
+
+/** Row of `GET /api/v1/cms/redirects/` — read-only (the API exposes no write route). */
+export interface CmsRedirect {
+  id: number
+  old_path: string
+  current_path: string | null
+  is_permanent: boolean
+  automatically_created: boolean
+  created_at: string | null
+}
+
+export interface CmsRedirectResolve {
+  path: string
+}
+
+export interface CmsAuditLogEntry {
+  actor: string | null
+  actor_id: number | null
+  action: string
+  model: string
+  object_id: string | null
+  object: string | null
+  timestamp: string
+  data: unknown
+}
+
+export interface CmsStaffPageListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+export interface CmsPublicPageParams {
+  path?: string
+  slug?: string
+  page?: number
+  page_size?: number
+}
+
+export interface CmsPagedListParams {
+  page?: number
+  page_size?: number
+}
+// ── End CMS content suite (issues #108–#115) ─────────────────────
+
+// ── Blog (issue #104) ─────────────────────────────────────────
+// BEGIN issue#104 block
+// One delimited block for the blog surface — src/api/blog.ts.
+
+export type BlogPostStatus = 'DRAFT' | 'PUBLISHED'
+
+/** Category summary nested in blog payloads (the shared `Category` tree). */
+export interface BlogCategoryRef {
+  id: number
+  name: string
+  slug: string
+}
+
+/** Tag summary nested in blog payloads. */
+export interface BlogTagRef {
+  id: number
+  name: string
+  slug: string
+}
+
+/** Row of `GET /api/v1/blog/posts/` (`BlogPostListSerializer`). */
+export interface BlogPostListItem {
+  id: number
+  title: string
+  slug: string
+  summary: string
+  /** Preview for list cards: the summary, or the start of the content. */
+  card_summary: string
+  status: BlogPostStatus
+  published_at: string | null
+  /** Absolute cover-image URL; `null` when the post has none. */
+  featured_image: string | null
+  featured_image_alt_text: string
+  categories: BlogCategoryRef[]
+  created_at: string
+}
+
+/**
+ * `GET /api/v1/blog/posts/{id|slug}/` (`BlogPostDetailSerializer`).
+ * Tags are not embedded — they come from `GET .../posts/{id}/tags/`.
+ */
+export interface BlogPostDetail {
+  id: number
+  title: string
+  slug: string
+  summary: string
+  /** Post body as HTML. */
+  content: string
+  status: BlogPostStatus
+  published_at: string | null
+  featured_image: string | null
+  featured_image_alt_text: string
+  categories: BlogCategoryRef[]
+  seo_title: string
+  seo_description: string
+  seo_focus_keyword: string
+  seo_noindex: boolean
+  seo_nofollow: boolean
+  view_count: number
+  legacy_id: number | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+/**
+ * Write body of `POST /api/v1/blog/posts/` and `PATCH .../posts/{id}/`.
+ * `slug`/`status`/`published_at` are never accepted: the slug is generated
+ * from the title and publishing is its own operation.
+ */
+export interface BlogPostWriteRequest {
+  title: string
+  summary?: string
+  content?: string
+  /** Author user id. */
+  author?: number | null
+  /**
+   * Cover image. A `File` is sent as `multipart/form-data` (the shared JSON
+   * client cannot upload files); any other value goes as JSON.
+   */
+  featured_image?: File | string | null
+  featured_image_alt_text?: string
+  /** Category ids (replaces the set on update). */
+  categories?: number[]
+  /** Tag ids (replaces the set on update). */
+  tags?: number[]
+  seo_title?: string
+  seo_description?: string
+  seo_focus_keyword?: string
+  seo_noindex?: boolean
+  seo_nofollow?: boolean
+}
+
+/** Query of `GET /api/v1/blog/posts/` (`BlogPostFilter` + search/ordering). */
+export interface BlogPostListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: BlogPostStatus
+  category?: number
+  /** Comma-separated category ids. */
+  categories?: string
+  category_slug?: string
+  tag?: number
+  tag_slug?: string
+  author?: number
+  published_after?: string
+  published_before?: string
+  ordering?: string
+}
+
+/** Row of `GET /api/v1/blog/posts/categories/` (published posts counted). */
+export interface BlogCategoryCount extends BlogCategoryRef {
+  blog_post_count: number
+}
+
+/** Row of `GET /api/v1/blog/posts/most-viewed/` (`name` is the post title). */
+export interface BlogMostViewedPost {
+  id: number
+  slug: string
+  name: string
+  view_count: number
+}
+
+/** Row of `GET /api/v1/blog/tags/` (`BlogTagListSerializer`). */
+export interface BlogTagListItem {
+  id: number
+  name: string
+  slug: string
+  is_active: boolean
+  created_at: string
+}
+
+/** Tag detail (`BlogTagDetailSerializer`); create/update answer with it too. */
+export interface BlogTagDetail {
+  id: number
+  name: string
+  slug: string
+  legacy_id: number | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+/** Write body of `POST /api/v1/blog/tags/` and `PATCH .../tags/{id}/`. */
+export interface BlogTagWriteRequest {
+  name: string
+}
+
+/** Query of `GET /api/v1/blog/tags/` (`BlogTagFilter` + search/ordering). */
+export interface BlogTagListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+  no_blog_post?: boolean
+  /** `true`: names failing today's name rule (migrated data). */
+  inappropriate?: boolean
+  ordering?: string
+}
+
+/** Row of `GET /api/v1/blog/tags/counts/`. */
+export interface BlogTagCount extends BlogTagRef {
+  blog_post_count: number
+}
+
+/** One tag rewritten by `POST /api/v1/blog/tags/{id}/fix-name/`. */
+export interface BlogTagFixedName {
+  id: number
+  old_name: string
+  new_name: string
+}
+
+/** One tag a `fix-names` run left untouched, and why. */
+export interface BlogTagSkippedName {
+  id: number
+  name: string
+  reason: string
+}
+
+/** One id or slug a scoped `fix-names` run could not match to a tag. */
+export interface BlogTagNameNotFound {
+  identifier: string
+  type: 'id' | 'slug'
+}
+
+/** Summary of a bulk `POST /api/v1/blog/tags/fix-names/` run. */
+export interface BlogTagFixNamesResult {
+  fixed: BlogTagFixedName[]
+  skipped: BlogTagSkippedName[]
+  not_found: BlogTagNameNotFound[]
+}
+
+/** Body of `POST /api/v1/blog/posts/{id}/categories/` (add). */
+export interface BlogPostCategoriesAddRequest {
+  category_ids: number[]
+}
+
+/** Body of `POST /api/v1/blog/posts/{id}/tags/add/` (add). */
+export interface BlogPostTagsAddRequest {
+  tag_ids: number[]
+}
+
+/**
+ * The blog list endpoints answer with the backend's numbered page envelope:
+ * `PaginatedResponse` plus `total_pages`/`current_page` for the pagers.
+ */
+export interface BlogPageResponse<T> extends PaginatedResponse<T> {
+  total_pages: number
+  current_page: number
+}
+// END issue#104 block
+
+// ── Wishlist (issue #107) ──────────────────────────────────────
+// BEGIN issue#107 wishlist block
+// One delimited block for the wishlist surface — src/api/wishlist.ts.
+
+/** Row of `GET /api/v1/wishlists/` — one wishlist line of the signed-in customer. */
+export interface WishlistItem {
+  /** Wishlist row id (removal is by row id, not by product id). */
+  id: number
+  product: ProductList
+  created_at: string
+}
+
+/** Body of `POST /api/v1/wishlists/`; re-adding a product is idempotent. */
+export interface WishlistAddRequest {
+  product: number
+}
+// END issue#107 wishlist block
+
+// ── Email verification confirm (issue #107) ────────────────────
+// BEGIN issue#107 verify-email block
+/** Body of `POST /api/v1/auth/email-verification/confirm/` (the emailed link). */
+export interface EmailVerificationConfirmRequest {
+  token: string
+}
+// END issue#107 verify-email block
+
+// ── Email marketing admin (issue#109) ───────────────────────────
+// One delimited block per marketing topic: the shared message-campaign
+// primitives live here, and the SMS block (issue#111) and the marketing
+// data block (issue#113) build on them.
+
+/** `audience_type` of a message campaign: all customers, picked customers, or imported lists only. */
+export type MessageAudienceType = 'ALL' | 'SELECTED' | 'NONE'
+
+/** Campaign lifecycle as the backend reports it; never derived in the UI. */
+export type MessageCampaignStatus = 'DRAFT' | 'SCHEDULED' | 'SENDING' | 'COMPLETED' | 'CANCELLED'
+
+/** Message log status codes: 1 Pending, 2 Processing, 3 Sent, 4 Failed. */
+export type MessageLogStatus = 1 | 2 | 3 | 4
+
+/** Summary window: `today` (since local midnight), `7d` (default), `30d` or `all`. */
+export type MessageSummaryPeriod = 'today' | '7d' | '30d' | 'all'
+
+/** Per-campaign send progress, summed from its recipient rows. */
+export interface MessageCampaignProgress {
+  pending: number
+  in_progress: number
+  sent: number
+  failed: number
+  skipped: number
+  cancelled: number
+}
+
+export interface EmailTemplate {
+  id: number
+  name: string
+  subject: string
+  body: string
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Create needs all three; the update is a partial of it. */
+export interface EmailTemplateRequest {
+  name: string
+  subject: string
+  body: string
+}
+
+export type EmailTemplateUpdateRequest = Partial<EmailTemplateRequest>
+
+/** `POST /api/v1/email-templates/preview/`: render for a sample customer, send nothing. */
+export interface EmailTemplatePreviewRequest {
+  subject: string
+  body: string
+  first_name?: string
+  full_name?: string
+}
+
+export interface EmailTemplatePreview {
+  subject: string
+  body: string
+}
+
+export interface EmailTemplateListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+/** Why an address was kept out of the audience. */
+export type EmailSkipReason =
+  | 'OPTED_OUT'
+  | 'INACTIVE'
+  | 'NO_EMAIL'
+  | 'INVALID_EMAIL'
+  | 'DUPLICATE'
+  | 'DO_NOT_MESSAGE'
+
+export interface EmailCampaign {
+  id: number
+  name: string
+  /** Email template id; `null` when the subject/body were written by hand. */
+  template: number | null
+  subject: string
+  body: string
+  audience_type: MessageAudienceType
+  /** Customer profile ids (`audience_type: 'SELECTED'`). */
+  customers: number[]
+  /** Imported contact-list ids. */
+  contact_lists: number[]
+  status: MessageCampaignStatus
+  scheduled_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  total_recipients: number
+  /** Customers left out of the audience, by reason. */
+  skipped: Partial<Record<EmailSkipReason, number>>
+  progress: MessageCampaignProgress
+  /** The dispatcher is overdue (Beat or the worker is probably stopped). */
+  stalled: boolean
+  overdue_seconds: number | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Only `name` is required: write a subject and body, or choose a template. */
+export interface EmailCampaignRequest {
+  name: string
+  template?: number | null
+  subject?: string
+  body?: string
+  audience_type?: MessageAudienceType
+  customers?: number[]
+  contact_lists?: number[]
+}
+
+export type EmailCampaignUpdateRequest = Partial<EmailCampaignRequest>
+
+export interface EmailCampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: MessageCampaignStatus
+  audience_type?: MessageAudienceType
+  ordering?: string
+}
+
+/** A rendered sample of the campaign text, as the preview shows it. */
+export interface EmailCampaignSample {
+  email: string
+  subject: string
+  body: string
+}
+
+/** `GET /api/v1/email-campaigns/{id}/preview/`: who would get it now; sends nothing. */
+export interface EmailCampaignPreview {
+  recipients: number
+  from_customers: number
+  from_lists: number
+  skipped: Partial<Record<EmailSkipReason, number>>
+  skipped_total: number
+  samples: EmailCampaignSample[]
+  warnings: string[]
+}
+
+/** Omit `scheduled_at` to send now; a naive time is read in the campaign timezone. */
+export interface EmailCampaignSendRequest {
+  scheduled_at?: string | null
+}
+
+/** The campaign after `send/`; the action adds `warnings`. */
+export type EmailCampaignSendResult = EmailCampaign & { warnings?: string[] }
+
+export interface EmailCampaignTestSendRequest {
+  email: string
+}
+
+export interface EmailCampaignMessages {
+  total: number
+  in_progress: number
+  sent: number
+  failed: number
+  failure_rate: number | null
+}
+
+/** `GET /api/v1/email-campaigns/summary/` for the summary cards. */
+export interface EmailCampaignSummary {
+  period: string
+  total: number
+  by_status: Partial<Record<MessageCampaignStatus, number>>
+  next_scheduled_at: string | null
+  /** Campaigns whose dispatcher is overdue. */
+  stalled: number
+  messages: EmailCampaignMessages
+}
+// ── End email marketing admin (issue#109) ───────────────────────
+
+// ── SMS marketing admin (issue#111) ─────────────────────────────
+// Typed up front with the shared marketing components (issue#109), which
+// render both channels; the SMS API/store/page surface lands with issue#111.
+
+/** Masked (sender ID) or non-masked (the gateway's own number). */
+export type SmsSenderType = 'MASKED' | 'NON_MASKED'
+
+/** How the gateway counts a message: characters, encoding and linked parts. */
+export interface SmsSize {
+  characters: number
+  /** `GSM-7` or `Unicode`. */
+  encoding: string
+  parts: number
+}
+
+/** Why a number was kept out of the audience. */
+export type SmsSkipReason =
+  | 'OPTED_OUT'
+  | 'INACTIVE'
+  | 'NO_PHONE'
+  | 'INVALID_PHONE'
+  | 'DUPLICATE'
+  | 'DO_NOT_MESSAGE'
+
+export interface SmsTemplate {
+  id: number
+  name: string
+  body: string
+  /** SMS size of the body rendered for a customer without a name. */
+  size: SmsSize
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+export interface SmsTemplateRequest {
+  name: string
+  body: string
+}
+
+export type SmsTemplateUpdateRequest = Partial<SmsTemplateRequest>
+
+/** `POST /api/v1/sms-templates/preview/`: render for a sample customer, send nothing. */
+export interface SmsTemplatePreviewRequest {
+  body: string
+  first_name?: string
+  full_name?: string
+}
+
+/** The rendered message plus its size. */
+export interface SmsTemplatePreview extends SmsSize {
+  message: string
+}
+
+export interface SmsTemplateListParams {
+  page?: number
+  page_size?: number
+  search?: string
+}
+
+export interface SmsCampaign {
+  id: number
+  name: string
+  /** SMS template id; `null` when the message was written by hand. */
+  template: number | null
+  message: string
+  sender_type: SmsSenderType
+  audience_type: MessageAudienceType
+  /** Customer profile ids (`audience_type: 'SELECTED'`). */
+  customers: number[]
+  /** Imported contact-list ids. */
+  contact_lists: number[]
+  status: MessageCampaignStatus
+  scheduled_at: string | null
+  started_at: string | null
+  finished_at: string | null
+  total_recipients: number
+  /** Customers left out of the audience, by reason. */
+  skipped: Partial<Record<SmsSkipReason, number>>
+  progress: MessageCampaignProgress
+  /** SMS size of the message for a customer without a name. */
+  size: SmsSize
+  /** The dispatcher is overdue (Beat or the worker is probably stopped). */
+  stalled: boolean
+  overdue_seconds: number | null
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** Only `name` is required: write a message, or choose a template. */
+export interface SmsCampaignRequest {
+  name: string
+  template?: number | null
+  message?: string
+  sender_type?: SmsSenderType
+  audience_type?: MessageAudienceType
+  customers?: number[]
+  contact_lists?: number[]
+}
+
+export type SmsCampaignUpdateRequest = Partial<SmsCampaignRequest>
+
+export interface SmsCampaignListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: MessageCampaignStatus
+  audience_type?: MessageAudienceType
+  ordering?: string
+}
+
+/** A rendered sample of the message, with its size, as the preview shows it. */
+export interface SmsCampaignSample extends SmsSize {
+  phone: string
+  message: string
+}
+
+/** `GET /api/v1/sms-campaigns/{id}/preview/`: who would get it now; sends nothing. */
+export interface SmsCampaignPreview {
+  recipients: number
+  from_customers: number
+  from_lists: number
+  skipped: Partial<Record<SmsSkipReason, number>>
+  skipped_total: number
+  /** Total SMS parts the send would take. */
+  total_parts: number
+  samples: SmsCampaignSample[]
+  warnings: string[]
+}
+
+/** Omit `scheduled_at` to send now; a naive time is read in the campaign timezone. */
+export interface SmsCampaignSendRequest {
+  scheduled_at?: string | null
+}
+
+/** The campaign after `send/`; the action adds `warnings`. */
+export type SmsCampaignSendResult = SmsCampaign & { warnings?: string[] }
+
+export interface SmsCampaignTestSendRequest {
+  phone: string
+}
+
+export interface SmsCampaignMessages {
+  total: number
+  in_progress: number
+  sent: number
+  failed: number
+  failure_rate: number | null
+}
+
+/** `GET /api/v1/sms-campaigns/summary/` for the summary cards. */
+export interface SmsCampaignSummary {
+  period: string
+  total: number
+  by_status: Partial<Record<MessageCampaignStatus, number>>
+  next_scheduled_at: string | null
+  /** Campaigns whose dispatcher is overdue. */
+  stalled: number
+  messages: SmsCampaignMessages
+}
+// ── End SMS marketing admin (issue#111) ──────────────────────────
+
+// ── Marketing data: contact lists, do-not-message, logs (issue#113) ─
+// One delimited block for the shared marketing-data surface of both
+// channels (imported contact lists, do-not-message entries, message logs
+// and the storefront unsubscribe link).
+
+export type EmailType =
+  | 'WELCOME'
+  | 'EMAIL_VERIFICATION'
+  | 'PASSWORD_RESET'
+  | 'PASSWORD_CHANGED'
+  | 'ORDER_CONFIRMATION'
+  | 'ORDER_CANCELLED'
+  | 'ORDER_SHIPPED'
+  | 'ORDER_PLACED_NOTIFICATION'
+  | 'ORDER_CANCELLED_NOTIFICATION'
+  | 'CAMPAIGN'
+  | 'TEST'
+
+export type SmsType = 'TEST' | 'PHONE_VERIFICATION' | 'WELCOME' | 'CAMPAIGN'
+
+/** Imported contact list; the SMS list row is the same shape. */
+export interface EmailContactList {
+  id: number
+  name: string
+  /** Where the addresses came from, e.g. an event sign-up. */
+  source: string
+  consent_confirmed: boolean
+  contact_count: number
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+export type SmsContactList = EmailContactList
+
+/** A row of an imported email list. */
+export interface EmailContact {
+  id: number
+  email: string
+  name: string
+}
+
+/** A row of an imported SMS list, with its recorded consent. */
+export interface SmsContact {
+  id: number
+  phone: string
+  name: string
+  consent_source: string
+  consent_confirmed_by: number | null
+  consent_confirmed_at: string | null
+}
+
+/** One bad line of an import, with its row number. */
+export interface MessageImportInvalidRow {
+  row: number
+  value: string
+  reason: string
+}
+
+export interface EmailContactImportReport {
+  total_rows: number
+  valid: number
+  /** Rows that would be added. */
+  to_add: number
+  duplicates_in_file: number
+  already_in_list: number
+  do_not_message: number
+  already_customers: number
+  invalid: number
+  invalid_rows: MessageImportInvalidRow[]
+  /** The first few addresses that would be added. */
+  samples: Array<{ email: string; name: string }>
+}
+
+/** Same report as email, plus how many numbers needed a leading 0 restored. */
+export interface SmsContactImportReport {
+  total_rows: number
+  valid: number
+  to_add: number
+  duplicates_in_file: number
+  leading_zero_added: number
+  already_in_list: number
+  do_not_message: number
+  already_customers: number
+  invalid: number
+  invalid_rows: MessageImportInvalidRow[]
+  samples: Array<{ phone: string; name: string }>
+}
+
+/** The addresses/numbers to import: an uploaded CSV/.xlsx `file` or pasted `text`. */
+export interface EmailContactImportPreviewRequest {
+  text?: string
+  file?: File
+}
+
+export interface EmailContactImportRequest extends EmailContactImportPreviewRequest {
+  /** Importing needs this confirmed. */
+  consent_confirmed: boolean
+}
+
+/** Creating a list imports its first addresses in the same call. */
+export interface EmailContactListCreateRequest extends EmailContactImportRequest {
+  name: string
+  source?: string
+}
+
+export interface SmsContactImportPreviewRequest {
+  text?: string
+  file?: File
+  /** Retry a number that is invalid as written with the leading 0 a spreadsheet may have removed. */
+  add_leading_zero?: boolean
+}
+
+export interface SmsContactImportRequest extends SmsContactImportPreviewRequest {
+  /** Importing needs this confirmed. */
+  consent_confirmed: boolean
+}
+
+export interface SmsContactListCreateRequest extends SmsContactImportRequest {
+  name: string
+  source?: string
+}
+
+/** Appending to an existing list; `source` becomes the consent source of the added contacts. */
+export interface SmsContactAppendRequest extends SmsContactImportRequest {
+  source?: string
+}
+
+/** Creating a list answers with its row plus the import report of its first batch. */
+export type EmailContactListCreateResult = EmailContactList & { import: EmailContactImportReport }
+export type SmsContactListCreateResult = SmsContactList & { import: SmsContactImportReport }
+
+export interface EmailContactListSummary {
+  lists: number
+  contacts: number
+}
+
+export type SmsContactListSummary = EmailContactListSummary
+
+/** An address that never gets promotional email (transactional email is unaffected). */
+export interface EmailDoNotMessage {
+  id: number
+  email: string
+  note: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface EmailDoNotMessageRequest {
+  email: string
+  note?: string
+}
+
+/** A number that never gets promotional SMS. */
+export interface SmsDoNotMessage {
+  id: number
+  phone: string
+  note: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface SmsDoNotMessageRequest {
+  phone: string
+  note?: string
+}
+
+export interface MessageDoNotMessageSummary {
+  /** Addresses/numbers on the do-not-message list. */
+  blocked: number
+  /** Active customers who opted out of promotional messages. */
+  customers_opted_out: number
+}
+
+/** One row of the email message log (read-only). */
+export interface EmailLog {
+  id: number
+  email_type: EmailType
+  email_type_label: string
+  status: MessageLogStatus
+  status_label: string
+  recipient: string
+  sender: string
+  subject: string
+  provider: string
+  provider_message_id: string
+  error_message: string
+  sent_at: string | null
+  related_user: number | null
+  /** Email campaign id when the message belongs to one. */
+  campaign: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** One row of the SMS message log (read-only). */
+export interface SmsLog {
+  id: number
+  sms_type: SmsType
+  status: MessageLogStatus
+  status_label: string
+  /** Normalised phone. */
+  recipient: string
+  message: string
+  sender_type: SmsSenderType
+  provider: string
+  provider_message_id: string
+  /** Status code the gateway returned for the send. */
+  provider_status: string
+  provider_response: unknown
+  /** Raw answer of the last delivery-status check. */
+  delivery_report: unknown
+  delivery_checked_at: string | null
+  error_message: string
+  sent_at: string | null
+  related_user: number | null
+  /** SMS campaign id when the message belongs to one. */
+  campaign: number | null
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface EmailLogListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  /** Filter to one campaign's messages. */
+  campaign?: number
+  email_type?: EmailType
+  provider?: string
+  /** One or several statuses (1 Pending, 2 Processing, 3 Sent, 4 Failed). */
+  status?: MessageLogStatus[]
+}
+
+export interface SmsLogListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  campaign?: number
+  sms_type?: SmsType
+  provider?: string
+  status?: MessageLogStatus[]
+}
+
+/** Counts by status for the summary cards (`{sms,email}-logs/summary/`). */
+export interface MessageLogSummary {
+  period: string
+  total: number
+  pending: number
+  processing: number
+  /** Pending plus processing. */
+  in_progress: number
+  sent: number
+  failed: number
+  /** Failed / (sent + failed) in percent; null when none has finished. */
+  failure_rate: number | null
+}
+
+/** `POST /api/v1/email-logs/send-test/`: one test email, queued to the log. */
+export interface SendTestEmailRequest {
+  recipient: string
+  subject?: string
+  body?: string
+}
+
+/** `POST /api/v1/sms-logs/send-test/`: one test SMS, queued to the log. */
+export interface SendTestSmsRequest {
+  phone: string
+  message?: string
+  sender_type?: SmsSenderType
+}
+
+/**
+ * The storefront unsubscribe link (`GET/POST /api/v1/email/unsubscribe/`).
+ * `unsubscribed` only comes back from the POST.
+ */
+export interface EmailUnsubscribeResponse {
+  email: string
+  unsubscribed?: boolean
+}
+// ── End marketing data (issue#113) ───────────────────────────────
+
+// ── Company settings & order notifications (issue#114) ───────────
+
+/** Stored company values (what the admin form edits) plus the resolved `effective` values. */
+export interface CompanySettings {
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  tax_id_label: string
+  tax_id: string
+  invoice_footer_note: string
+  /** Absolute URL of the uploaded logo, or `null`. */
+  logo_url: string | null
+  /** What documents actually print: the stored values with env fallbacks applied. */
+  effective: CompanyEffectiveSettings
+  updated_at: string
+}
+
+export interface CompanyEffectiveSettings {
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  tax_id_label: string
+  tax_id: string
+  invoice_footer_note: string
+  has_logo: boolean
+}
+
+/** `PATCH /api/v1/company-settings/`; every field is optional. */
+export type CompanySettingsRequest = Partial<Pick<CompanySettings,
+  | 'name'
+  | 'address'
+  | 'phone'
+  | 'email'
+  | 'website'
+  | 'tax_id_label'
+  | 'tax_id'
+  | 'invoice_footer_note'
+>>
+
+/** An internal address notified when an order is placed or cancelled. */
+export interface OrderNotificationRecipient {
+  id: number
+  email: string
+  /** Optional label, e.g. "Warehouse" or a person. */
+  name: string
+  /** Pauses a recipient without removing it. */
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface OrderNotificationRecipientDetail extends OrderNotificationRecipient {
+  created_by: string
+  updated_by: string
+}
+
+export interface OrderNotificationRecipientRequest {
+  email: string
+  name?: string
+  is_active?: boolean
+}
+
+export interface OrderNotificationRecipientParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+  ordering?: string
+}
+// ── End company settings & order notifications (issue#114) ───────
 
 // ── Attributes admin (issue #116) ────────────────────────────────
 // BEGIN issue#116 block
