@@ -8,6 +8,8 @@ import { withShellLinks } from '@/utils/navLinks'
 // ── Company info storefront (issue #159) ─────────────────────────
 import { companySettingsApi } from '@/api/companySettings'
 import { organizationJsonLd, setJsonLd, webSiteJsonLd } from '@/utils/seo'
+// ── Public live-campaigns strip (issue #188) ────────────────────
+import CampaignLiveStrip from '@/components/campaign/CampaignLiveStrip.vue'
 
 const cmsStore = useCmsStore()
 /** CMS footer menu; empty means "keep the current static links". The blog and
@@ -157,6 +159,9 @@ onBeforeUnmount(() => {
         </div>
       </div>
       
+      <!-- ── Public live-campaigns strip (issue #188) ─────────── -->
+      <CampaignLiveStrip />
+
       <div class="border-t border-primary-800 mt-8 pt-8 text-center text-primary-400">
         <p>&copy; {{ new Date().getFullYear() }} {{ companyName }}. All rights reserved.</p>
       </div>

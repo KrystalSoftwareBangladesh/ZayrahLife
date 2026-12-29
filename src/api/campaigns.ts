@@ -22,6 +22,40 @@ function buildQuery(params: object): string {
   return queryStr ? `?${queryStr}` : ''
 }
 
+// ── Sales-by-campaign reporting probe (issue #188) ───────────────
+// BEGIN issue#188 probe block
+//
+// PARKED with evidence (probe 2026-12-29, read-only, against the shared
+// backend `/schema/`): there is NO sales-by-campaign reporting surface,
+// so no campaign performance panel is built.
+//
+// The complete reporting inventory is:
+//   `/api/v1/sales/reports/performance/` (filters: `days`, `channel`,
+//   `customer`, `status`), `/api/v1/sales/reports/by-category/`,
+//   `/api/v1/sales/reports/by-brand/`, `/api/v1/sales/summary/`,
+//   `/api/v1/sales/pending-count/`, `/api/v1/sales/amount-summary/`,
+//   `/api/v1/sales/recent/`, `/api/v1/products/top-selling/`,
+//   `/api/v1/products/reports/overview/`,
+//   `/api/v1/products/reports/restock-insight/`,
+//   `/api/v1/customers/reports/overview/`,
+//   `/api/v1/customers/reports/new-customers/`.
+// None takes or returns a campaign dimension. `campaign_name` exists only
+// as a read-only per-line field of sale items ("Name of the sales campaign
+// whose price this line was sold at, copied when the order was placed") and
+// on campaign preview skip rows, and the sales list filters
+// (`channel`, `customer`, `start_date`, `end_date`, `ordering`, `search`)
+// carry no campaign filter — a by-campaign aggregate cannot be derived
+// from one request either.
+//
+// Revisit when a by-campaign aggregate or a campaign filter on the sales
+// reports exists; the panel then goes on the campaign admin/landing.
+export const CAMPAIGN_SALES_REPORTING = {
+  checkedOn: '2026-12-29',
+  probe: '/schema/',
+  aggregateExists: false
+} as const
+// END issue#188 probe block
+
 export const campaignsApi = {
   // ── Public (storefront) ────────────────────────────────────────
 
