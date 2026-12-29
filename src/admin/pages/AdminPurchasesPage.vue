@@ -194,6 +194,15 @@ const resetCreateForm = () => {
   variantOptionsMap.value = {}
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || statusFilter.value)
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  statusFilter.value = ''
+  fetchPurchaseList(1)
+}
+
 const fetchPurchaseList = (page = 1) => {
   purchaseStore.fetchPurchases({
     page,
@@ -486,6 +495,14 @@ onMounted(async () => {
         <div class="w-48">
           <FormSelect v-model="statusFilter" :options="statusOptions" @update:model-value="fetchPurchaseList(1)" />
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500">{{ filteredPurchases.length }} purchases</div>
       </div>
     </div>

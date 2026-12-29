@@ -59,6 +59,16 @@ const handleSearch = () => {
   searchTimeout.value = window.setTimeout(applyFilters, 400)
 }
 
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || statusFilter.value !== '' || ratingFilter.value !== '')
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  statusFilter.value = ''
+  ratingFilter.value = ''
+  applyFilters()
+}
+
 const handleRowClick = (review: AdminReview) => {
   selectedReview.value = review
   actionError.value = ''
@@ -140,6 +150,14 @@ const formatDate = (value?: string | null) => {
             </option>
           </select>
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500 ml-auto">
           {{ reviewStore.pagination.count }} reviews
         </div>
