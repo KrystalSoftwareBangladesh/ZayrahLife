@@ -5,6 +5,7 @@ import { useProductStore } from '@/stores/products'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import CampaignStrip from '@/components/campaign/CampaignStrip.vue'
+import HomeBannerStrip from '@/components/home/HomeBannerStrip.vue'
 
 const productStore = useProductStore()
 
@@ -44,6 +45,8 @@ onMounted(() => {
         </div>
       </div>
     </section>
+
+    <HomeBannerStrip placement-code="home-hero" />
 
     <CampaignStrip />
 

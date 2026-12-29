@@ -1505,7 +1505,8 @@ export interface CampaignPublicDetail extends CampaignPublicSummary {
 export interface CampaignBannerRef {
   id: number
   title: string
-  placement: string
+  /** Placement id (integer per the schema). */
+  placement: number
 }
 
 export interface CampaignPageRef {
@@ -1959,6 +1960,34 @@ export interface CmsPageListParams {
   page_size?: number
   search?: string
 }
+// ── Banner public display (issue #117) ──────────────────────────
+// (one delimited block: the storefront's view of `GET /api/v1/banners/`
+// rows — the home strip and the campaign landing; see src/api/banners.ts)
+
+/**
+ * A banner row as the storefront renders it: the image pair plus the
+ * title/subtitle/CTA copy. `is_active`/`start_at`/`end_at` are optional
+ * because a slim public serializer may omit them; a missing flag then means
+ * "active" and a missing date "unbounded", which is how the display filter
+ * in `src/components/home/HomeBannerStrip.vue` reads them.
+ */
+export interface BannerDisplay {
+  id: number
+  title: string
+  subtitle: string
+  image: string
+  mobile_image: string | null
+  cta_text: string
+  cta_url: string
+  display_order: number
+  is_active?: boolean
+  start_at?: string | null
+  end_at?: string | null
+  /** Placement id (the fuller rows carry it; slim rows may omit it). */
+  placement?: number
+}
+// ── End banner public display (issue #117) ──────────────────────
+
 // ── Account verification & contact preferences (issue #95) ──────
 // (one delimited block for the email/phone verification endpoints —
 // src/api/verification.ts — and the promotional-SMS preference,

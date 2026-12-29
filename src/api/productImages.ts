@@ -18,6 +18,10 @@ import type {
 
 const BASE = '/api/v1/product-images'
 
+// Multipart writes go through `http.postForm`, which shares the client's
+// bearer token and 401 refresh-and-replay flow and throws the same
+// `{ message, status, data }` errors, so `formatApiError` applies.
+
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
@@ -25,48 +29,6 @@ function buildQuery(params: object): string {
   })
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
-}
-
-/**
- * The shared client JSON-encodes every request body, so multipart uploads go
- * through its raw request pipeline (same bearer token and 401 refresh) with a
- * serialized `FormData` blob instead. Errors are rethrown in the same
- * `{ message, status, data }` shape `http` uses, so `formatApiError` applies.
- */
-interface RawRequestClient {
-  requestRaw: (
-    _endpoint: string,
-    _config: { method: string; body?: Blob; headers?: Record<string, string> }
-  ) => Promise<globalThis.Response>
-}
-
-async function postForm<T>(endpoint: string, form: FormData): Promise<T> {
-  // Serialising through `Response` yields a blob whose type carries the
-  // multipart boundary the server needs to parse the body.
-  const body = await new globalThis.Response(form).blob()
-  const client = http as unknown as RawRequestClient
-  const response = await client.requestRaw(endpoint, {
-    method: 'POST',
-    body,
-    headers: { 'Content-Type': body.type }
-  })
-
-  if (!response.ok) {
-    let errorData: Record<string, unknown> | null = null
-    try {
-      errorData = (await response.json()) as Record<string, unknown>
-    } catch {
-      errorData = null
-    }
-    throw {
-      message: errorData?.detail || errorData?.message || 'Request failed',
-      status: response.status,
-      data: errorData
-    }
-  }
-
-  if (response.status === 204) return {} as T
-  return (await response.json()) as T
 }
 
 /** The backend may wrap list payloads or return them as a plain array. */
@@ -107,7 +69,7 @@ export const productImagesApi = {
     return http.get<ProductImageDetail>(`${BASE}/${id}/`)
   },
 
-  /** Multipart upload; the first image of a product becomes the default. */
+  /** Multipart upload; the first image of a product becomes the default. `display_order` is the 0-based gallery index. */
   async upload(data: ProductImageUploadRequest): Promise<ProductImageDetail> {
     const form = new FormData()
     form.append('product', String(data.product))
@@ -116,7 +78,7 @@ export const productImagesApi = {
     if (data.display_order !== undefined) form.append('display_order', String(data.display_order))
     if (data.is_default !== undefined) form.append('is_default', String(data.is_default))
 
-    return postForm<ProductImageDetail>(`${BASE}/`, form)
+    return http.postForm<ProductImageDetail>(`${BASE}/`, form)
   },
 
   /**
@@ -134,7 +96,7 @@ export const productImagesApi = {
       if (item.is_default !== undefined) form.append(`images[${index}][is_default]`, String(item.is_default))
     })
 
-    const data = await postForm<ProductImageDetail[] | { results: ProductImageDetail[] }>(
+    const data = await http.postForm<ProductImageDetail[] | { results: ProductImageDetail[] }>(
       `${BASE}/bulk-upload/`,
       form
     )
@@ -156,7 +118,11 @@ export const productImagesApi = {
     return http.post<ProductImageDetail>(`${BASE}/${id}/set-default/`)
   },
 
-  /** Moves the image to a zero-based position; returns the reordered gallery. */
+  /**
+   * Moves the image to a zero-based destination index: `display_order` is the
+   * gallery index the image lands at (0-based per the runtime contract, not a
+   * 1-based rank). Returns the reordered gallery.
+   */
   async reorder(id: number, displayOrder: number): Promise<ProductImageList[]> {
     const data = await http.post<ProductImageList[] | { results: ProductImageList[] }>(
       `${BASE}/${id}/reorder/`,
@@ -169,7 +135,7 @@ export const productImagesApi = {
   async replaceImage(id: number, image: File): Promise<ProductImageDetail> {
     const form = new FormData()
     form.append('image', image)
-    return postForm<ProductImageDetail>(`${BASE}/${id}/replace-image/`, form)
+    return http.postForm<ProductImageDetail>(`${BASE}/${id}/replace-image/`, form)
   },
 
   /** Resizes the image so its largest dimension is at most 500px. */
