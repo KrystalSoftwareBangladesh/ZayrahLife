@@ -23,6 +23,8 @@ const formattedDate = computed(() => {
         :src="post.featured_image"
         :alt="post.featured_image_alt_text || post.title"
         class="w-full h-full object-cover hover:scale-105 transition-transform duration-300"
+        loading="lazy"
+        decoding="async"
       />
       <div v-else class="w-full h-full flex items-center justify-center text-4xl text-gray-300">
         <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24">

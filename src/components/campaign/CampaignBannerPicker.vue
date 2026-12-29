@@ -197,6 +197,8 @@ onMounted(load)
           :src="option.image"
           alt=""
           class="w-16 h-10 object-cover rounded"
+          loading="lazy"
+          decoding="async"
         />
         <span class="text-sm text-gray-700">{{ option.title }}</span>
       </label>
