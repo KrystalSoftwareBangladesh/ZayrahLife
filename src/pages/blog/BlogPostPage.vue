@@ -2,6 +2,7 @@
 import { computed, onMounted, watch } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
+import { htmlToPlainText } from '@/utils/richText'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BlogSidebar from '@/components/blog/BlogSidebar.vue'
 
@@ -19,6 +20,9 @@ const publishedDate = computed(() => {
   const value = post.value?.published_at || post.value?.created_at
   return value ? new Date(value).toLocaleDateString() : ''
 })
+// The body is stored as staff-authored HTML; per the storefront rendering
+// policy it is shown as structured plain text, never executed as markup.
+const bodyText = computed(() => (post.value ? htmlToPlainText(post.value.content) : ''))
 
 onMounted(() => {
   void blogStore.loadSidebar()
@@ -98,9 +102,9 @@ watch(slug, (next) => {
             class="w-full rounded-xl mb-8 object-cover max-h-[420px]"
           />
 
-          <!-- The post body is stored as HTML by the backend (staff-authored content). -->
-          <!-- eslint-disable-next-line vue/no-v-html -->
-          <div class="blog-content text-gray-700" v-html="post.content"></div>
+          <!-- Rendering policy (issue #130): staff HTML renders as escaped
+               plain text with block structure kept as line breaks. -->
+          <div class="blog-content text-gray-700">{{ bodyText }}</div>
 
           <div v-if="blogStore.postTags.length" class="flex flex-wrap items-center gap-2 mt-10 pt-6 border-t border-gray-200">
             <span class="text-sm font-medium text-gray-500">Tags</span>
@@ -129,60 +133,9 @@ watch(slug, (next) => {
 </template>
 
 <style scoped>
-/* Basic typography for the stored HTML body. */
-.blog-content :deep(p) {
-  margin-bottom: 1.25rem;
+/* Structured plain-text body: paragraphs are separated by line breaks. */
+.blog-content {
+  white-space: pre-line;
   line-height: 1.75;
-}
-
-.blog-content :deep(h2) {
-  font-size: 1.5rem;
-  font-weight: 700;
-  color: #111827;
-  margin: 2rem 0 1rem;
-}
-
-.blog-content :deep(h3) {
-  font-size: 1.25rem;
-  font-weight: 600;
-  color: #111827;
-  margin: 1.75rem 0 0.75rem;
-}
-
-.blog-content :deep(ul),
-.blog-content :deep(ol) {
-  margin: 0 0 1.25rem 1.5rem;
-}
-
-.blog-content :deep(ul) {
-  list-style: disc;
-}
-
-.blog-content :deep(ol) {
-  list-style: decimal;
-}
-
-.blog-content :deep(li) {
-  margin-bottom: 0.5rem;
-  line-height: 1.75;
-}
-
-.blog-content :deep(a) {
-  color: #0369a1;
-  text-decoration: underline;
-}
-
-.blog-content :deep(img) {
-  margin: 1.5rem 0;
-  border-radius: 0.75rem;
-  max-width: 100%;
-}
-
-.blog-content :deep(blockquote) {
-  border-left: 4px solid #e5e7eb;
-  padding-left: 1rem;
-  color: #4b5563;
-  font-style: italic;
-  margin: 1.5rem 0;
 }
 </style>
