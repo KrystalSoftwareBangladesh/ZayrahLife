@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import { usersApi } from '@/api/users'
 import { permissionsApi, rolesApi } from '@/api/roles'
+import { ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type {
   AdminChangeUserEmailRequest,
   AdminChangeUserPasswordRequest,
@@ -19,19 +20,22 @@ import type {
 // ── Users & roles admin (issue #150) ───────────────────────────
 
 /**
- * Permission codenames behind the users/roles actions. The `user_api` app
- * exposes no custom permission map (verified against the deployed schema),
- * so these are the standard Django model permissions its
- * `DjangoModelPermissions` enforces per HTTP method. `can()` stays
+ * Permission codenames behind the users/roles actions.
+ *
+ * Issue #170: the literals that used to live here are now centralised in
+ * {@link ADMIN_PERMISSIONS} (verified against the backend — roles are
+ * `django.contrib.auth` `Group` rows, so their codenames carry the `auth`
+ * app label, not `user_api`). This alias keeps the existing page imports
+ * working; prefer `ADMIN_PERMISSIONS` for new code. `can()` stays
  * fail-closed for typo'd codenames and lets superusers through.
  */
 export const USER_ADMIN_PERMISSIONS = {
-  addUser: 'user_api.add_user',
-  changeUser: 'user_api.change_user',
-  deleteUser: 'user_api.delete_user',
-  addGroup: 'user_api.add_group',
-  changeGroup: 'user_api.change_group',
-  deleteGroup: 'user_api.delete_group'
+  addUser: ADMIN_PERMISSIONS.addUser,
+  changeUser: ADMIN_PERMISSIONS.changeUser,
+  deleteUser: ADMIN_PERMISSIONS.deleteUser,
+  addGroup: ADMIN_PERMISSIONS.addGroup,
+  changeGroup: ADMIN_PERMISSIONS.changeGroup,
+  deleteGroup: ADMIN_PERMISSIONS.deleteGroup
 } as const
 
 function errorMessage(err: ApiError, fallback: string): string {

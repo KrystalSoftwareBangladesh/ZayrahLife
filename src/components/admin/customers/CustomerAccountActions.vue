@@ -20,9 +20,9 @@ const customerStore = useCustomerStore()
 const { can } = useAdminPermissions()
 
 /** Convert-to-staff is its own custom permission (verified in the schema). */
-const CONVERT_TO_STAFF_PERMISSION = 'customer_api.convert_customer_to_staff'
+const CONVERT_TO_STAFF_PERMISSION = ADMIN_PERMISSIONS.convertCustomerToStaff
 /** Phone change needs the customer view + the change_customer_phone action perm. */
-const CHANGE_PHONE_PERMISSIONS = ['customer_api.view_customerprofile', 'customer_api.change_customer_phone']
+const CHANGE_PHONE_PERMISSIONS = [ADMIN_PERMISSIONS.viewCustomer, ADMIN_PERMISSIONS.changeCustomerPhone]
 
 const canConvertToStaff = computed(() => can(CONVERT_TO_STAFF_PERMISSION))
 const canChangePhone = computed(() => CHANGE_PHONE_PERMISSIONS.every(codename => can(codename)))

@@ -1,4 +1,5 @@
 import type { ContentSecurityRuleFamily } from '@/api/types'
+import { ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 /**
  * Permission seam for the content-security suite, resolved against the
@@ -12,8 +13,10 @@ import type { ContentSecurityRuleFamily } from '@/api/types'
  * - findings carry the custom `review_content_scan_finding` and
  *   `resolve_content_scan_finding` actions.
  *
- * Used through `useAdminPermissions().can(...)`; kept local to this
- * feature so the shared `ADMIN_PERMISSIONS` map stays owned elsewhere.
+ * Used through `useAdminPermissions().can(...)`. Since issue #170 the
+ * codenames themselves are not literals here anymore — this map is a
+ * family-shaped view over the verified {@link ADMIN_PERMISSIONS} entries,
+ * so every seam resolves through one composable.
  */
 export interface RuleFamilyPermissions {
   view: string
@@ -30,49 +33,49 @@ export const CONTENT_SECURITY_PERMISSIONS: {
 } = {
   rules: {
     keyword: {
-      view: 'content_security_api.view_keywordrule',
-      add: 'content_security_api.add_keywordrule',
-      change: 'content_security_api.change_keywordrule',
-      remove: 'content_security_api.delete_keywordrule'
+      view: ADMIN_PERMISSIONS.viewKeywordRule,
+      add: ADMIN_PERMISSIONS.addKeywordRule,
+      change: ADMIN_PERMISSIONS.changeKeywordRule,
+      remove: ADMIN_PERMISSIONS.deleteKeywordRule
     },
     domain: {
-      view: 'content_security_api.view_domainrule',
-      add: 'content_security_api.add_domainrule',
-      change: 'content_security_api.change_domainrule',
-      remove: 'content_security_api.delete_domainrule'
+      view: ADMIN_PERMISSIONS.viewDomainRule,
+      add: ADMIN_PERMISSIONS.addDomainRule,
+      change: ADMIN_PERMISSIONS.changeDomainRule,
+      remove: ADMIN_PERMISSIONS.deleteDomainRule
     },
     'hidden-content': {
-      view: 'content_security_api.view_hiddencontentrule',
-      add: 'content_security_api.add_hiddencontentrule',
-      change: 'content_security_api.change_hiddencontentrule',
-      remove: 'content_security_api.delete_hiddencontentrule'
+      view: ADMIN_PERMISSIONS.viewHiddenContentRule,
+      add: ADMIN_PERMISSIONS.addHiddenContentRule,
+      change: ADMIN_PERMISSIONS.changeHiddenContentRule,
+      remove: ADMIN_PERMISSIONS.deleteHiddenContentRule
     },
     obfuscation: {
-      view: 'content_security_api.view_obfuscationrule',
-      add: 'content_security_api.add_obfuscationrule',
-      change: 'content_security_api.change_obfuscationrule',
-      remove: 'content_security_api.delete_obfuscationrule'
+      view: ADMIN_PERMISSIONS.viewObfuscationRule,
+      add: ADMIN_PERMISSIONS.addObfuscationRule,
+      change: ADMIN_PERMISSIONS.changeObfuscationRule,
+      remove: ADMIN_PERMISSIONS.deleteObfuscationRule
     },
     redirect: {
-      view: 'content_security_api.view_redirectrule',
-      add: 'content_security_api.add_redirectrule',
-      change: 'content_security_api.change_redirectrule',
-      remove: 'content_security_api.delete_redirectrule'
+      view: ADMIN_PERMISSIONS.viewRedirectRule,
+      add: ADMIN_PERMISSIONS.addRedirectRule,
+      change: ADMIN_PERMISSIONS.changeRedirectRule,
+      remove: ADMIN_PERMISSIONS.deleteRedirectRule
     },
     'html-tag': {
-      view: 'content_security_api.view_htmltagrule',
-      add: 'content_security_api.add_htmltagrule',
-      change: 'content_security_api.change_htmltagrule',
-      remove: 'content_security_api.delete_htmltagrule'
+      view: ADMIN_PERMISSIONS.viewHtmlTagRule,
+      add: ADMIN_PERMISSIONS.addHtmlTagRule,
+      change: ADMIN_PERMISSIONS.changeHtmlTagRule,
+      remove: ADMIN_PERMISSIONS.deleteHtmlTagRule
     },
     'html-attribute': {
-      view: 'content_security_api.view_htmlattributerule',
-      add: 'content_security_api.add_htmlattributerule',
-      change: 'content_security_api.change_htmlattributerule',
-      remove: 'content_security_api.delete_htmlattributerule'
+      view: ADMIN_PERMISSIONS.viewHtmlAttributeRule,
+      add: ADMIN_PERMISSIONS.addHtmlAttributeRule,
+      change: ADMIN_PERMISSIONS.changeHtmlAttributeRule,
+      remove: ADMIN_PERMISSIONS.deleteHtmlAttributeRule
     }
   },
-  runContentScan: 'content_security_api.run_content_scan',
-  reviewContentScanFinding: 'content_security_api.review_content_scan_finding',
-  resolveContentScanFinding: 'content_security_api.resolve_content_scan_finding'
+  runContentScan: ADMIN_PERMISSIONS.runContentScan,
+  reviewContentScanFinding: ADMIN_PERMISSIONS.reviewContentScanFinding,
+  resolveContentScanFinding: ADMIN_PERMISSIONS.resolveContentScanFinding
 }

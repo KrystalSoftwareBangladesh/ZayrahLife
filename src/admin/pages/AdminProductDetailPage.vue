@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import ImageMaintenanceActions from '@/components/admin/ImageMaintenanceActions.vue'
@@ -281,6 +281,13 @@ watch(
           <div class="flex items-center gap-2">
             <!-- Image maintenance (issue #120): bulk-optimize + resolution recalculation. -->
             <ImageMaintenanceActions />
+            <!-- Image health (issue #176): summary, quality filters and the recalc run. -->
+            <RouterLink
+              :to="{ name: 'admin-image-health' }"
+              class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+            >
+              Image health
+            </RouterLink>
             <button
               v-if="can(ADMIN_PERMISSIONS.addProductImage)"
               @click="openUploadPicker"

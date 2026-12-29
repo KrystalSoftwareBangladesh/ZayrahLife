@@ -8,8 +8,12 @@ import MessageTemplateFormModal, { type MessageTemplatePayload } from '@/compone
 import MessageTemplatePreviewModal from '@/components/marketing/MessageTemplatePreviewModal.vue'
 import { useSmsTemplateStore } from '@/stores/admin/smsTemplateStore'
 import type { SmsTemplate, SmsTemplatePreview } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const templateStore = useSmsTemplateStore()
+// Permission seam (issue #170). Preview is a POST the backend gates with
+// `add_smstemplate`, so it shares the create permission.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const searchTimeout = ref<number | null>(null)
@@ -157,6 +161,7 @@ const runDelete = async () => {
         <p class="text-gray-500 mt-1">Reusable messages for SMS campaigns — with their size</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addSmsTemplate)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreateModal"
       >
@@ -217,18 +222,21 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.addSmsTemplate)"
             class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openPreview(row, $event)"
           >
             Preview
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeSmsTemplate)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEditModal(row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteSmsTemplate)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete(row, $event)"
           >

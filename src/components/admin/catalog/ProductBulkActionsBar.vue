@@ -18,9 +18,9 @@ const emit = defineEmits<{ refresh: []; clear: [] }>()
 
 const productStore = useAdminProductStore()
 // Permission seam (issue #123); the discount endpoints carry their own
-// custom permission that is not part of ADMIN_PERMISSIONS yet.
+// custom permission (centralised in ADMIN_PERMISSIONS since issue #170).
 const { can } = useAdminPermissions()
-const SET_PRODUCT_DISCOUNT = 'product_api.set_product_discount'
+const SET_PRODUCT_DISCOUNT = ADMIN_PERMISSIONS.setProductDiscount
 
 type ConfigKind = 'brand' | 'warranty' | 'set-discount'
 

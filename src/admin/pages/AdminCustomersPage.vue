@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref, onMounted } from 'vue'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import FormInput from '@/components/admin/FormInput.vue'
@@ -8,11 +8,35 @@ import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import { useCustomerStore } from '@/stores/admin/customerStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
+import { parseCustomerListQuery } from '@/composables/useAdminDrilldownQuery'
 
 const router = useRouter()
+const route = useRoute()
 const customerStore = useCustomerStore()
 // Permission seam (issue #123): customer create needs the add permission.
 const { can } = useAdminPermissions()
+
+// Dashboard drill-down (issue #172): `?range=<N>d` (new customers KPI)
+// windows the loaded rows to their join date. The customers API has no
+// created-date filter, so the window is applied client-side over the
+// newest-first rows; a drilled-in list links back to the dashboard.
+const drilldown = parseCustomerListQuery(route.query)
+const joinedAfter = ref<string | null>(drilldown.joinedAfter)
+const rangeDays = ref<number | null>(drilldown.rangeDays)
+
+const filteredCustomers = computed(() => {
+  if (!joinedAfter.value) return customerStore.customers
+  const boundary = new Date(`${joinedAfter.value}T00:00:00`).getTime()
+  return customerStore.customers.filter(customer => {
+    const joined = customer.created_at ? new Date(customer.created_at).getTime() : NaN
+    return Number.isFinite(joined) && joined >= boundary
+  })
+})
+
+const clearRangeWindow = () => {
+  joinedAfter.value = null
+  rangeDays.value = null
+}
 
 const searchQuery = ref('')
 const showAddModal = ref(false)
@@ -100,6 +124,13 @@ const handlePageChange = (page: number) => {
 
 <template>
   <div class="space-y-6">
+    <RouterLink
+      v-if="drilldown.active"
+      :to="{ name: 'admin-dashboard' }"
+      class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700"
+    >
+      <span aria-hidden="true">←</span> Back to dashboard
+    </RouterLink>
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-2xl font-bold text-gray-900">Customers</h1>
@@ -131,6 +162,14 @@ const handlePageChange = (page: number) => {
             @input="handleSearch"
           />
         </div>
+        <button
+          v-if="rangeDays"
+          type="button"
+          class="px-3 py-1 text-xs font-medium rounded-full bg-primary-50 text-primary-700 border border-primary-200 hover:bg-primary-100"
+          @click="clearRangeWindow"
+        >
+          Joined within {{ rangeDays }} days ✕
+        </button>
         <div class="text-sm text-gray-500">
           {{ customerStore.pagination.count }} customers
         </div>
@@ -139,7 +178,7 @@ const handlePageChange = (page: number) => {
 
     <DataTable
       :columns="columns"
-      :data="customerStore.customers"
+      :data="filteredCustomers"
       :loading="customerStore.loading"
       @row-click="handleRowClick"
     >

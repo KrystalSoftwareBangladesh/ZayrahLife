@@ -13,8 +13,12 @@ import type {
   EmailContactImportReport,
   EmailContactList
 } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const contactStore = useEmailContactStore()
+// Permission seam (issue #170): list create/import append/delete gate via
+// the verified map (appending imports needs change_emailcontactlist).
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const searchTimeout = ref<number | null>(null)
@@ -195,6 +199,7 @@ const handleDnmRemove = async (id: number) => {
         <p class="text-gray-500 mt-1">Imported addresses for email campaigns, with consent on record</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addEmailContactList)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreate"
       >
@@ -276,12 +281,14 @@ const handleDnmRemove = async (id: number) => {
             Contacts
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeEmailContactList)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openAppend(row, $event)"
           >
             Add Contacts
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteEmailContactList)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete(row, $event)"
           >

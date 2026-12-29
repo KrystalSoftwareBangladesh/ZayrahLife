@@ -13,8 +13,11 @@ import {
 } from '@/components/marketing/marketingLabels'
 import { useEmailLogStore } from '@/stores/admin/emailLogStore'
 import type { EmailType, MessageLogStatus, MessageSummaryPeriod } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const logStore = useEmailLogStore()
+// Permission seam (issue #170): the test-send POST needs send_test_email.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const typeFilter = ref<EmailType | ''>('')
@@ -124,6 +127,7 @@ const runTestSend = async (address: string) => {
         <p class="text-gray-500 mt-1">Every promotional and transactional email the system sent</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.sendTestEmail)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openTestModal"
       >

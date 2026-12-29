@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import type { AdminOrder } from '@/stores/admin/orderStore'
 import { useOrderStore } from '@/stores/admin/orderStore'
-import { useAdminPermissions } from '@/composables/useAdminPermissions'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 /**
  * Admin order actions (issue #145): mark-paid for collected Cash on
@@ -25,7 +25,7 @@ const orderStore = useOrderStore()
 // `view_sale` is the standard model permission behind the staff PDFs.
 const { can } = useAdminPermissions()
 
-const canViewSaleDocs = computed(() => can('sale_api.view_sale'))
+const canViewSaleDocs = computed(() => can(ADMIN_PERMISSIONS.viewSale))
 const canMarkPaid = computed(() => orderStore.canMarkOrderPaid(props.order.apiId))
 
 const busy = ref<'mark-paid' | 'invoice' | 'packing-slip' | null>(null)

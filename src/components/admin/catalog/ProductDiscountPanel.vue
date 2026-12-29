@@ -2,15 +2,16 @@
 import { ref, watch } from 'vue'
 import DiscountFields, { type DiscountFormState } from '@/components/admin/catalog/DiscountFields.vue'
 import { useAdminProductStore } from '@/stores/admin/productStore'
-import { useAdminPermissions } from '@/composables/useAdminPermissions'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { ProductDetail } from '@/api/types'
 
 const props = defineProps<{ product: ProductDetail | null }>()
 
 const productStore = useAdminProductStore()
-// Discount endpoints carry their own custom permission (not in ADMIN_PERMISSIONS).
+// Discount endpoints carry their own custom permission (centralised in
+// ADMIN_PERMISSIONS since issue #170).
 const { can } = useAdminPermissions()
-const SET_PRODUCT_DISCOUNT = 'product_api.set_product_discount'
+const SET_PRODUCT_DISCOUNT = ADMIN_PERMISSIONS.setProductDiscount
 
 const form = ref<DiscountFormState>({
   discount_type: 'PERCENTAGE',

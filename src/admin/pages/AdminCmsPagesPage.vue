@@ -17,8 +17,12 @@ import type {
   CmsPageUpdateRequest,
   CmsPreviewPage
 } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const cmsStore = useAdminCmsPageStore()
+// Permission seam (issue #170): CMS page lifecycle + composition actions
+// gate via the verified map (rollback/preview share publish/change perms).
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const searchTimeout = ref<number | null>(null)
@@ -287,6 +291,7 @@ const runConfirm = async () => {
         <p class="text-gray-500 mt-1">Manage content pages, their sections and publishing</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addCmsPage)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreateModal"
       >
@@ -371,58 +376,63 @@ const runConfirm = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEditModal(row)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openWorkspace(row, $event)"
           >
             Sections
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.viewCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openRevisions(row, $event)"
           >
             History
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-cyan-600 rounded hover:bg-cyan-700"
             @click="openPreview(row, $event)"
           >
             Preview
           </button>
           <button
-            v-if="!row.live"
+            v-if="!row.live && can(ADMIN_PERMISSIONS.publishCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700"
             @click="requestAction('publish', row, $event)"
           >
             Publish
           </button>
           <button
-            v-if="row.live"
+            v-if="row.live && can(ADMIN_PERMISSIONS.unpublishCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-amber-600 rounded hover:bg-amber-700"
             @click="requestAction('unpublish', row, $event)"
           >
             Unpublish
           </button>
           <button
-            v-if="!row.archived_at"
+            v-if="!row.archived_at && can(ADMIN_PERMISSIONS.archiveCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="requestAction('archive', row, $event)"
           >
             Archive
           </button>
           <button
-            v-else
+            v-if="row.archived_at && can(ADMIN_PERMISSIONS.archiveCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-indigo-600 rounded hover:bg-indigo-700"
             @click="requestAction('restore', row, $event)"
           >
             Restore
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteCmsPage)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestAction('delete', row, $event)"
           >
