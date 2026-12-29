@@ -1413,6 +1413,8 @@ export interface SaleListParams {
   start_date?: string
   end_date?: string
   ordering?: string
+  /** Issue #152: sales-channel filter (display-style value, e.g. `Website`). */
+  channel?: string
 }
 
 export interface SaleChannelOption {

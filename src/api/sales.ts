@@ -25,6 +25,7 @@ function buildQueryString(params: SaleListParams): string {
   if (params.search) query.set('search', params.search)
   if (params.status) query.set('status', params.status)
   if (params.customer) query.set('customer', String(params.customer))
+  if (params.channel) query.set('channel', params.channel)
   if (params.start_date) query.set('start_date', params.start_date)
   if (params.end_date) query.set('end_date', params.end_date)
   if (params.ordering) query.set('ordering', params.ordering)

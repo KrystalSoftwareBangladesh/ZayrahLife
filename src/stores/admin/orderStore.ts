@@ -13,6 +13,7 @@ import type {
   SaleItemCreateRequest,
   SaleLinkedTransaction,
   SaleList,
+  SaleListParams,
   SalePaymentMethod,
   SaleStatus,
   SaleStatusOption,
@@ -137,6 +138,64 @@ export function isMarkPaidEligible(gate: MarkPaidGate): boolean {
     isCashOnDeliveryMethod(gate.paymentMethodCode, gate.paymentMethodName) &&
     (gate.paymentStatus == null || statusValuesMatch(gate.paymentStatus, 'UNPAID'))
   )
+}
+
+// ── Orders list filters & CSV export (issue #152) ─────────────
+
+/** UI filter set of the admin orders lists; empty fields are not sent. */
+export interface OrderListFilters {
+  search?: string
+  status?: string
+  /** Display-style channel value from `GET /api/v1/sales/channels/`. */
+  channel?: string
+  customer?: number | null
+  start_date?: string
+  end_date?: string
+}
+
+/** Maps the UI filters onto `salesApi.list` params (round-trips to the API). */
+export function toSaleListParams(filters: OrderListFilters = {}): SaleListParams {
+  const params: SaleListParams = {}
+  if (filters.search) params.search = filters.search
+  if (filters.status) params.status = filters.status
+  if (filters.channel) params.channel = filters.channel
+  if (filters.customer != null) params.customer = filters.customer
+  if (filters.start_date) params.start_date = filters.start_date
+  if (filters.end_date) params.end_date = filters.end_date
+  return params
+}
+
+function csvCell(value: string | number | null | undefined): string {
+  const text = value == null ? '' : String(value)
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
+}
+
+/** Client-side CSV of the current filtered order view (issue #152). */
+export function buildOrdersCsv(orders: AdminOrder[]): string {
+  const header = [
+    'Order ID', 'Invoice #', 'Customer', 'Email', 'Channel', 'Status',
+    'Payment Method', 'Payment Status', 'Account', 'Items',
+    'Subtotal', 'Shipping', 'Tax', 'Total', 'Sale Date'
+  ]
+  const lines = orders.map(order => ([
+    order.id,
+    order.invoiceNumber ?? '',
+    order.customerName,
+    order.customerEmail,
+    order.channel,
+    order.status,
+    order.paymentMethod,
+    order.paymentStatus ?? '',
+    order.account ? `${order.account.code} - ${order.account.name}` : '',
+    String(order.items.length),
+    order.subtotal.toFixed(2),
+    order.shipping.toFixed(2),
+    order.tax.toFixed(2),
+    order.total.toFixed(2),
+    order.saleDate
+  ] as Array<string | number>).map(csvCell).join(','))
+
+  return [header.join(','), ...lines].join('\n')
 }
 
 const fallbackStatuses: SaleStatusesResponse = {
@@ -553,13 +612,18 @@ export const useOrderStore = defineStore('adminOrders', () => {
     }
   }
 
-  async function fetchOrders(): Promise<void> {
+  async function fetchOrders(filters: OrderListFilters = {}): Promise<void> {
     loading.value = true
     error.value = null
 
     try {
       await fetchStatusMetadata()
-      const response = await salesApi.list({ page: 1, page_size: 100, ordering: '-sale_date' })
+      const response = await salesApi.list({
+        page: 1,
+        page_size: 100,
+        ordering: '-sale_date',
+        ...toSaleListParams(filters)
+      })
       orders.value = response.results.map(normalizeSaleOrder)
     } catch (err) {
       const apiError = err as ApiError
@@ -945,6 +1009,14 @@ export const useOrderStore = defineStore('adminOrders', () => {
     }
   }
 
+  // ── Orders list filters & CSV export (issue #152) ─────────────
+
+  /** Exports the given (already filtered) orders as a CSV download. */
+  function downloadOrdersCsv(rows: AdminOrder[]): void {
+    const csv = buildOrdersCsv(rows)
+    savePdfBlob(new Blob([csv], { type: 'text/csv;charset=utf-8' }), null, 'orders.csv')
+  }
+
   return {
     orders,
     saleDetails,
@@ -988,6 +1060,7 @@ export const useOrderStore = defineStore('adminOrders', () => {
     markOrderPaid,
     downloadInvoicePdf,
     downloadPackingSlipPdf,
+    downloadOrdersCsv,
     statusValuesMatch
   }
 })
