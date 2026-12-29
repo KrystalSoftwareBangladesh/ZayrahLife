@@ -11,6 +11,8 @@ import type {
 } from '@/api/types'
 import { USER_ADMIN_PERMISSIONS, useUserStore } from '@/stores/admin/userStore'
 import { useAdminPermissions } from '@/composables/useAdminPermissions'
+import ErrorState from '@/components/common/ErrorState.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 
 /**
  * Users admin (issue #150): `GET/POST/PATCH/DELETE /api/v1/users/` with
@@ -153,12 +155,15 @@ onMounted(() => {
       <div v-if="userStore.loading && userStore.users.length === 0" class="p-12 text-center text-gray-500">
         Loading users...
       </div>
-      <div v-else-if="userStore.error && userStore.users.length === 0" class="p-12 text-center text-red-500">
-        {{ userStore.error }}
-      </div>
-      <div v-else-if="userStore.users.length === 0" class="p-12 text-center text-gray-500">
-        No users match the current filters.
-      </div>
+      <ErrorState
+        v-else-if="userStore.error && userStore.users.length === 0"
+        :message="userStore.error"
+        @retry="userStore.fetchUsers()"
+      />
+      <EmptyState
+        v-else-if="userStore.users.length === 0"
+        title="No users match the current filters."
+      />
       <table v-else class="w-full">
         <thead class="bg-gray-50 border-b border-gray-200">
           <tr>

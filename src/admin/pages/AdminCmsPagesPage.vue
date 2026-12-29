@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorState from '@/components/common/ErrorState.vue'
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -297,9 +298,11 @@ const runConfirm = async () => {
       </button>
     </div>
 
-    <div v-if="cmsStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || cmsStore.error }}
-    </div>
+    <ErrorState
+      v-if="cmsStore.error || actionError"
+      :message="actionError || cmsStore.error || ''"
+      @retry="cmsStore.fetchPages()"
+    />
 
     <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
       <div class="flex flex-wrap items-end gap-4">

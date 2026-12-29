@@ -7,6 +7,7 @@ import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminAttributeStore } from '@/stores/admin/attributeStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { Attribute, AttributeValue } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 
 const attributeStore = useAdminAttributeStore()
 // Permission seam (issue #123): attribute and value CRUD needs product permissions.
@@ -223,12 +224,16 @@ const selectRow = (attribute: Attribute) => {
       </button>
     </div>
 
-    <div v-if="attributeStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ attributeStore.error }}
-    </div>
-    <div v-if="attributeStore.valuesError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ attributeStore.valuesError }}
-    </div>
+    <ErrorState
+      v-if="attributeStore.error"
+      :message="attributeStore.error"
+      @retry="attributeStore.fetchAttributes()"
+    />
+    <ErrorState
+      v-if="attributeStore.valuesError"
+      :message="attributeStore.valuesError"
+      :retryable="false"
+    />
     <div v-if="notice" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
       {{ notice }}
     </div>

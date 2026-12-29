@@ -12,6 +12,7 @@ import {
 } from '@/components/marketing/marketingLabels'
 import { useSmsLogStore } from '@/stores/admin/smsLogStore'
 import type { MessageLogStatus, MessageSummaryPeriod, SmsLog, SmsType } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 
 const logStore = useSmsLogStore()
 
@@ -150,9 +151,11 @@ const runCheckStatus = async (row: SmsLog, event?: Event) => {
       </button>
     </div>
 
-    <div v-if="logStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || logStore.error }}
-    </div>
+    <ErrorState
+      v-if="logStore.error || actionError"
+      :message="actionError || logStore.error || ''"
+      @retry="logStore.fetchLogs()"
+    />
     <div v-if="notice" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
       {{ notice }}
     </div>

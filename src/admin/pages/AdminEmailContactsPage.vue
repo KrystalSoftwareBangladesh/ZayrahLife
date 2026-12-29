@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorState from '@/components/common/ErrorState.vue'
 import { onMounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatCard from '@/components/admin/StatCard.vue'
@@ -208,9 +209,11 @@ const handleDnmRemove = async (id: number) => {
       </button>
     </div>
 
-    <div v-if="contactStore.listsError || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || contactStore.listsError }}
-    </div>
+    <ErrorState
+      v-if="contactStore.listsError || actionError"
+      :message="actionError || contactStore.listsError || ''"
+      @retry="contactStore.fetchLists()"
+    />
     <div v-if="notice" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
       {{ notice }}
     </div>
