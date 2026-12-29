@@ -5,6 +5,9 @@ import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
+import ProductBulkActionsBar from '@/components/admin/catalog/ProductBulkActionsBar.vue'
+import ProductDiscountPanel from '@/components/admin/catalog/ProductDiscountPanel.vue'
+import PriceHistoryModal from '@/components/admin/catalog/PriceHistoryModal.vue'
 import { useAdminProductStore } from '@/stores/admin/productStore'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
@@ -50,6 +53,32 @@ const selectedProduct = ref<ProductList | null>(null)
 const selectedVariant = ref<ProductVariantList | null>(null)
 const selectedVariantId = ref<number | null>(null)
 
+// ── Products bulk operations and price history (issue #149) ───
+// BEGIN issue#149 cluster
+const selectedProducts = ref<Array<{ id: number; name: string }>>([])
+const showPriceHistory = ref(false)
+
+const isSelected = (id: number): boolean =>
+  selectedProducts.value.some(product => product.id === id)
+
+const toggleSelected = (row: { id: number; name: string }): void => {
+  const index = selectedProducts.value.findIndex(product => product.id === row.id)
+  if (index >= 0) {
+    selectedProducts.value.splice(index, 1)
+  } else {
+    selectedProducts.value.push({ id: row.id, name: row.name })
+  }
+}
+
+const clearSelection = (): void => {
+  selectedProducts.value = []
+}
+
+const openPriceHistory = (): void => {
+  showPriceHistory.value = true
+}
+// END issue#149 cluster
+
 const createForm = ref<ProductForm>({
   name: '',
   category_id: 'none',
@@ -83,6 +112,8 @@ const createCategoryForm = ref<CategoryInlineForm>({
 })
 
 const columns = [
+  // issue #149: bulk-selection checkbox column
+  { key: 'select', label: '', width: '44px' },
   { key: 'name', label: 'Product' },
   { key: 'category', label: 'Category', width: '160px' },
   { key: 'current_selling_price', label: 'Price', width: '120px' },
@@ -128,7 +159,14 @@ const fetchProductList = (page = 1) => {
   productStore.fetchProducts({
     page,
     search: searchQuery.value || undefined,
-    category: categoryFilter.value ? Number(categoryFilter.value) : undefined
+    category: categoryFilter.value ? Number(categoryFilter.value) : undefined,
+    // issue #151: quality filters — the admin sends `false` to list exactly
+    // the products MISSING that attribute (`is_zero`/`on_sale` are positive).
+    has_image: quality.value.missingImage ? false : undefined,
+    has_category: quality.value.missingCategory ? false : undefined,
+    has_warranty: quality.value.missingWarranty ? false : undefined,
+    is_zero: quality.value.zeroPrice ? true : undefined,
+    on_sale: quality.value.onSale ? true : undefined
   })
 }
 
@@ -138,6 +176,32 @@ const handleSearch = () => {
     fetchProductList(1)
   }, 400)
 }
+
+// ── Catalog quality filters (issue #151) ──────────────────────
+// BEGIN issue#151 cluster
+const quality = ref({
+  missingImage: false,
+  missingCategory: false,
+  missingWarranty: false,
+  zeroPrice: false,
+  onSale: false
+})
+
+type QualityKey = keyof typeof quality.value
+
+const qualityChips: Array<{ key: QualityKey; label: string }> = [
+  { key: 'missingImage', label: 'Missing image' },
+  { key: 'missingCategory', label: 'Missing category' },
+  { key: 'missingWarranty', label: 'Missing warranty' },
+  { key: 'zeroPrice', label: 'Zero price' },
+  { key: 'onSale', label: 'On sale' }
+]
+
+const toggleQuality = (key: QualityKey): void => {
+  quality.value[key] = !quality.value[key]
+  fetchProductList(1)
+}
+// END issue#151 cluster
 
 const handleFilterChange = () => {
   fetchProductList(1)
@@ -387,9 +451,36 @@ const handlePageChange = (page: number) => {
             @update:model-value="handleFilterChange"
           />
         </div>
-        <div class="text-sm text-gray-500">
-          {{ productStore.totalProducts }} products
+        <div class="flex items-center gap-3 ml-auto">
+          <!-- issue #149: bulk operations on the selection -->
+          <ProductBulkActionsBar
+            v-if="selectedProducts.length > 0"
+            :selected="selectedProducts"
+            @refresh="fetchProductList(productStore.pagination.page)"
+            @clear="clearSelection"
+          />
+          <template v-else>
+            <div class="text-sm text-gray-500">
+              {{ productStore.totalProducts }} products
+            </div>
+          </template>
         </div>
+      </div>
+
+      <!-- issue #151: catalog quality filters (missing-attribute semantics) -->
+      <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-gray-100">
+        <span class="text-xs font-medium text-gray-400 uppercase tracking-wide">Quality</span>
+        <button
+          v-for="chip in qualityChips"
+          :key="chip.key"
+          @click="toggleQuality(chip.key)"
+          class="px-3 py-1 text-xs font-medium rounded-full border transition-colors"
+          :class="quality[chip.key]
+            ? 'bg-primary-600 text-white border-primary-600'
+            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'"
+        >
+          {{ chip.label }}
+        </button>
       </div>
     </div>
 
@@ -399,6 +490,16 @@ const handlePageChange = (page: number) => {
       :loading="productStore.loading"
       @row-click="openEditModal"
     >
+      <template #select="{ row }">
+        <input
+          type="checkbox"
+          class="h-4 w-4 rounded border-gray-300 text-primary-600 focus:ring-primary-500 cursor-pointer"
+          :checked="isSelected(row.id)"
+          :aria-label="`Select ${row.name}`"
+          @click.stop
+          @change="toggleSelected(row)"
+        />
+      </template>
       <template #name="{ row }">
         <span class="font-medium">{{ row.name }}</span>
       </template>
@@ -575,13 +676,28 @@ const handlePageChange = (page: number) => {
           <FormInput v-model="editForm.name" label="Product Name" placeholder="Product name" required />
           <FormSelect v-model="editForm.category_id" label="Category" :options="productCategoryOptions" />
         </div>
-        <FormInput
-          v-model="editForm.current_selling_price"
-          label="Selling Price"
-          type="number"
-          step="0.01"
-          placeholder="0.00"
-        />
+        <div class="flex items-end gap-3">
+          <div class="flex-1">
+            <FormInput
+              v-model="editForm.current_selling_price"
+              label="Selling Price"
+              type="number"
+              step="0.01"
+              placeholder="0.00"
+            />
+          </div>
+          <!-- issue #149: price history viewer -->
+          <button
+            type="button"
+            class="mb-0.5 px-3 py-2 text-sm font-medium text-primary-700 bg-primary-50 border border-primary-200 rounded-lg hover:bg-primary-100 transition-colors"
+            @click="openPriceHistory"
+          >
+            Price history
+          </button>
+        </div>
+
+        <!-- issue #149: single-product discount -->
+        <ProductDiscountPanel :product="productStore.currentProduct" />
 
         <div class="border-t pt-4">
           <h4 class="font-medium text-gray-900 mb-3">Variants</h4>
@@ -687,6 +803,13 @@ const handlePageChange = (page: number) => {
       confirm-text="Delete"
       @confirm="handleDeleteVariant"
       @cancel="showDeleteVariantModal = false"
+    />
+
+    <!-- issue #149: price history (newest first, paginated) -->
+    <PriceHistoryModal
+      :show="showPriceHistory"
+      :product-id="selectedProduct?.id ?? null"
+      @close="showPriceHistory = false"
     />
   </div>
 </template>

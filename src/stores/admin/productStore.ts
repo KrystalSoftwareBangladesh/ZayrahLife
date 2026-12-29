@@ -3,15 +3,174 @@ import { computed, ref } from 'vue'
 import { productsApi, productVariantsApi } from '@/api/products'
 import type {
   ApiError,
+  CatalogProductListParams,
+  ProductBulkBrandUpdateResult,
+  ProductBulkDiscountRemoveResult,
+  ProductBulkDiscountResult,
+  ProductBulkWarrantyUpdateResult,
   ProductCreateRequest,
   ProductDetail,
+  ProductDiscountRequest,
   ProductList,
-  ProductListParams,
+  ProductPriceHistoryEntry,
   ProductUpdateRequest,
   ProductVariantCreateRequest,
   ProductVariantList,
   ProductVariantUpdateRequest
 } from '@/api/types'
+
+// ── Products bulk operations and price history (issue #149) ───
+// BEGIN issue#149 cluster
+
+/** Largest batch the bulk product endpoints accept per request. */
+export const PRODUCT_BULK_BATCH_SIZE = 100
+
+/** Store list params: the catalog filters plus the legacy single `category`. */
+export type AdminProductListParams = CatalogProductListParams & { category?: number }
+
+export type ProductBulkActionKind = 'brand' | 'warranty' | 'set-discount' | 'remove-discount'
+
+/** The four bulk mutations the products page offers. */
+export type ProductBulkAction =
+  | { kind: 'brand'; brand: number | null }
+  | { kind: 'warranty'; warranty: string }
+  | { kind: 'set-discount'; discount: ProductDiscountRequest }
+  | { kind: 'remove-discount' }
+
+export interface ProductBulkRow {
+  id: number
+  name: string
+}
+
+/** A row that will change; `detail` reads as the current value. */
+export interface ProductBulkChangeRow extends ProductBulkRow {
+  detail: string
+}
+
+/** A row the endpoint refuses (bulk-set-discount only). */
+export interface ProductBulkBlockedRow extends ProductBulkRow {
+  reason: string
+  message: string
+}
+
+/** One merged, UI-ready bulk report (dry-run preview or the applied run). */
+export interface ProductBulkPreviewReport {
+  kind: ProductBulkActionKind
+  dryRun: boolean
+  toChange: ProductBulkChangeRow[]
+  unchanged: ProductBulkRow[]
+  blocked: ProductBulkBlockedRow[]
+  updated: number
+}
+
+/** Splits ids into the `PRODUCT_BULK_BATCH_SIZE`-sized requests the bulk endpoints accept. */
+export function chunkProductIds(ids: number[], size = PRODUCT_BULK_BATCH_SIZE): number[][] {
+  const chunks: number[][] = []
+  for (let index = 0; index < ids.length; index += size) {
+    chunks.push(ids.slice(index, index + size))
+  }
+  return chunks
+}
+
+function emptyReport(kind: ProductBulkActionKind, dryRun: boolean): ProductBulkPreviewReport {
+  return { kind, dryRun, toChange: [], unchanged: [], blocked: [], updated: 0 }
+}
+
+/** Normalises `bulk-update-brand` (current brand per row, `null` → none). */
+export function normalizeBulkBrandResult(
+  result: ProductBulkBrandUpdateResult
+): ProductBulkPreviewReport {
+  const report = emptyReport('brand', result.dry_run)
+  report.toChange = result.to_change.map(row => ({
+    id: row.id,
+    name: row.name,
+    detail: row.current_brand ? row.current_brand.name : 'no brand'
+  }))
+  report.unchanged = result.unchanged.map(({ id, name }) => ({ id, name }))
+  report.updated = result.updated
+  return report
+}
+
+/** Normalises `bulk-update-warranty` (current warranty text per row). */
+export function normalizeBulkWarrantyResult(
+  result: ProductBulkWarrantyUpdateResult
+): ProductBulkPreviewReport {
+  const report = emptyReport('warranty', result.dry_run)
+  report.toChange = result.to_change.map(row => ({
+    id: row.id,
+    name: row.name,
+    detail: row.current_warranty ? row.current_warranty : 'none'
+  }))
+  report.unchanged = result.unchanged.map(({ id, name }) => ({ id, name }))
+  report.updated = result.updated
+  return report
+}
+
+/** Normalises `bulk-set-discount` (all-or-nothing; carries the `blocked` rows). */
+export function normalizeBulkDiscountResult(
+  result: ProductBulkDiscountResult
+): ProductBulkPreviewReport {
+  const report = emptyReport('set-discount', result.dry_run)
+  report.toChange = result.to_change.map(({ id, name }) => ({ id, name, detail: '' }))
+  report.blocked = result.blocked.map(({ id, name, reason, message }) => ({
+    id,
+    name,
+    reason,
+    message
+  }))
+  report.updated = result.updated
+  return report
+}
+
+/** Normalises `bulk-remove-discount` (rows without a discount stay unchanged). */
+export function normalizeBulkDiscountRemoveResult(
+  result: ProductBulkDiscountRemoveResult
+): ProductBulkPreviewReport {
+  const report = emptyReport('remove-discount', result.dry_run)
+  report.toChange = result.to_change.map(({ id, name }) => ({ id, name, detail: '' }))
+  report.unchanged = result.unchanged.map(({ id, name }) => ({ id, name }))
+  report.updated = result.updated
+  return report
+}
+
+/** Merges per-batch reports into one readable report. */
+export function mergeBulkReports(reports: ProductBulkPreviewReport[]): ProductBulkPreviewReport {
+  const merged = emptyReport(reports[0]?.kind ?? 'brand', reports.every(report => report.dryRun))
+  for (const report of reports) {
+    merged.toChange.push(...report.toChange)
+    merged.unchanged.push(...report.unchanged)
+    merged.blocked.push(...report.blocked)
+    merged.updated += report.updated
+  }
+  return merged
+}
+
+/**
+ * Pulls the `blocked` rows out of a refused bulk-set-discount error
+ * (400 `blocked: [{id, name, reason, message}]`), so an apply failure is
+ * still readable.
+ */
+export function blockedFromError(err: unknown): ProductBulkBlockedRow[] {
+  const data = (err as ApiError)?.data as Record<string, unknown> | undefined
+  const errors = data?.errors as Record<string, unknown> | undefined
+  const raw = (data?.blocked ?? errors?.blocked) as unknown
+  if (!Array.isArray(raw)) return []
+
+  const rows: ProductBulkBlockedRow[] = []
+  for (const item of raw) {
+    const row = item as Partial<ProductBulkBlockedRow>
+    if (typeof row?.id === 'number' && typeof row?.name === 'string') {
+      rows.push({
+        id: row.id,
+        name: row.name,
+        reason: typeof row.reason === 'string' ? row.reason : '',
+        message: typeof row.message === 'string' ? row.message : ''
+      })
+    }
+  }
+  return rows
+}
+// END issue#149 cluster
 
 export const useAdminProductStore = defineStore('adminProductsApi', () => {
   const products = ref<ProductList[]>([])
@@ -30,15 +189,20 @@ export const useAdminProductStore = defineStore('adminProductsApi', () => {
 
   const totalProducts = computed(() => pagination.value.count)
 
-  async function fetchProducts(params: ProductListParams = {}): Promise<void> {
+  async function fetchProducts(params: AdminProductListParams = {}): Promise<void> {
     loading.value = true
     error.value = null
 
     try {
+      const { category, ...listParams } = params
+      // The legacy single `category` is forwarded as the `categories` filter
+      // (the backend ignores a singular `category` parameter).
+      const categories = listParams.categories ?? (category !== undefined ? [category] : undefined)
       const response = await productsApi.list({
         page: params.page || pagination.value.page,
         page_size: params.page_size || pagination.value.pageSize,
-        ...params
+        ...listParams,
+        categories
       })
 
       products.value = response.results
@@ -206,6 +370,160 @@ export const useAdminProductStore = defineStore('adminProductsApi', () => {
     error.value = null
   }
 
+  // ── Products bulk operations and price history (issue #149) ─
+  // BEGIN issue#149 cluster
+
+  const bulkBusy = ref(false)
+  /** The last bulk report (dry-run preview or the applied run). */
+  const bulkPreview = ref<ProductBulkPreviewReport | null>(null)
+
+  /** Runs one bulk pass over the id batches and merges the normalised reports. */
+  async function runBulkAction(
+    ids: number[],
+    action: ProductBulkAction,
+    dryRun: boolean
+  ): Promise<ProductBulkPreviewReport | null> {
+    if (ids.length === 0) return null
+    bulkBusy.value = true
+    error.value = null
+
+    try {
+      const reports: ProductBulkPreviewReport[] = []
+      for (const batch of chunkProductIds(ids)) {
+        const request = { product_ids: batch, dry_run: dryRun }
+        switch (action.kind) {
+          case 'brand':
+            reports.push(
+              normalizeBulkBrandResult(
+                await productsApi.bulkUpdateBrand({ ...request, brand: action.brand })
+              )
+            )
+            break
+          case 'warranty':
+            reports.push(
+              normalizeBulkWarrantyResult(
+                await productsApi.bulkUpdateWarranty({ ...request, warranty: action.warranty })
+              )
+            )
+            break
+          case 'set-discount':
+            reports.push(
+              normalizeBulkDiscountResult(
+                await productsApi.bulkSetDiscount({ ...request, ...action.discount })
+              )
+            )
+            break
+          case 'remove-discount':
+            reports.push(
+              normalizeBulkDiscountRemoveResult(await productsApi.bulkRemoveDiscount(request))
+            )
+            break
+        }
+      }
+
+      const merged = mergeBulkReports(reports)
+      bulkPreview.value = merged
+      if (!dryRun) await fetchProducts()
+      return merged
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to run the bulk action'
+      // A refused bulk-set-discount still reports which rows blocked it.
+      const blocked = blockedFromError(err)
+      bulkPreview.value = blocked.length > 0
+        ? { ...emptyReport(action.kind, dryRun), blocked }
+        : null
+      return null
+    } finally {
+      bulkBusy.value = false
+    }
+  }
+
+  function clearBulkPreview(): void {
+    bulkPreview.value = null
+  }
+
+  /** Sets or replaces one product's discount (`PUT /products/{id}/discount/`). */
+  async function setProductDiscount(id: number, discount: ProductDiscountRequest): Promise<boolean> {
+    loading.value = true
+    error.value = null
+    try {
+      const product = await productsApi.setDiscount(id, discount)
+      if (currentProduct.value?.id === product.id) currentProduct.value = product
+      await fetchProducts()
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to set the discount'
+      return false
+    } finally {
+      loading.value = false
+    }
+  }
+
+  /** Clears one product's discount (`DELETE /products/{id}/discount/`). */
+  async function removeProductDiscount(id: number): Promise<boolean> {
+    loading.value = true
+    error.value = null
+    try {
+      const product = await productsApi.removeDiscount(id)
+      if (currentProduct.value?.id === product.id) currentProduct.value = product
+      await fetchProducts()
+      return true
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to remove the discount'
+      return false
+    } finally {
+      loading.value = false
+    }
+  }
+
+  const priceHistory = ref<ProductPriceHistoryEntry[]>([])
+  const priceHistoryLoading = ref(false)
+  const priceHistoryPagination = ref({
+    count: 0,
+    page: 1,
+    pageSize: 20,
+    hasNext: false,
+    hasPrevious: false
+  })
+
+  /** Price history page (newest first, as the endpoint orders it). */
+  async function fetchPriceHistory(productId: number, page = 1, pageSize = 20): Promise<void> {
+    priceHistoryLoading.value = true
+    error.value = null
+    try {
+      const response = await productsApi.priceHistory(productId, { page, page_size: pageSize })
+      priceHistory.value = response.results
+      priceHistoryPagination.value = {
+        count: response.count,
+        page,
+        pageSize,
+        hasNext: !!response.next,
+        hasPrevious: !!response.previous
+      }
+    } catch (err) {
+      const apiError = err as ApiError
+      error.value = apiError.message || 'Failed to load the price history'
+      priceHistory.value = []
+    } finally {
+      priceHistoryLoading.value = false
+    }
+  }
+
+  function clearPriceHistory(): void {
+    priceHistory.value = []
+    priceHistoryPagination.value = {
+      count: 0,
+      page: 1,
+      pageSize: 20,
+      hasNext: false,
+      hasPrevious: false
+    }
+  }
+  // END issue#149 cluster
+
   return {
     products,
     currentProduct,
@@ -224,6 +542,18 @@ export const useAdminProductStore = defineStore('adminProductsApi', () => {
     updateVariant,
     deleteVariant,
     setPage,
-    clearError
+    clearError,
+    // issue #149: bulk operations, discounts and price history
+    bulkBusy,
+    bulkPreview,
+    runBulkAction,
+    clearBulkPreview,
+    setProductDiscount,
+    removeProductDiscount,
+    priceHistory,
+    priceHistoryLoading,
+    priceHistoryPagination,
+    fetchPriceHistory,
+    clearPriceHistory
   }
 })

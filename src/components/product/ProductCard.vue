@@ -7,7 +7,7 @@ import { useCartStore } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
 import { useWishlistStore } from '@/stores/wishlist'
 import { useRatingSummary } from '@/composables/useRatingSummary'
-import type { EmbeddedRatingSummary } from '@/api/types'
+import type { EmbeddedRatingSummary, ProductImageSource } from '@/api/types'
 
 interface ProductCardVariant {
   id: number
@@ -31,6 +31,8 @@ interface ProductCardProduct extends EmbeddedRatingSummary {
   upcoming?: boolean
   colors?: string[] | null
   variants?: ProductCardVariant[]
+  // issue #151: rendition URLs of `images[i]` for the responsive card image
+  imageSources?: ProductImageSource[]
 }
 
 const props = defineProps<{ product: ProductCardProduct }>()
@@ -75,6 +77,33 @@ const defaultVariant = computed(() => {
   return variants.find(variant => variant.stock > 0) || variants[0] || null
 })
 
+// ── Responsive card image (issue #151) ─────────────────────────
+// The card slot is CSS-sized (aspect-square grid cell), so the rendition
+// set is offered by pixel density: `image_small` for 1x displays and
+// `image_medium` for 2x. The backend exposes no rendition widths, so `w`
+// descriptors cannot be honest here.
+const heroSource = computed<ProductImageSource>(() => {
+  const fromPayload = props.product.imageSources?.[0]
+  if (fromPayload) return fromPayload
+  return {
+    url: props.product.images[0] ?? '/logo.png',
+    small: null,
+    medium: null,
+    width: null,
+    height: null,
+    alt: null
+  }
+})
+
+const heroSrcset = computed<string | undefined>(() => {
+  const source = heroSource.value
+  const entries: string[] = []
+  if (source.small) entries.push(`${source.small} 1x`)
+  if (source.medium) entries.push(`${source.medium} 2x`)
+  return entries.length >= 2 ? entries.join(', ') : undefined
+})
+// ── End responsive card image (issue #151) ─────────────────────
+
 const goToProduct = () => {
   router.push({ name: 'product-detail', params: { id: props.product.id } })
 }
@@ -100,12 +129,16 @@ const addToCart = (event: Event) => {
     @click="goToProduct"
   >
     <div class="relative aspect-square overflow-hidden bg-gray-100">
+      <!-- issue #151: lazy, density-mapped renditions inside a fixed-aspect slot -->
       <img
-        :src="product.images[0]"
-        :alt="product.name"
-        class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+        :src="heroSource.small || heroSource.medium || heroSource.url"
+        :srcset="heroSrcset"
+        :alt="heroSource.alt || product.name"
+        :width="heroSource.width ?? undefined"
+        :height="heroSource.height ?? undefined"
         loading="lazy"
         decoding="async"
+        class="block w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
       />
       <div
         v-if="product.originalPrice"

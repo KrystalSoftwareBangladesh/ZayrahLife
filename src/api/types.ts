@@ -619,6 +619,20 @@ export interface Category {
   parent: number | null
   created_at: string
   updated_at: string
+  // BEGIN issue#148 block — menu/featured/ordering fields
+  // (optional: the admin list rows carry `show_in_menu`/`is_featured`/
+  // `featured_icon` only, while create/update responses add `display_order`)
+  /** Show this category in the storefront navigation menu. */
+  show_in_menu?: boolean
+  /** Whether the category is currently featured on the storefront. */
+  is_featured?: boolean
+  /** Uploaded featured icon URL, `null` when none. */
+  featured_icon?: string | null
+  /** Display order for this category. */
+  display_order?: number
+  short_description_title?: string | null
+  short_description?: string | null
+  // END issue#148 block
 }
 
 export interface CategoryCreateRequest {
@@ -626,6 +640,12 @@ export interface CategoryCreateRequest {
   slug?: string
   description?: string | null
   parent?: number | null
+  // BEGIN issue#148 block
+  short_description_title?: string | null
+  short_description?: string | null
+  display_order?: number
+  show_in_menu?: boolean
+  // END issue#148 block
 }
 
 export interface CategoryUpdateRequest {
@@ -633,6 +653,12 @@ export interface CategoryUpdateRequest {
   slug?: string
   description?: string | null
   parent?: number | null
+  // BEGIN issue#148 block
+  short_description_title?: string | null
+  short_description?: string | null
+  display_order?: number
+  show_in_menu?: boolean
+  // END issue#148 block
 }
 
 export interface CategoryListParams {
@@ -642,6 +668,14 @@ export interface CategoryListParams {
   ordering?: string
   parent?: number
   is_active?: boolean
+  // BEGIN issue#148 block — menu/hierarchy filters of GET /categories/
+  /** Filter by whether the category is shown in the storefront menu. */
+  is_menu?: boolean
+  /** Alias filter of the same menu flag. */
+  show_in_menu?: boolean
+  /** Filter by whether the category is a parent (root) or not. */
+  is_parent?: boolean
+  // END issue#148 block
 }
 
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'REVENUE' | 'EXPENSE'
@@ -4918,3 +4952,245 @@ export interface PublicCompanySettings {
   logo_url: string | null
 }
 // END issue#159 block
+
+// ── Categories import and bulk delete (issue #146) ─────────────
+// BEGIN issue#146 block
+
+/** File kinds `POST /api/v1/categories/import-{kind}/` accepts. */
+export type CategoryImportKind = 'csv' | 'json' | 'xlsx'
+
+/**
+ * `POST /api/v1/categories/import-{kind}/` response. `created_categories`
+ * is optional in practice: only the happy path fills it with hierarchy
+ * paths such as `Electronics > Phones`.
+ */
+export interface CategoryImportResult {
+  /** Whether the import completed without errors. */
+  success: boolean
+  /** Number of categories created. */
+  created: number
+  /** Row-level error messages; empty when `success` is true. */
+  errors: string[]
+  /** Created categories with their hierarchy paths. */
+  created_categories?: string[]
+}
+
+/** One deleted category in a `POST /api/v1/categories/bulk-delete/` report. */
+export interface CategoryBulkDeleteItem {
+  id: number
+  name: string
+}
+
+/** One skipped category: `reasons` is keyed by reason (`featured`, `products`, `blog_posts`, `subcategories`, `suppliers`, `builder_steps`). */
+export interface CategoryBulkDeleteSkipped {
+  id: number
+  name: string
+  reasons: Record<string, string>
+}
+
+export interface CategoryBulkDeleteRequest {
+  /** At most 100 ids per request. */
+  ids: number[]
+  /** When true nothing is deleted and the response is the same report. */
+  dry_run?: boolean
+}
+
+/** The bulk-delete report; `dry_run` echoes whether anything was written. */
+export interface CategoryBulkDeleteResponse {
+  dry_run: boolean
+  deleted: CategoryBulkDeleteItem[]
+  skipped: CategoryBulkDeleteSkipped[]
+  not_found: number[]
+  deleted_count: number
+  skipped_count: number
+}
+
+// END issue#146 block
+
+// ── Categories menu, ordering and featured (issue #148) ───────
+// BEGIN issue#148 block
+
+/** `GET /api/v1/categories/featured/` row (also the feature/unfeature response). */
+export interface FeaturedCategory {
+  id: number
+  name: string
+  slug: string | null
+  /** Uploaded featured icon URL, `null` when none. */
+  featured_icon: string | null
+}
+
+/** `POST /api/v1/categories/{id-or-slug}/reorder/` body. */
+export interface CategoryReorderRequest {
+  display_order: number
+}
+
+/** `PATCH /api/v1/categories/featured/reorder/` body; every featured id exactly once. */
+export interface FeaturedCategoryReorderRequest {
+  category_ids: number[]
+}
+
+/** `POST /api/v1/categories/bulk-menu-update/` body (ids and/or slugs). */
+export interface CategoryBulkMenuUpdateRequest {
+  ids?: number[]
+  slugs?: string[]
+  show_in_menu: boolean
+}
+
+export interface CategoryBulkMenuUpdateResponse {
+  updated_count: number
+  show_in_menu: boolean
+}
+
+/** `GET /api/v1/categories/counts/?ids=` row. */
+export interface CategoryCounts {
+  id: number
+  product_count: number
+  subcategory_count: number
+}
+
+/** `GET /api/v1/categories/summary/` — counts grouped by hierarchy and menu visibility. */
+export interface CategoryStatistics {
+  total_categories: number
+  root_categories: number
+  sub_categories: number
+  menu_categories: number
+  sub_menu_categories: number
+}
+// END issue#148 block
+
+// ── Products bulk operations and price history (issue #149) ───
+// BEGIN issue#149 block
+
+/** `DiscountTypeEnum` of the discount endpoints. */
+export type DiscountType = 'FLAT' | 'PERCENTAGE'
+
+/** Staff discount payload of `PUT /api/v1/products/{id}/discount/` and the bulk set. */
+export interface ProductDiscountRequest {
+  discount_type: DiscountType
+  /** Amount off (FLAT) or percent off (PERCENTAGE). */
+  discount_value: string
+  /** Scheduled discounts: the first instant it applies. */
+  starts_at?: string | null
+  /** Scheduled discounts: the instant it stops applying. Give both dates or neither. */
+  ends_at?: string | null
+}
+
+/** `{ id, name }` rows shared by the bulk reports. */
+export interface ProductBulkNameRef {
+  id: number
+  name: string
+}
+
+export interface ProductBulkBrandRef {
+  id: number
+  name: string
+}
+
+export interface ProductBulkBrandUpdateRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  /** An active brand id, or null to clear the brand. */
+  brand: number | null
+  dry_run?: boolean
+}
+
+export interface ProductBulkBrandChange extends ProductBulkNameRef {
+  current_brand: ProductBulkBrandRef | null
+}
+
+/** All-or-nothing brand change report (`unchanged` rows already carry the brand). */
+export interface ProductBulkBrandUpdateResult {
+  brand: ProductBulkBrandRef | null
+  dry_run: boolean
+  to_change: ProductBulkBrandChange[]
+  unchanged: ProductBulkNameRef[]
+  updated: number
+}
+
+export interface ProductBulkWarrantyUpdateRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  /** Short warranty text, or an empty string to clear it. */
+  warranty: string
+  dry_run?: boolean
+}
+
+export interface ProductBulkWarrantyChange extends ProductBulkNameRef {
+  current_warranty: string
+}
+
+export interface ProductBulkWarrantyUpdateResult {
+  warranty: string
+  dry_run: boolean
+  to_change: ProductBulkWarrantyChange[]
+  unchanged: ProductBulkNameRef[]
+  updated: number
+}
+
+export interface ProductBulkDiscountRequest extends ProductDiscountRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  dry_run?: boolean
+}
+
+/** A product that cannot take the discount; the whole request is refused. */
+export interface ProductBulkDiscountBlocked extends ProductBulkNameRef {
+  reason: string
+  message: string
+}
+
+export interface ProductBulkDiscountResult {
+  dry_run: boolean
+  to_change: ProductBulkNameRef[]
+  blocked: ProductBulkDiscountBlocked[]
+  updated: number
+}
+
+export interface ProductIdsRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  dry_run?: boolean
+}
+
+export interface ProductBulkDiscountRemoveResult {
+  dry_run: boolean
+  to_change: ProductBulkNameRef[]
+  unchanged: ProductBulkNameRef[]
+  updated: number
+}
+
+/** One price change of a product (`GET /api/v1/products/{id}/price-history/`, newest first). */
+export interface ProductPriceHistoryEntry {
+  id: number
+  price: string
+  changed_at: string
+  changed_by: string
+}
+
+export interface ProductPriceHistoryParams {
+  page?: number
+  page_size?: number
+}
+// END issue#149 block
+
+// ── Catalog quality filters and image loading (issue #151) ────
+// BEGIN issue#151 block
+
+/**
+ * One product image with its rendition URLs, as `default_image`/`images[]`
+ * embed them (`ProductDefaultImage`/`ProductImageDetail`). The rendition
+ * widths are not exposed, only the original `width`/`height`.
+ */
+export interface ProductImageSource {
+  /** Full-size image URL. */
+  url: string
+  /** Small rendition URL (`image_small`), when the payload carries one. */
+  small: string | null
+  /** Medium rendition URL (`image_medium`), when the payload carries one. */
+  medium: string | null
+  /** Original pixel dimensions, when the payload carries them. */
+  width: number | null
+  height: number | null
+  alt: string | null
+}
+// END issue#151 block

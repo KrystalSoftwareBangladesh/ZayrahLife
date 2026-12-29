@@ -11,6 +11,7 @@ import type {
   CategoryTreeNode,
   ProductCatalogExtras,
   ProductDetail,
+  ProductImageSource,
   ProductList,
   ProductVariantList
 } from '@/api/types'
@@ -43,6 +44,11 @@ interface StorefrontProduct {
   brand: string | null
   warranty: string
   images: string[]
+  // BEGIN issue#151 block — rendition URLs for responsive card images
+  // (optional: slim rows and other domains may only carry plain URLs)
+  /** Per-image renditions (`image_small`/`image_medium`) driving card srcsets. */
+  imageSources?: ProductImageSource[]
+  // END issue#151 block
   colors: string[] | null
   sizes: string[] | null
   stock: number
@@ -294,6 +300,57 @@ function normalizeImages(product: ProductList | ProductDetail): string[] {
   return images.length > 0 ? images : ['/logo.png']
 }
 
+// ── Catalog quality filters and image loading (issue #151) ────
+// BEGIN issue#151 cluster (mapApiProduct/normalizeImages region)
+
+/** Rendition URLs of one embedded image entry (`image`/`image_small`/`image_medium`). */
+function imageSourceOf(value: unknown): ProductImageSource | null {
+  if (typeof value === 'string') {
+    return value ? { url: value, small: null, medium: null, width: null, height: null, alt: null } : null
+  }
+  if (!value || typeof value !== 'object') return null
+
+  const entry = value as Record<string, unknown>
+  const url = typeof entry.image === 'string' ? entry.image : ''
+  if (!url) return null
+
+  return {
+    url,
+    small: typeof entry.image_small === 'string' && entry.image_small ? entry.image_small : null,
+    medium: typeof entry.image_medium === 'string' && entry.image_medium ? entry.image_medium : null,
+    width: typeof entry.width === 'number' ? entry.width : null,
+    height: typeof entry.height === 'number' ? entry.height : null,
+    alt: typeof entry.alt_text === 'string' && entry.alt_text ? entry.alt_text : null
+  }
+}
+
+/**
+ * The same candidates, order and de-duplication as `normalizeImages`, so
+ * `imageSources[i]` is always the rendition set of `images[i]`; the
+ * placeholder is included when the product has no image at all.
+ */
+function normalizeImageSources(product: ProductList | ProductDetail): ProductImageSource[] {
+  const sources: ProductImageSource[] = []
+  const seen = new Set<string>()
+
+  const candidates: unknown[] = [product.default_image]
+  if (Array.isArray(product.images)) candidates.push(...product.images)
+  candidates.push(product.image)
+
+  for (const candidate of candidates) {
+    const source = imageSourceOf(candidate)
+    if (source && !seen.has(source.url)) {
+      seen.add(source.url)
+      sources.push(source)
+    }
+  }
+
+  return sources.length > 0
+    ? sources
+    : [{ url: '/logo.png', small: null, medium: null, width: null, height: null, alt: null }]
+}
+// END issue#151 cluster
+
 function toBrandName(brand: ProductList['brand']): string | null {
   if (!brand) return null
   if (typeof brand === 'string') return brand
@@ -369,6 +426,7 @@ function mapApiProduct(
     brand: toBrandName(product.brand),
     warranty: product.warranty || '',
     images: normalizeImages(product),
+    imageSources: normalizeImageSources(product),
     colors: colors.length ? colors : null,
     sizes: sizes.length ? sizes : null,
     stock,
