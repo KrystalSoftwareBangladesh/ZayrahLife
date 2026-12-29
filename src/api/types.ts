@@ -1090,6 +1090,12 @@ export interface CatalogProductListParams extends Omit<ProductListParams, 'categ
   max_price?: number
   campaign?: string
   attributes?: Record<string, string[]>
+  /**
+   * Server sort; one of `popularity`, `price_low`, `price_high`,
+   * `rating`, `latest`, `name_asc`, `name_desc` (issue #157). Unknown
+   * values fall back to the backend's default order.
+   */
+  ordering?: string
 }
 
 /** One selectable value of an attribute facet; `count` is disjunctive. */

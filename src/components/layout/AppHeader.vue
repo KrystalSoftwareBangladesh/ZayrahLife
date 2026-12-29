@@ -8,6 +8,9 @@ import { useCmsStore } from '@/stores/cms'
 import { withShellLinks } from '@/utils/navLinks'
 import CmsNavList from '@/components/cms/CmsNavList.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
+// ── Search & discovery (issue #157) ─────────────────────────────
+import SearchBar from '@/components/search/SearchBar.vue'
+// ── End search & discovery (issue #157) ─────────────────────────
 
 const cartStore = useCartStore()
 const authStore = useAuthStore()
@@ -130,6 +133,11 @@ onBeforeUnmount(() => {
         </nav>
         
         <div class="flex items-center gap-4">
+          <!-- ── Search & discovery (issue #157) ────────────────── -->
+          <div class="hidden md:block w-52 lg:w-64">
+            <SearchBar />
+          </div>
+          <!-- ── End search & discovery (issue #157) ───────────── -->
           <ThemeToggle />
 
           <!-- Wishlist heart + count badge (issue #134). -->
@@ -219,6 +227,9 @@ onBeforeUnmount(() => {
     <Transition name="slide">
       <div v-if="mobileMenuOpen" class="md:hidden bg-white border-t">
         <div class="px-4 py-4 space-y-3">
+          <!-- ── Search & discovery (issue #157) ────────────────── -->
+          <SearchBar />
+          <!-- ── End search & discovery (issue #157) ───────────── -->
           <!-- ── CMS navigation wiring (issue #110) ─────────────── -->
           <CmsNavList
             v-if="headerLinks.length > 0"
