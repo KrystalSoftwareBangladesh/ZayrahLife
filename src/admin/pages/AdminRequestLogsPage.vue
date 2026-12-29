@@ -11,7 +11,7 @@ import {
   useAdminInventoryMovementStore
 } from '@/stores/admin/systemStore'
 import { useInventoryAdjustmentStore } from '@/stores/admin/inventoryAdjustmentStore'
-import { useAdminPermissions } from '@/composables/useAdminPermissions'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { InventoryMovementType, RequestLog } from '@/api/types'
 
 type TabKey = 'logs' | 'movements'
@@ -21,7 +21,7 @@ const movementStore = useAdminInventoryMovementStore()
 const adjustmentStore = useInventoryAdjustmentStore()
 // Permission seam: posting a movement needs `add_inventorymovement`.
 const { can } = useAdminPermissions()
-const ADD_MOVEMENT_PERMISSION = 'inventory_api.add_inventorymovement'
+const ADD_MOVEMENT_PERMISSION = ADMIN_PERMISSIONS.addInventoryMovement
 
 const activeTab = ref<TabKey>('logs')
 

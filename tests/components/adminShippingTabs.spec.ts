@@ -17,6 +17,13 @@ vi.mock('@/stores/admin/shippingStore', () => ({
   useShippingStore: () => holder.store
 }))
 
+// Permission seam (issue #170) — keep the gates open so these specs stay
+// focused on the tab behaviour (same mock shape as customer360.spec.ts).
+vi.mock('@/composables/useAdminPermissions', () => ({
+  ADMIN_PERMISSIONS: new Proxy({}, { get: (_target, key) => String(key) }),
+  useAdminPermissions: () => ({ can: () => true })
+}))
+
 interface ShippingStoreFake {
   zones: Array<Record<string, unknown>>
   methods: Array<Record<string, unknown>>

@@ -7,8 +7,11 @@ import CmsMediaUploadModal, { type CmsMediaSubmitPayload } from '@/components/cm
 import { formatFileSize, useAdminCmsMediaStore } from '@/stores/admin/cmsMediaStore'
 import type { CmsDocumentListRow, CmsImageListRow } from '@/api/types'
 import ErrorState from '@/components/common/ErrorState.vue'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const mediaStore = useAdminCmsMediaStore()
+// Permission seam (issue #170): every CMS media op needs manage_cms_media.
+const { can } = useAdminPermissions()
 
 const tab = ref<'images' | 'documents'>('images')
 const uploadKind = computed(() => (tab.value === 'images' ? 'image' : 'document'))
@@ -147,6 +150,7 @@ const runDelete = async () => {
         <p class="text-gray-500 mt-1">Images and documents used by content pages</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.manageCmsMedia)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openUpload"
       >
@@ -210,12 +214,14 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsMedia)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEdit(row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsMedia)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete('image', row, $event)"
           >
@@ -245,12 +251,14 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsMedia)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEdit(row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsMedia)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete('document', row, $event)"
           >

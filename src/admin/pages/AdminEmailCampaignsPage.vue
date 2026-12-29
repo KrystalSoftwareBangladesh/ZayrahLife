@@ -23,9 +23,13 @@ import type {
   EmailCampaignRequest,
   MessageCampaignStatus
 } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const campaignStore = useEmailCampaignStore()
 const templateStore = useEmailTemplateStore()
+// Permission seam (issue #170): campaign lifecycle actions gate via the
+// verified map (send/schedule/cancel/test-send share send_email_campaign).
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const statusFilter = ref<MessageCampaignStatus | ''>('')
@@ -117,10 +121,13 @@ const formatDateTime = (value: string | null) => formatDateTimeValue(value, { fa
 
 const statusOf = (campaign: EmailCampaign): MessageCampaignStatus => campaign.status
 
-const canEdit = (campaign: EmailCampaign) => ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign))
+const canEdit = (campaign: EmailCampaign) =>
+  ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign)) && can(ADMIN_PERMISSIONS.changeEmailCampaign)
 const canPreview = (campaign: EmailCampaign) => ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign))
-const canSend = (campaign: EmailCampaign) => ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign))
-const canCancel = (campaign: EmailCampaign) => ['DRAFT', 'SCHEDULED', 'SENDING'].includes(statusOf(campaign))
+const canSend = (campaign: EmailCampaign) =>
+  ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign)) && can(ADMIN_PERMISSIONS.sendEmailCampaign)
+const canCancel = (campaign: EmailCampaign) =>
+  ['DRAFT', 'SCHEDULED', 'SENDING'].includes(statusOf(campaign)) && can(ADMIN_PERMISSIONS.sendEmailCampaign)
 
 const audienceLabel = (campaign: EmailCampaign) => {
   if (campaign.audience_type === 'ALL') return 'All customers'
@@ -277,6 +284,7 @@ const runCancel = async () => {
         <p class="text-gray-500 mt-1">Bulk promotional email — preview before you send</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addEmailCampaign)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreateModal"
       >

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
@@ -8,6 +8,7 @@ import OrderFiltersBar from '@/components/admin/sales/OrderFiltersBar.vue'
 import OrderStatusActions from '@/components/admin/sales/OrderStatusActions.vue'
 import { salesApi } from '@/api/sales'
 import type { OrderListFilters } from '@/stores/admin/orderStore'
+import { parseOrderListQuery } from '@/composables/useAdminDrilldownQuery'
 import { useAccountStore } from '@/stores/admin/accountStore'
 import { useOrderStore } from '@/stores/admin/orderStore'
 import { useCustomerStore } from '@/stores/admin/customerStore'
@@ -23,16 +24,22 @@ interface CartItem {
   sku: string
 }
 
+const route = useRoute()
 const router = useRouter()
 const accountStore = useAccountStore()
 const orderStore = useOrderStore()
 const customerStore = useCustomerStore()
 const inventoryStore = useInventoryStore()
 
-const activeTab = ref<'pos' | 'orders'>('pos')
+// Dashboard drill-down (issue #172): `?status=`/`?date=` pre-filter the
+// orders tab and skip the POS landing; a drilled-in list links back to the
+// dashboard.
+const drilldown = parseOrderListQuery(route.query)
+
+const activeTab = ref<'pos' | 'orders'>(drilldown.active ? 'orders' : 'pos')
 const searchQuery = ref('')
 const categoryFilter = ref('')
-const orderFilters = ref<OrderListFilters>({})
+const orderFilters = ref<OrderListFilters>({ ...drilldown.filters })
 
 const defaultChannelOptions = [
   { value: 'Walk-in', label: 'Walk-in', icon: '🏪' },
@@ -412,7 +419,7 @@ onMounted(() => {
   void customerStore.fetchCustomers({ page: 1, page_size: 100 })
   void accountStore.fetchAccountOptions()
   void orderStore.fetchStatusMetadata()
-  void orderStore.fetchOrders()
+  void orderStore.fetchOrders(drilldown.filters)
   void loadSalesChannels()
   void orderStore.fetchPaymentMethods().then(() => {
     if (!selectedPaymentMethodId.value && paymentMethodOptions.value.length > 0) {
@@ -424,6 +431,13 @@ onMounted(() => {
 
 <template>
   <div class="h-full flex flex-col">
+    <RouterLink
+      v-if="drilldown.active"
+      :to="{ name: 'admin-dashboard' }"
+      class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700 mb-2"
+    >
+      <span aria-hidden="true">←</span> Back to dashboard
+    </RouterLink>
     <div class="flex items-center justify-between mb-4">
       <div>
         <h1 class="text-2xl font-bold text-gray-900">Billing / POS</h1>

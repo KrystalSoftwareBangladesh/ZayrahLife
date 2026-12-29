@@ -10,8 +10,11 @@ import { useAdminBlogStore } from '@/stores/admin/blogStore'
 import { categoriesApi } from '@/api/categories'
 import type { BlogPostListItem, BlogPostWriteRequest, Category } from '@/api/types'
 import ErrorState from '@/components/common/ErrorState.vue'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const blogStore = useAdminBlogStore()
+// Permission seam (issue #170): blog write actions gate via the verified map.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const statusFilter = ref<'' | 'DRAFT' | 'PUBLISHED'>('')
@@ -244,6 +247,7 @@ const runAction = async () => {
         <p class="text-gray-500 mt-1">Create, edit and publish storefront blog posts</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addBlogPost)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
         @click="openCreate"
       >
@@ -333,32 +337,35 @@ const runAction = async () => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeBlogPost)"
             class="px-3 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openEdit(row)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeBlogPost)"
             class="px-3 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openCategoryModal(row)"
           >
             Categories
           </button>
           <button
-            v-if="row.status !== 'PUBLISHED'"
+            v-if="row.status !== 'PUBLISHED' && can(ADMIN_PERMISSIONS.publishBlogPost)"
             class="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700"
             @click="requestAction('publish', row)"
           >
             Publish
           </button>
           <button
-            v-else
+            v-if="row.status === 'PUBLISHED' && can(ADMIN_PERMISSIONS.unpublishBlogPost)"
             class="px-3 py-1 text-xs font-medium text-white bg-yellow-600 rounded hover:bg-yellow-700"
             @click="requestAction('unpublish', row)"
           >
             Unpublish
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteBlogPost)"
             class="px-3 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700"
             @click="requestAction('delete', row)"
           >

@@ -9,6 +9,10 @@ import CmsNavigationItemsModal from '@/components/cms/CmsNavigationItemsModal.vu
 import { useAdminCmsNavigationStore } from '@/stores/admin/cmsNavigationStore'
 import type { CmsNavigationMenu, CmsNavigationMenuRequest } from '@/api/types'
 import ErrorState from '@/components/common/ErrorState.vue'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
+
+// Permission seam (issue #170): every CMS navigation op needs manage_cms_navigation.
+const { can } = useAdminPermissions()
 
 const navStore = useAdminCmsNavigationStore()
 
@@ -102,6 +106,7 @@ const runDelete = async () => {
         <p class="text-gray-500 mt-1">Menus and their nested links for the storefront header and footer</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.manageCmsNavigation)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreate"
       >
@@ -131,18 +136,21 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsNavigation)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openItems(row, $event)"
           >
             Items
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsNavigation)"
             class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openEdit(row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCmsNavigation)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="confirmDelete = row"
           >

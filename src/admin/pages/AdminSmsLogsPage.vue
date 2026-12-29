@@ -14,8 +14,12 @@ import {
 import { useSmsLogStore } from '@/stores/admin/smsLogStore'
 import type { MessageLogStatus, MessageSummaryPeriod, SmsLog, SmsType } from '@/api/types'
 import ErrorState from '@/components/common/ErrorState.vue'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const logStore = useSmsLogStore()
+// Permission seam (issue #170): test-send and delivery pulls carry their
+// own custom permissions (send_test_sms / check_sms_delivery).
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const typeFilter = ref<SmsType | ''>('')
@@ -138,6 +142,7 @@ const runCheckStatus = async (row: SmsLog, event?: Event) => {
         <p class="text-gray-500 mt-1">Every promotional and transactional SMS the system sent</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.sendTestSms)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openTestModal"
       >
@@ -281,6 +286,7 @@ const runCheckStatus = async (row: SmsLog, event?: Event) => {
       <template #actions="{ row }">
         <div @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.checkSmsDelivery)"
             class="px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200 disabled:opacity-60"
             :disabled="checking === row.id"
             @click="runCheckStatus(row, $event)"

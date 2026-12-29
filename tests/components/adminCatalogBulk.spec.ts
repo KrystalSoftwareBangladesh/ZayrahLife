@@ -39,8 +39,10 @@ vi.mock('@/api/products', () => ({
 vi.mock('@/composables/useAdminPermissions', () => ({
   ADMIN_PERMISSIONS: new Proxy({}, { get: (_target, key) => String(key) }),
   useAdminPermissions: () => ({
+    // The Proxy above turns ADMIN_PERMISSIONS.setProductDiscount into its
+    // key name, so that is the codename `can` receives here.
     can: (codename: string) =>
-      holder.canAllow || codename === 'product_api.set_product_discount'
+      holder.canAllow || codename === 'setProductDiscount'
   })
 }))
 

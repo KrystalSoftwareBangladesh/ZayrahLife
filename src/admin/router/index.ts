@@ -77,6 +77,13 @@ const adminRoutes = [
         name: 'admin-purchases',
         component: () => import('@/admin/pages/AdminPurchasesPage.vue')
       },
+      // ── Inventory intelligence (issue #187) — ONE cluster ──────
+      {
+        path: 'inventory',
+        name: 'admin-inventory',
+        component: () => import('@/admin/pages/AdminInventoryIntelligencePage.vue')
+      },
+      // ── End inventory intelligence cluster ────────────────────
       {
         path: 'reports',
         name: 'admin-reports',
@@ -253,8 +260,25 @@ const adminRoutes = [
         path: 'roles',
         name: 'admin-roles',
         component: () => import('@/admin/pages/AdminRolesPage.vue')
-      }
+      },
       // ── End users & roles cluster ─────────────────────────────
+      // ── Banners & admin governance (issues #174, #176) — ONE cluster ──
+      {
+        path: 'banners',
+        name: 'admin-banners',
+        component: () => import('@/admin/pages/AdminBannersPage.vue')
+      },
+      {
+        path: 'cms/audit',
+        name: 'admin-cms-audit',
+        component: () => import('@/admin/pages/AdminCmsAuditPage.vue')
+      },
+      {
+        path: 'image-health',
+        name: 'admin-image-health',
+        component: () => import('@/admin/pages/AdminImageHealthPage.vue')
+      }
+      // ── End banners & admin governance cluster ──────────────────────
     ]
   }
 ]
@@ -270,7 +294,9 @@ export function setupAdminGuard(router: Router) {
       }
 
       if (to.path !== '/admin/login' && !adminAuth.isAuthenticated) {
-        next({ name: 'admin-login' })
+        // Unauthenticated: remember the intended page so the login can
+        // return there (issue #188/#189; AdminLoginPage reads `redirect`).
+        next({ name: 'admin-login', query: { redirect: to.fullPath } })
         return
       }
 

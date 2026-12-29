@@ -2572,6 +2572,43 @@ export interface CmsPagedListParams {
 }
 // ── End CMS content suite (issues #108–#115) ─────────────────────
 
+// ── CMS audit log (issue #176) ─────────────────────────────────
+// BEGIN issue#176 block
+// One delimited block: the audit-log viewer's list query
+// (src/api/cms.ts `cmsAuditApi`, `GET /api/v1/cms/audit-logs/`). The
+// image-health surface needs no new contracts — it reuses the
+// product-images block above (`ProductImageSummary`, `ProductImageList`,
+// `ProductImageResolutionRecalc(Status)`).
+
+/**
+ * `content_type` filter keys of the audit endpoint — the lowercase
+ * `ContentType.model` keys of `CMS_AUDIT_CONTENT_TYPES` (`cmspage`,
+ * `cmssection`, `cmsnavigationmenu`, `cmsnavigationitem`, wagtail `image`,
+ * `document`, `cmsmediaconfig`).
+ */
+export type CmsAuditContentTypeKey =
+  | 'cmspage'
+  | 'cmssection'
+  | 'cmsnavigationmenu'
+  | 'cmsnavigationitem'
+  | 'image'
+  | 'document'
+  | 'cmsmediaconfig'
+
+/** `GET /api/v1/cms/audit-logs/` query (server filters + pagination). */
+export interface CmsAuditLogListParams {
+  page?: number
+  page_size?: number
+  /** ISO 8601 window start (default 90 days back; clamped to 365 days). */
+  start_date?: string
+  /** ISO 8601 window end (default now). */
+  end_date?: string
+  /** Exact Wagtail log action string, e.g. `wagtail.edit`. */
+  action?: string
+  content_type?: CmsAuditContentTypeKey
+}
+// ── End CMS audit log (issue #176) ──────────────────────────────
+
 // ── Blog (issue #104) ─────────────────────────────────────────
 // BEGIN issue#104 block
 // One delimited block for the blog surface — src/api/blog.ts.
