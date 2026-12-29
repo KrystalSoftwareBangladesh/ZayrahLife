@@ -4783,3 +4783,25 @@ export interface ProductPriceHistoryParams {
   page_size?: number
 }
 // END issue#149 block
+
+// ── Catalog quality filters and image loading (issue #151) ────
+// BEGIN issue#151 block
+
+/**
+ * One product image with its rendition URLs, as `default_image`/`images[]`
+ * embed them (`ProductDefaultImage`/`ProductImageDetail`). The rendition
+ * widths are not exposed, only the original `width`/`height`.
+ */
+export interface ProductImageSource {
+  /** Full-size image URL. */
+  url: string
+  /** Small rendition URL (`image_small`), when the payload carries one. */
+  small: string | null
+  /** Medium rendition URL (`image_medium`), when the payload carries one. */
+  medium: string | null
+  /** Original pixel dimensions, when the payload carries them. */
+  width: number | null
+  height: number | null
+  alt: string | null
+}
+// END issue#151 block

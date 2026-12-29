@@ -159,7 +159,14 @@ const fetchProductList = (page = 1) => {
   productStore.fetchProducts({
     page,
     search: searchQuery.value || undefined,
-    category: categoryFilter.value ? Number(categoryFilter.value) : undefined
+    category: categoryFilter.value ? Number(categoryFilter.value) : undefined,
+    // issue #151: quality filters — the admin sends `false` to list exactly
+    // the products MISSING that attribute (`is_zero`/`on_sale` are positive).
+    has_image: quality.value.missingImage ? false : undefined,
+    has_category: quality.value.missingCategory ? false : undefined,
+    has_warranty: quality.value.missingWarranty ? false : undefined,
+    is_zero: quality.value.zeroPrice ? true : undefined,
+    on_sale: quality.value.onSale ? true : undefined
   })
 }
 
@@ -169,6 +176,32 @@ const handleSearch = () => {
     fetchProductList(1)
   }, 400)
 }
+
+// ── Catalog quality filters (issue #151) ──────────────────────
+// BEGIN issue#151 cluster
+const quality = ref({
+  missingImage: false,
+  missingCategory: false,
+  missingWarranty: false,
+  zeroPrice: false,
+  onSale: false
+})
+
+type QualityKey = keyof typeof quality.value
+
+const qualityChips: Array<{ key: QualityKey; label: string }> = [
+  { key: 'missingImage', label: 'Missing image' },
+  { key: 'missingCategory', label: 'Missing category' },
+  { key: 'missingWarranty', label: 'Missing warranty' },
+  { key: 'zeroPrice', label: 'Zero price' },
+  { key: 'onSale', label: 'On sale' }
+]
+
+const toggleQuality = (key: QualityKey): void => {
+  quality.value[key] = !quality.value[key]
+  fetchProductList(1)
+}
+// END issue#151 cluster
 
 const handleFilterChange = () => {
   fetchProductList(1)
@@ -432,6 +465,22 @@ const handlePageChange = (page: number) => {
             </div>
           </template>
         </div>
+      </div>
+
+      <!-- issue #151: catalog quality filters (missing-attribute semantics) -->
+      <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-gray-100">
+        <span class="text-xs font-medium text-gray-400 uppercase tracking-wide">Quality</span>
+        <button
+          v-for="chip in qualityChips"
+          :key="chip.key"
+          @click="toggleQuality(chip.key)"
+          class="px-3 py-1 text-xs font-medium rounded-full border transition-colors"
+          :class="quality[chip.key]
+            ? 'bg-primary-600 text-white border-primary-600'
+            : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'"
+        >
+          {{ chip.label }}
+        </button>
       </div>
     </div>
 
