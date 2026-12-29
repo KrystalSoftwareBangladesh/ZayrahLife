@@ -333,8 +333,11 @@ watch(
                 >
                   Default
                 </span>
-                <span class="absolute top-2 right-2 px-1.5 py-0.5 rounded text-xs font-medium bg-gray-900/60 text-white">
-                  #{{ index + 1 }}
+                <span
+                  class="absolute top-2 right-2 px-1.5 py-0.5 rounded text-xs font-medium bg-gray-900/60 text-white"
+                  title="Gallery index (0-based; the value sent as the reorder target)"
+                >
+                  #{{ index }}
                 </span>
               </div>
               <div class="p-2 space-y-1">

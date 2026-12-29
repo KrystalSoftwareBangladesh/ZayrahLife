@@ -97,6 +97,19 @@ const adminRoutes = [
         name: 'admin-campaigns',
         component: () => import('@/admin/pages/AdminCampaignsPage.vue')
       },
+      // ── Blog routes (issue #106) — one delimited cluster ──
+      // BEGIN blog-account admin routes
+      {
+        path: 'blog',
+        name: 'admin-blog',
+        component: () => import('@/admin/pages/AdminBlogPage.vue')
+      },
+      {
+        path: 'blog/tags',
+        name: 'admin-blog-tags',
+        component: () => import('@/admin/pages/AdminBlogTagsPage.vue')
+      },
+      // END blog-account admin routes
       {
         path: 'tasks',
         name: 'admin-tasks',

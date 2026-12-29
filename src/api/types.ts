@@ -1505,7 +1505,8 @@ export interface CampaignPublicDetail extends CampaignPublicSummary {
 export interface CampaignBannerRef {
   id: number
   title: string
-  placement: string
+  /** Placement id (integer per the schema). */
+  placement: number
 }
 
 export interface CampaignPageRef {
@@ -1959,6 +1960,34 @@ export interface CmsPageListParams {
   page_size?: number
   search?: string
 }
+// ── Banner public display (issue #117) ──────────────────────────
+// (one delimited block: the storefront's view of `GET /api/v1/banners/`
+// rows — the home strip and the campaign landing; see src/api/banners.ts)
+
+/**
+ * A banner row as the storefront renders it: the image pair plus the
+ * title/subtitle/CTA copy. `is_active`/`start_at`/`end_at` are optional
+ * because a slim public serializer may omit them; a missing flag then means
+ * "active" and a missing date "unbounded", which is how the display filter
+ * in `src/components/home/HomeBannerStrip.vue` reads them.
+ */
+export interface BannerDisplay {
+  id: number
+  title: string
+  subtitle: string
+  image: string
+  mobile_image: string | null
+  cta_text: string
+  cta_url: string
+  display_order: number
+  is_active?: boolean
+  start_at?: string | null
+  end_at?: string | null
+  /** Placement id (the fuller rows carry it; slim rows may omit it). */
+  placement?: number
+}
+// ── End banner public display (issue #117) ──────────────────────
+
 // ── Account verification & contact preferences (issue #95) ──────
 // (one delimited block for the email/phone verification endpoints —
 // src/api/verification.ts — and the promotional-SMS preference,
@@ -2474,3 +2503,246 @@ export interface CmsPagedListParams {
   page_size?: number
 }
 // ── End CMS content suite (issues #108–#115) ─────────────────────
+
+// ── Blog (issue #104) ─────────────────────────────────────────
+// BEGIN issue#104 block
+// One delimited block for the blog surface — src/api/blog.ts.
+
+export type BlogPostStatus = 'DRAFT' | 'PUBLISHED'
+
+/** Category summary nested in blog payloads (the shared `Category` tree). */
+export interface BlogCategoryRef {
+  id: number
+  name: string
+  slug: string
+}
+
+/** Tag summary nested in blog payloads. */
+export interface BlogTagRef {
+  id: number
+  name: string
+  slug: string
+}
+
+/** Row of `GET /api/v1/blog/posts/` (`BlogPostListSerializer`). */
+export interface BlogPostListItem {
+  id: number
+  title: string
+  slug: string
+  summary: string
+  /** Preview for list cards: the summary, or the start of the content. */
+  card_summary: string
+  status: BlogPostStatus
+  published_at: string | null
+  /** Absolute cover-image URL; `null` when the post has none. */
+  featured_image: string | null
+  featured_image_alt_text: string
+  categories: BlogCategoryRef[]
+  created_at: string
+}
+
+/**
+ * `GET /api/v1/blog/posts/{id|slug}/` (`BlogPostDetailSerializer`).
+ * Tags are not embedded — they come from `GET .../posts/{id}/tags/`.
+ */
+export interface BlogPostDetail {
+  id: number
+  title: string
+  slug: string
+  summary: string
+  /** Post body as HTML. */
+  content: string
+  status: BlogPostStatus
+  published_at: string | null
+  featured_image: string | null
+  featured_image_alt_text: string
+  categories: BlogCategoryRef[]
+  seo_title: string
+  seo_description: string
+  seo_focus_keyword: string
+  seo_noindex: boolean
+  seo_nofollow: boolean
+  view_count: number
+  legacy_id: number | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+/**
+ * Write body of `POST /api/v1/blog/posts/` and `PATCH .../posts/{id}/`.
+ * `slug`/`status`/`published_at` are never accepted: the slug is generated
+ * from the title and publishing is its own operation.
+ */
+export interface BlogPostWriteRequest {
+  title: string
+  summary?: string
+  content?: string
+  /** Author user id. */
+  author?: number | null
+  /**
+   * Cover image. A `File` is sent as `multipart/form-data` (the shared JSON
+   * client cannot upload files); any other value goes as JSON.
+   */
+  featured_image?: File | string | null
+  featured_image_alt_text?: string
+  /** Category ids (replaces the set on update). */
+  categories?: number[]
+  /** Tag ids (replaces the set on update). */
+  tags?: number[]
+  seo_title?: string
+  seo_description?: string
+  seo_focus_keyword?: string
+  seo_noindex?: boolean
+  seo_nofollow?: boolean
+}
+
+/** Query of `GET /api/v1/blog/posts/` (`BlogPostFilter` + search/ordering). */
+export interface BlogPostListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  status?: BlogPostStatus
+  category?: number
+  /** Comma-separated category ids. */
+  categories?: string
+  category_slug?: string
+  tag?: number
+  tag_slug?: string
+  author?: number
+  published_after?: string
+  published_before?: string
+  ordering?: string
+}
+
+/** Row of `GET /api/v1/blog/posts/categories/` (published posts counted). */
+export interface BlogCategoryCount extends BlogCategoryRef {
+  blog_post_count: number
+}
+
+/** Row of `GET /api/v1/blog/posts/most-viewed/` (`name` is the post title). */
+export interface BlogMostViewedPost {
+  id: number
+  slug: string
+  name: string
+  view_count: number
+}
+
+/** Row of `GET /api/v1/blog/tags/` (`BlogTagListSerializer`). */
+export interface BlogTagListItem {
+  id: number
+  name: string
+  slug: string
+  is_active: boolean
+  created_at: string
+}
+
+/** Tag detail (`BlogTagDetailSerializer`); create/update answer with it too. */
+export interface BlogTagDetail {
+  id: number
+  name: string
+  slug: string
+  legacy_id: number | null
+  is_active: boolean
+  created_at: string
+  updated_at: string
+  created_by: string | null
+  updated_by: string | null
+}
+
+/** Write body of `POST /api/v1/blog/tags/` and `PATCH .../tags/{id}/`. */
+export interface BlogTagWriteRequest {
+  name: string
+}
+
+/** Query of `GET /api/v1/blog/tags/` (`BlogTagFilter` + search/ordering). */
+export interface BlogTagListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+  no_blog_post?: boolean
+  /** `true`: names failing today's name rule (migrated data). */
+  inappropriate?: boolean
+  ordering?: string
+}
+
+/** Row of `GET /api/v1/blog/tags/counts/`. */
+export interface BlogTagCount extends BlogTagRef {
+  blog_post_count: number
+}
+
+/** One tag rewritten by `POST /api/v1/blog/tags/{id}/fix-name/`. */
+export interface BlogTagFixedName {
+  id: number
+  old_name: string
+  new_name: string
+}
+
+/** One tag a `fix-names` run left untouched, and why. */
+export interface BlogTagSkippedName {
+  id: number
+  name: string
+  reason: string
+}
+
+/** One id or slug a scoped `fix-names` run could not match to a tag. */
+export interface BlogTagNameNotFound {
+  identifier: string
+  type: 'id' | 'slug'
+}
+
+/** Summary of a bulk `POST /api/v1/blog/tags/fix-names/` run. */
+export interface BlogTagFixNamesResult {
+  fixed: BlogTagFixedName[]
+  skipped: BlogTagSkippedName[]
+  not_found: BlogTagNameNotFound[]
+}
+
+/** Body of `POST /api/v1/blog/posts/{id}/categories/` (add). */
+export interface BlogPostCategoriesAddRequest {
+  category_ids: number[]
+}
+
+/** Body of `POST /api/v1/blog/posts/{id}/tags/add/` (add). */
+export interface BlogPostTagsAddRequest {
+  tag_ids: number[]
+}
+
+/**
+ * The blog list endpoints answer with the backend's numbered page envelope:
+ * `PaginatedResponse` plus `total_pages`/`current_page` for the pagers.
+ */
+export interface BlogPageResponse<T> extends PaginatedResponse<T> {
+  total_pages: number
+  current_page: number
+}
+// END issue#104 block
+
+// ── Wishlist (issue #107) ──────────────────────────────────────
+// BEGIN issue#107 wishlist block
+// One delimited block for the wishlist surface — src/api/wishlist.ts.
+
+/** Row of `GET /api/v1/wishlists/` — one wishlist line of the signed-in customer. */
+export interface WishlistItem {
+  /** Wishlist row id (removal is by row id, not by product id). */
+  id: number
+  product: ProductList
+  created_at: string
+}
+
+/** Body of `POST /api/v1/wishlists/`; re-adding a product is idempotent. */
+export interface WishlistAddRequest {
+  product: number
+}
+// END issue#107 wishlist block
+
+// ── Email verification confirm (issue #107) ────────────────────
+// BEGIN issue#107 verify-email block
+/** Body of `POST /api/v1/auth/email-verification/confirm/` (the emailed link). */
+export interface EmailVerificationConfirmRequest {
+  token: string
+}
+// END issue#107 verify-email block

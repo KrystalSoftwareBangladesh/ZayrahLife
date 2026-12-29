@@ -99,8 +99,10 @@ class HttpClient {
   private async requestRaw(endpoint: string, config: RequestConfig = {}): Promise<globalThis.Response> {
     const { skipAuth = false, headers: customHeaders = {}, ...restConfig } = config
 
+    // A `FormData` body sets its own `Content-Type` (with the multipart
+    // boundary); JSON calls keep the default header.
     const headers: Record<string, string> = {
-      'Content-Type': 'application/json',
+      ...(restConfig.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...customHeaders as Record<string, string>
     }
 
@@ -188,6 +190,22 @@ class HttpClient {
       method: 'POST',
       body: data ? JSON.stringify(data) : undefined
     })
+  }
+
+  /**
+   * `multipart/form-data` upload (the banner and product-image writes). The
+   * browser sets the content type with its boundary; the bearer token, the
+   * 401 refresh-and-replay flow and the `{ message, status, data }` error
+   * shape are exactly the same as every JSON call, so `formatApiError` and
+   * the auth handling apply unchanged.
+   */
+  async postForm<T>(
+    endpoint: string,
+    form: FormData,
+    method: 'POST' | 'PATCH' | 'PUT' = 'POST',
+    config: RequestConfig = {}
+  ): Promise<T> {
+    return this.request<T>(endpoint, { ...config, method, body: form })
   }
 
   async put<T>(endpoint: string, data?: unknown, config?: RequestConfig): Promise<T> {

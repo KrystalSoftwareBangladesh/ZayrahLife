@@ -22,8 +22,12 @@ const menuItems = [
   { name: 'CMS Pages', path: '/admin/cms/pages', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.6a2 2 0 011.4.6l3.4 3.4a2 2 0 01.6 1.4V19a2 2 0 01-2 2z' },
   { name: 'CMS Media', path: '/admin/cms/media', icon: 'M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z' },
   { name: 'CMS Navigation', path: '/admin/cms/navigation', icon: 'M4 6h16M4 12h16M4 18h7' },
-  { name: 'CMS Redirects', path: '/admin/cms/redirects', icon: 'M13 7l5 5m0 0l-5 5m5-5H6m0 0l5-5m-5 5l5 5' }
+  { name: 'CMS Redirects', path: '/admin/cms/redirects', icon: 'M13 7l5 5m0 0l-5 5m5-5H6m0 0l5-5m-5 5l5 5' },
   // ── End CMS admin nav (issues #112, #115) ──────────────────────
+  // BEGIN blog-account nav (issue #106)
+  { name: 'Blog', path: '/admin/blog', icon: 'M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z' },
+  { name: 'Blog Tags', path: '/admin/blog/tags', icon: 'M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z' },
+  // END blog-account nav
 ]
 
 const isActive = (path) => {
