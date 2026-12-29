@@ -9,11 +9,15 @@ import type {
   ProductCreateUpdateResponse,
   ProductDetail,
   ProductList,
+  ProductOverviewReport,
   ProductUpdateRequest,
   ProductVariantCreateRequest,
   ProductVariantList,
   ProductVariantListParams,
-  ProductVariantUpdateRequest
+  ProductVariantUpdateRequest,
+  ReportEnvelope,
+  RestockInsightReport,
+  TopSellingProductsReport
 } from './types'
 
 /**
@@ -68,6 +72,16 @@ function buildVariantQueryString(params: ProductVariantListParams): string {
   return queryStr ? `?${queryStr}` : ''
 }
 
+/** Serialises the optional period parameters of the report endpoints. */
+function buildReportQuery(params: Record<string, number | undefined>): string {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined) query.set(key, String(value))
+  })
+  const queryStr = query.toString()
+  return queryStr ? `?${queryStr}` : ''
+}
+
 export const productsApi = {
   async list(params: CatalogProductListParams = {}): Promise<CatalogPageResponse<ProductList>> {
     const queryString = buildProductQueryString(params)
@@ -99,6 +113,33 @@ export const productsApi = {
 
   async delete(id: number): Promise<void> {
     return http.delete(`/api/v1/products/${id}/`)
+  },
+
+  // ── Reporting (issue #129) ───────────────────────────────────
+
+  /** Best sellers by sold units for the period (`GET /api/v1/products/top-selling/`). */
+  async topSelling(days?: number): Promise<ReportEnvelope<TopSellingProductsReport>> {
+    return http.get<ReportEnvelope<TopSellingProductsReport>>(
+      `/api/v1/products/top-selling/${buildReportQuery({ days })}`
+    )
+  },
+
+  /**
+   * Catalog figures for the dashboard attention panel
+   * (`GET /api/v1/products/reports/overview/`), answered bare (no
+   * `{ success, data }` envelope).
+   */
+  async reportsOverview(): Promise<ProductOverviewReport> {
+    return http.get<ProductOverviewReport>('/api/v1/products/reports/overview/')
+  },
+
+  /** Products selling fast against low stock (`GET /api/v1/products/reports/restock-insight/`). */
+  async restockInsight(
+    params: { days?: number; cover_days?: number } = {}
+  ): Promise<ReportEnvelope<RestockInsightReport>> {
+    return http.get<ReportEnvelope<RestockInsightReport>>(
+      `/api/v1/products/reports/restock-insight/${buildReportQuery(params)}`
+    )
   }
 }
 
