@@ -41,3 +41,35 @@ jobs:
 
       - name: Test
         run: pnpm test
+
+  # E2E smoke (issue #178): fully mocked API (offline, deterministic) — never
+  # writes to the shared backend. Non-blocking at first, as agreed in #178;
+  # flip `continue-on-error` once the suite has proven itself on dev.
+  e2e-smoke:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    needs: quality
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "pnpm"
+
+      - name: Install dependencies
+        run: pnpm install
+
+      - name: Install Playwright browsers
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E smoke (mocked API)
+        run: pnpm test:e2e

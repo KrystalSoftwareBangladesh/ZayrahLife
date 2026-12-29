@@ -27,6 +27,10 @@ logs
 npm-debug.log*
 pnpm-debug.log*
 
+# Playwright (issue #178)
+test-results
+playwright-report
+
 # Environment files
 .env*.local
 .env.development
