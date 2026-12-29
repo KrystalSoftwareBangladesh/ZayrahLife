@@ -124,6 +124,9 @@ export interface OrderItemResponse {
   product_variant: OrderItemVariantRef | null
   product_name: string
   product_slug?: string | null
+  /** Catalog product id when the payload resolves one — "Buy again" re-adds
+   *  product-level cart lines (the cart API merges per product). */
+  product_id?: number | null
   /** Absolute URL of the product's default image; `null` when the product has none. */
   product_image?: string | null
   quantity: number
@@ -549,6 +552,16 @@ export interface CustomerProfileDetail extends CustomerProfileList {
   notes: string
   is_active: boolean
   updated_at: string
+  // Issue #147 (customer 360) — rendered by the detail endpoint.
+  /** Backing auth account id (phone-verifications are keyed by user). */
+  user_id?: number
+  phone_verified?: boolean
+  /** OWNER / STAFF / CUSTOMER. */
+  role?: string
+  date_joined?: string
+  sms_marketing_opt_out?: boolean
+  sms_marketing_changed_at?: string | null
+  sms_marketing_changed_by?: 'CUSTOMER' | 'STAFF' | ''
 }
 
 export interface CustomerCreateRequest {
@@ -570,6 +583,8 @@ export interface CustomerUpdateRequest {
   facebook_profile_url?: string | null
   customer_type?: CustomerType
   notes?: string
+  /** Issue #147: staff toggle for the promotional-SMS opt-out. */
+  sms_marketing_opt_out?: boolean
 }
 
 export interface CustomerProfileDetailRequest {
@@ -1124,6 +1139,12 @@ export interface CatalogProductListParams extends Omit<ProductListParams, 'categ
   max_price?: number
   campaign?: string
   attributes?: Record<string, string[]>
+  /**
+   * Server sort; one of `popularity`, `price_low`, `price_high`,
+   * `rating`, `latest`, `name_asc`, `name_desc` (issue #157). Unknown
+   * values fall back to the backend's default order.
+   */
+  ordering?: string
 }
 
 /** One selectable value of an attribute facet; `count` is disjunctive. */
@@ -1251,6 +1272,9 @@ export interface PurchaseListParams {
 
 export type SaleStatus = string
 
+/** Whether the cash for a Cash on Delivery sale has been collected (issue #145). */
+export type SalePaymentStatus = 'UNPAID' | 'COLLECTED'
+
 export interface SaleCustomer {
   id: number
   full_name: string
@@ -1329,6 +1353,8 @@ export interface SaleList {
   customer_name?: string
   customer_email?: string | null
   channel?: string
+  /** Issue #145: payment collection state for the mark-paid action. */
+  payment_status?: SalePaymentStatus
 }
 
 export interface SaleDetail {
@@ -1359,6 +1385,12 @@ export interface SaleDetail {
   shipping_address?: string | null
   shipping_amount?: string
   tracking_number?: string | null
+  /** Issue #145: payment collection state for the mark-paid action. */
+  payment_status?: SalePaymentStatus
+  /** Issue #145: accounting transaction created when COD cash was collected. */
+  collection_transaction?: number | null
+  /** Issue #145: next statuses the backend allows from the current one. */
+  allowed_next_statuses?: SaleStatusOption[]
 }
 
 export interface SaleItemCreateRequest {
@@ -1424,6 +1456,8 @@ export interface SaleListParams {
   start_date?: string
   end_date?: string
   ordering?: string
+  /** Issue #152: sales-channel filter (display-style value, e.g. `Website`). */
+  channel?: string
 }
 
 export interface SaleChannelOption {
@@ -4563,6 +4597,361 @@ export interface ContentScanFindingListParams {
   rule_id?: number
 }
 // END issue#135 block
+// ── Customer 360 detail tabs (issue #147) — ONE block ──────────
+// (one delimited block for the staff customer-360 surface in
+// src/api/customers.ts — summary / cart / wishlist / addresses /
+// verification / phone history / staff actions. Shapes pinned against
+// the deployed OpenAPI schema at /schema/.)
+
+/** Latest order slice of {@link CustomerSummary}. */
+export interface CustomerSummaryLastOrder {
+  id: number
+  invoice_number: string | null
+  sale_date: string
+  status: string
+}
+
+/** Response of `GET /api/v1/customers/{id}/summary/` (read-only). */
+export interface CustomerSummary {
+  customer_id: number
+  /** Money kept after returns/reversals, decimal string. */
+  net_ltv: string
+  /** Decimal string; `null` when the customer has no completed order. */
+  average_order_value: string | null
+  total_orders: number
+  cancelled_orders: number
+  delivered_orders: number
+  returned_orders: number
+  /** Returned out of delivered + returned orders, in %; `null` when n/a. */
+  return_rate: string | null
+  last_order: CustomerSummaryLastOrder | null
+}
+
+/** Slim product for the staff cart and wishlist views. */
+export interface CustomerActivityProduct {
+  id: number
+  name: string
+  slug: string
+  current_selling_price: string
+  default_image: ProductImageRef | null
+}
+
+/** One line of the customer's live cart (`GET /api/v1/customers/{id}/cart/`). */
+export interface CustomerCartItem {
+  id: number
+  product: CustomerActivityProduct
+  quantity: number
+  unit_price: string
+  line_total: string
+  added_at: string
+}
+
+/** Response of `GET /api/v1/customers/{id}/cart/` (read-only). */
+export interface CustomerCart {
+  id: number | null
+  updated_at: string | null
+  items: CustomerCartItem[]
+  total_quantity: number
+  subtotal: string
+}
+
+/** One row of `GET /api/v1/customers/{id}/wishlist/` (paginated). */
+export interface CustomerWishlistItem {
+  id: number
+  product: CustomerActivityProduct
+  added_at: string
+}
+
+/** Response of `GET /api/v1/customers/{id}/verification/`. */
+export interface CustomerVerificationFlags {
+  customer_id: number
+  email_verified: boolean
+  phone_verified: boolean
+}
+
+/** One row of `GET /api/v1/phone-verifications/?user=` — never the code. */
+export interface PhoneVerificationRecord {
+  id: number
+  user: number
+  phone: string
+  attempts: number
+  expires_at: string
+  verified_at: string | null
+  created_at: string
+  /** VERIFIED, LOCKED (too many wrong attempts), EXPIRED or PENDING. */
+  status: string
+}
+
+/** Body of `PATCH /api/v1/customers/{id}/phone/` (staff-only). */
+export interface CustomerPhoneChangeRequest {
+  /** The new phone in the stored form, e.g. +8801712345678. */
+  phone: string
+}
+// ── End customer 360 detail tabs (issue #147) ──────────────────
+// ── Users & roles admin (issue #150) — ONE block ──────────────
+// (one delimited block for the admin users/roles surface in
+// src/api/users.ts + src/api/roles.ts. Shapes pinned against the
+// deployed OpenAPI schema at /schema/ — the `/api/v1/users/`,
+// `/api/v1/roles/` and `/api/v1/permissions/` families.)
+
+/** Group id + name (users list / assignment payloads). */
+export interface RoleSummary {
+  id: number
+  name: string
+}
+
+/** One row of `GET /api/v1/permissions/` (read-only reference). */
+export interface PermissionEntry {
+  id: number
+  codename: string
+  name: string
+}
+
+/** One row of `GET /api/v1/roles/` — a Django group with its permissions. */
+export interface RoleRecord {
+  id: number
+  name: string
+  permissions: PermissionEntry[]
+}
+
+/** Body of the role create/update calls. */
+export interface RoleCreateUpdateRequest {
+  name: string
+  /** Full permission set; omitted keeps the current one. */
+  permission_ids?: number[]
+}
+
+/** One row of `GET /api/v1/users/`. */
+export interface AdminUserListRow {
+  id: number
+  full_name: string
+  email: string | null
+  phone: string | null
+  phone_verified: boolean
+  username: string
+  groups: RoleSummary[]
+}
+
+/** `GET /api/v1/users/{id}/` — the list row plus name parts. */
+export interface AdminUserDetail extends AdminUserListRow {
+  first_name: string | null
+  middle_name: string | null
+  last_name: string | null
+  is_superuser: boolean
+}
+
+/** Body of `POST /api/v1/users/`; the password must be confirmed. */
+export interface AdminUserCreateRequest {
+  username: string
+  password: string
+  confirm_password: string
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  email?: string | null
+  phone?: string | null
+}
+
+/** Body of `PUT`/`PATCH /api/v1/users/{id}/`; `username` is always sent. */
+export interface AdminUserUpdateRequest {
+  username: string
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  email?: string | null
+  phone?: string | null
+}
+
+/** The minimal user shape the create/update actions answer. */
+export interface AdminUserWriteResponse {
+  id: number
+  full_name: string
+  username: string
+  first_name?: string | null
+  middle_name?: string | null
+  last_name?: string | null
+  email?: string | null
+  phone?: string | null
+}
+
+export interface AdminUserListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  /** Group (role) id. */
+  role?: number
+  /** Only rows whose e-mail is shared with another user. */
+  duplicate_email?: boolean
+  /** Only rows whose phone is shared with another user. */
+  duplicate_phone?: boolean
+}
+
+/** Body of `POST /api/v1/users/{id}/assign-role/` and `remove-role/`. */
+export interface AssignRoleRequest {
+  role_id: number
+}
+
+export type RemoveRoleRequest = AssignRoleRequest
+
+/** Body of `POST /api/v1/users/{id}/change-password/` (staff action). */
+export interface AdminChangeUserPasswordRequest {
+  password: string
+  confirm_password: string
+}
+
+/** Body of `POST /api/v1/users/{id}/change-username/` (staff action). */
+export interface AdminChangeUserUsernameRequest {
+  username: string
+}
+
+/** Body of `POST /api/v1/users/{id}/change-email/` (staff action). */
+export interface AdminChangeUserEmailRequest {
+  email: string | null
+}
+// ── End users & roles admin (issue #150) ───────────────────────
+
+// ── Shipping admin (issue #153) ─────────────────────────────────
+// BEGIN issue#153 block
+// (one delimited block for the admin shipping surface —
+// src/api/shipping.ts. Zones, methods and the per-zone/method rates
+// behind the storefront's /api/v1/shipping/options/.)
+
+/** One delivery area (`/api/v1/shipping/zones/{id}/`). */
+export interface ShippingZone {
+  id: number
+  name: string
+  code: string
+  /** Detail payload only; list rows omit it. */
+  description?: string | null
+  is_default: boolean
+  is_active: boolean
+  display_order: number
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/zones/`. */
+export interface ShippingZoneRequest {
+  name: string
+  code: string
+  description?: string
+  is_default: boolean
+  is_active: boolean
+  display_order: number
+}
+
+/** One delivery method (`/api/v1/shipping/methods/{id}/`). */
+export interface ShippingMethod {
+  id: number
+  name: string
+  code: string
+  /** Detail payload only; list rows omit it. */
+  description?: string | null
+  is_active: boolean
+  display_order: number
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/methods/`. */
+export interface ShippingMethodRequest {
+  name: string
+  code: string
+  description?: string
+  is_active: boolean
+  display_order: number
+}
+
+/**
+ * One (zone, method) charge row (`/api/v1/shipping/rates/{id}/`).
+ * The backend keeps at most one active rate per zone+method and
+ * answers `400` ("An active rate for this zone and method already
+ * exists.") when a second one is created.
+ */
+export interface ShippingRate {
+  id: number
+  zone: number
+  zone_name: string
+  method: number
+  method_name: string
+  base_charge: string | number
+  free_shipping_threshold: string | number | null
+  is_active: boolean
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/rates/`. */
+export interface ShippingRateRequest {
+  zone: number
+  method: number
+  /** BDT, `>= 0`. */
+  base_charge: number
+  /** BDT, `>= 0` when set; `null` disables the free-shipping rule. */
+  free_shipping_threshold: number | null
+  is_active: boolean
+}
+
+/**
+ * List query for the three shipping collections. The viewsets expose
+ * no `search`/`ordering`/filter backends (probe: `?ordering=` is
+ * silently ignored) — lists paginate by `page`/`page_size` only, in
+ * model order (`display_order, name` for zones/methods, `zone, method`
+ * for rates). Search/sort is done client-side in the admin store.
+ */
+export interface ShippingListParams {
+  page?: number
+  page_size?: number
+}
+// END issue#153 block
+
+// ── SEO suite (issue #155) ──────────────────────────────────────
+// BEGIN issue#155 block
+// (one delimited block for the SEO surface — src/utils/seo.ts and
+// src/utils/sitemap.ts. The payload below is the public
+// GET /api/v1/seo/sitemap-urls/ response.)
+
+/** One indexable row of `GET /api/v1/seo/sitemap-urls/`. */
+export interface SitemapUrlEntry {
+  /** Backend slug; the caller turns it into a storefront URL. */
+  slug: string
+  /** W3C datetime of the last content change. */
+  lastmod: string
+}
+
+/**
+ * `GET /api/v1/seo/sitemap-urls/` (public, no auth). Active products,
+ * categories, brands and published blog posts. `brands` currently maps
+ * to no storefront route and is skipped by `sitemapPayloadToEntries`.
+ */
+export interface SitemapUrlsResponse {
+  products: SitemapUrlEntry[]
+  categories: SitemapUrlEntry[]
+  brands: SitemapUrlEntry[]
+  blogs: SitemapUrlEntry[]
+}
+// END issue#155 block
+
+// ── Company info storefront (issue #159) ────────────────────────
+// BEGIN issue#159 block
+// (one delimited block for the storefront-facing company info —
+// src/api/companySettings.ts `getPublic`.)
+
+/**
+ * `GET /api/v1/company-settings/public/` (public, no auth). The
+ * storefront-safe subset of the company singleton: never address,
+ * contact or tax — those stay staff-only on `/api/v1/company-settings/`
+ * and the footer renders its static fallback for them.
+ */
+export interface PublicCompanySettings {
+  name: string
+  website: string
+  logo_url: string | null
+}
+// END issue#159 block
 
 // ── Categories import and bulk delete (issue #146) ─────────────
 // BEGIN issue#146 block

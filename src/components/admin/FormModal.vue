@@ -1,14 +1,20 @@
-<script setup>
-defineProps({
-  show: { type: Boolean, required: true },
-  title: { type: String, default: 'Add New' },
-  size: { type: String, default: 'md' },
-  zIndexClass: { type: String, default: 'z-50' }
+<script setup lang="ts">
+type FormModalSize = 'sm' | 'md' | 'lg' | 'xl'
+
+withDefaults(defineProps<{
+  show: boolean
+  title?: string
+  size?: FormModalSize
+  zIndexClass?: string
+}>(), {
+  title: 'Add New',
+  size: 'md',
+  zIndexClass: 'z-50'
 })
 
-defineEmits(['close', 'submit'])
+defineEmits<{ close: []; submit: [] }>()
 
-const sizeClasses = {
+const sizeClasses: Record<FormModalSize, string> = {
   sm: 'max-w-sm',
   md: 'max-w-lg',
   lg: 'max-w-2xl',

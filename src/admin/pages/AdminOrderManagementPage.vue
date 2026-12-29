@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import OrderFiltersBar from '@/components/admin/sales/OrderFiltersBar.vue'
 import type { AdminOrder } from '@/stores/admin/orderStore'
+import type { OrderListFilters } from '@/stores/admin/orderStore'
 import { useOrderStore } from '@/stores/admin/orderStore'
+import { useCustomerStore } from '@/stores/admin/customerStore'
 
 interface StageColumn {
   key: string
@@ -26,9 +29,9 @@ const columnThemes = [
 
 const router = useRouter()
 const orderStore = useOrderStore()
+const customerStore = useCustomerStore()
 
-const searchQuery = ref('')
-const channelFilter = ref('')
+const orderFilters = ref<OrderListFilters>({})
 const draggedOrderId = ref<string | null>(null)
 const updatingOrderIds = ref<Record<string, boolean>>({})
 
@@ -47,19 +50,32 @@ const stageColumns = computed<StageColumn[]>(() => {
   })
 })
 
-const availableChannels = computed(() => {
+const channelFilterOptions = computed(() => {
   const channels = new Set<string>()
   orderStore.orders.forEach(order => {
     if (order.channel) channels.add(order.channel)
   })
-  return Array.from(channels).sort((left, right) => left.localeCompare(right))
+  return Array.from(channels)
+    .sort((left, right) => left.localeCompare(right))
+    .map(channel => ({ value: channel, label: channel }))
 })
 
-const normalizedQuery = computed(() => searchQuery.value.trim().toLowerCase())
+const statusFilterOptions = computed(() =>
+  orderStore.statusOptions.map(option => ({ value: option.value, label: option.label }))
+)
+
+const customerFilterOptions = computed(() =>
+  customerStore.customers.map(customer => ({ value: customer.id, label: customer.full_name }))
+)
+
+// Structured filters round-trip to the API; the text search narrows the
+// loaded rows again so the board and the CSV export stay in sync.
+const normalizedQuery = computed(() => (orderFilters.value.search || '').trim().toLowerCase())
 
 const filteredOrders = computed(() => {
   return orderStore.orders.filter(order => {
-    if (channelFilter.value && order.channel !== channelFilter.value) return false
+    if (orderFilters.value.status && !orderStore.statusValuesMatch(order.status, orderFilters.value.status)) return false
+    if (orderFilters.value.channel && order.channel !== orderFilters.value.channel) return false
     if (!normalizedQuery.value) return true
 
     const haystack = [
@@ -75,6 +91,15 @@ const filteredOrders = computed(() => {
     return haystack.includes(normalizedQuery.value)
   })
 })
+
+async function applyOrderFilters(filters: OrderListFilters): Promise<void> {
+  orderFilters.value = filters
+  await orderStore.fetchOrders(filters)
+}
+
+function exportOrdersCsv(): void {
+  orderStore.downloadOrdersCsv(filteredOrders.value)
+}
 
 const ordersByStage = computed(() => {
   const grouped = Object.fromEntries(stageColumns.value.map(stage => [stage.key, [] as AdminOrder[]]))
@@ -141,6 +166,7 @@ function openOrderDetails(orderId: string) {
 }
 
 onMounted(async () => {
+  void customerStore.fetchCustomers({ page: 1, page_size: 100 })
   await orderStore.fetchStatusMetadata()
   await orderStore.fetchOrders()
 })
@@ -173,22 +199,17 @@ onMounted(async () => {
         </div>
       </div>
 
-      <div class="mt-4 flex flex-wrap gap-3">
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Search order, invoice, customer..."
-          class="w-full md:w-80 px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
+      <div class="mt-4">
+        <OrderFiltersBar
+          :filters="orderFilters"
+          :channel-options="channelFilterOptions"
+          :status-options="statusFilterOptions"
+          :customer-options="customerFilterOptions"
+          :result-count="filteredOrders.length"
+          :export-disabled="filteredOrders.length === 0"
+          @update="applyOrderFilters"
+          @export="exportOrdersCsv"
         />
-        <select
-          v-model="channelFilter"
-          class="w-full md:w-56 px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-        >
-          <option value="">All channels</option>
-          <option v-for="channel in availableChannels" :key="channel" :value="channel">
-            {{ channel }}
-          </option>
-        </select>
       </div>
       <p class="mt-3 text-xs text-gray-500">
         Drag a card into another column only when that transition is allowed by the backend metadata.

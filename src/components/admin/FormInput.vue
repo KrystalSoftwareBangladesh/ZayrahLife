@@ -1,16 +1,27 @@
-<script setup>
+<script setup lang="ts">
 defineOptions({ inheritAttrs: false })
 
-defineProps({
-  modelValue: { type: [String, Number], default: '' },
-  label: { type: String, default: '' },
-  type: { type: String, default: 'text' },
-  placeholder: { type: String, default: '' },
-  error: { type: String, default: '' },
-  disabled: { type: Boolean, default: false }
+withDefaults(defineProps<{
+  modelValue?: string | number
+  label?: string
+  type?: string
+  placeholder?: string
+  error?: string
+  disabled?: boolean
+}>(), {
+  modelValue: '',
+  label: '',
+  type: 'text',
+  placeholder: '',
+  error: '',
+  disabled: false
 })
 
-defineEmits(['update:modelValue'])
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
+
+const onInput = (event: Event) => {
+  emit('update:modelValue', (event.target as HTMLInputElement).value)
+}
 </script>
 
 <template>
@@ -29,7 +40,7 @@ defineEmits(['update:modelValue'])
         error ? 'border-red-300 focus:ring-red-500 focus:border-red-500' : 'border-gray-300',
         disabled ? 'bg-gray-100 cursor-not-allowed' : 'bg-white'
       ]"
-      @input="$emit('update:modelValue', $event.target.value)"
+      @input="onInput"
     />
     <p v-if="error" class="mt-1 text-sm text-red-600">{{ error }}</p>
   </div>

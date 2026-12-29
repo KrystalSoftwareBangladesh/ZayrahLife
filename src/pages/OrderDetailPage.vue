@@ -1,16 +1,21 @@
-<script setup>
+<script setup lang="ts">
 import { ref, onMounted } from 'vue'
 import { useRoute, RouterLink } from 'vue-router'
 import { useOrderStore } from '@/stores/orders'
+import type { Order } from '@/stores/orders'
 import BaseButton from '@/components/common/BaseButton.vue'
+import BaseModal from '@/components/common/BaseModal.vue'
 
 const route = useRoute()
 const orderStore = useOrderStore()
 
-const order = ref(null)
+const order = ref<Order | null>(null)
 const actionError = ref('')
+const actionNotice = ref('')
 const cancelling = ref(false)
 const downloading = ref(false)
+const buyingAgain = ref(false)
+const cancelConfirmOpen = ref(false)
 
 onMounted(() => {
   orderStore.fetchOrderById(String(route.params.id)).then((loadedOrder) => {
@@ -18,7 +23,7 @@ onMounted(() => {
   })
 })
 
-const formatDate = (dateStr) => {
+const formatDate = (dateStr: string) => {
   return new Date(dateStr).toLocaleDateString('en-US', {
     year: 'numeric',
     month: 'long',
@@ -26,7 +31,7 @@ const formatDate = (dateStr) => {
   })
 }
 
-const getStatusClass = (status) => {
+const getStatusClass = (status: string) => {
   switch (status) {
     case 'delivered':
       return 'bg-green-100 text-green-700'
@@ -50,15 +55,17 @@ const canCancel = () => order.value && order.value.status === 'pending'
 
 const cancelOrder = async () => {
   if (!order.value) return
-  if (!window.confirm('Cancel this order? This cannot be undone.')) return
 
   actionError.value = ''
+  actionNotice.value = ''
   cancelling.value = true
   const result = await orderStore.cancelOrder(order.value.id)
   cancelling.value = false
+  cancelConfirmOpen.value = false
 
   if (result.success) {
     order.value = orderStore.getOrderById(String(route.params.id)) || order.value
+    actionNotice.value = 'The order has been cancelled.'
   } else {
     actionError.value = result.error || 'Failed to cancel the order'
   }
@@ -67,12 +74,38 @@ const cancelOrder = async () => {
 const downloadInvoice = async () => {
   if (!order.value) return
   actionError.value = ''
+  actionNotice.value = ''
   downloading.value = true
   const result = await orderStore.downloadInvoice(order.value.id)
   downloading.value = false
 
-  if (!result.success) {
+  if (result.success) {
+    actionNotice.value = 'Invoice PDF downloaded.'
+  } else {
     actionError.value = result.error || 'Failed to download the invoice'
+  }
+}
+
+const buyAgain = async () => {
+  if (!order.value) return
+  actionError.value = ''
+  actionNotice.value = ''
+  buyingAgain.value = true
+  const result = await orderStore.buyAgain(order.value.id)
+  buyingAgain.value = false
+
+  const addedItems = result.added.reduce((total, line) => total + line.quantity, 0)
+  if (addedItems > 0) {
+    actionNotice.value = `Added ${addedItems} item${addedItems === 1 ? '' : 's'} to your cart.`
+  }
+  if (result.skipped.length > 0) {
+    actionError.value = `Couldn't re-add: ${result.skipped.join(', ')}.`
+    if (addedItems === 0) {
+      actionError.value += ' These items are no longer available.'
+    }
+  }
+  if (addedItems === 0 && result.skipped.length === 0) {
+    actionError.value = orderStore.error || 'Nothing in this order can be re-added.'
   }
 }
 </script>
@@ -171,6 +204,7 @@ const downloadInvoice = async () => {
       </div>
 
       <div class="mt-6">
+        <p v-if="actionNotice" class="text-sm text-green-600 mb-3">{{ actionNotice }}</p>
         <p v-if="actionError" class="text-sm text-red-600 mb-3">{{ actionError }}</p>
         <div class="flex flex-wrap gap-4">
           <RouterLink :to="{ name: 'invoice', params: { orderId: order.id } }">
@@ -179,11 +213,32 @@ const downloadInvoice = async () => {
           <BaseButton variant="outline" :loading="downloading" @click="downloadInvoice">
             Download PDF
           </BaseButton>
-          <BaseButton v-if="canCancel()" variant="danger" :loading="cancelling" @click="cancelOrder">
+          <BaseButton variant="outline" :loading="buyingAgain" @click="buyAgain">
+            Buy again
+          </BaseButton>
+          <BaseButton v-if="canCancel()" variant="danger" :loading="cancelling" @click="cancelConfirmOpen = true">
             Cancel Order
           </BaseButton>
         </div>
       </div>
+
+      <BaseModal
+        :show="cancelConfirmOpen"
+        title="Cancel Order"
+        @close="cancelConfirmOpen = false"
+      >
+        <p class="text-gray-600">
+          Cancel order {{ order.invoiceNumber || order.id }}? This cannot be undone.
+        </p>
+        <template #footer>
+          <div class="flex gap-3">
+            <BaseButton variant="danger" :loading="cancelling" @click="cancelOrder">
+              Cancel Order
+            </BaseButton>
+            <BaseButton variant="ghost" @click="cancelConfirmOpen = false">Keep Order</BaseButton>
+          </div>
+        </template>
+      </BaseModal>
     </div>
 
     <div v-else class="text-center py-16">

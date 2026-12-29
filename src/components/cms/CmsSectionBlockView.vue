@@ -141,6 +141,8 @@ const itemBody = (item: Record<string, unknown>): string =>
           :src="imageOf(item, 'image', 'photo', 'thumbnail', 'icon', 'logo')"
           :alt="itemTitle(item) || 'Item image'"
           class="w-20 h-20 rounded object-cover flex-shrink-0"
+          loading="lazy"
+          decoding="async"
         />
         <div>
           <p v-if="itemTitle(item)" class="font-semibold text-gray-900">{{ itemTitle(item) }}</p>

@@ -1,30 +1,22 @@
-<script setup>
-defineProps({
-  variant: {
-    type: String,
-    default: 'primary',
-    validator: (v) => ['primary', 'secondary', 'outline', 'ghost', 'danger'].includes(v)
-  },
-  size: {
-    type: String,
-    default: 'md',
-    validator: (v) => ['sm', 'md', 'lg'].includes(v)
-  },
-  disabled: {
-    type: Boolean,
-    default: false
-  },
-  loading: {
-    type: Boolean,
-    default: false
-  },
-  fullWidth: {
-    type: Boolean,
-    default: false
-  }
+<script setup lang="ts">
+type ButtonVariant = 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger'
+type ButtonSize = 'sm' | 'md' | 'lg'
+
+withDefaults(defineProps<{
+  variant?: ButtonVariant
+  size?: ButtonSize
+  disabled?: boolean
+  loading?: boolean
+  fullWidth?: boolean
+}>(), {
+  variant: 'primary',
+  size: 'md',
+  disabled: false,
+  loading: false,
+  fullWidth: false
 })
 
-defineEmits(['click'])
+defineEmits<{ click: [event: Event] }>()
 </script>
 
 <template>

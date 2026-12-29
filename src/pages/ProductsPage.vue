@@ -1,15 +1,27 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   useProductStore,
   parseCatalogQuery,
   serializeCatalogQuery
 } from '@/stores/products'
+import {
+  applyPageSeo,
+  resetPageSeo,
+  breadcrumbJsonLd,
+  productItemListJsonLd,
+  setJsonLd,
+  resetJsonLd
+} from '@/utils/seo'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import ProductFilterPanel from '@/components/product/ProductFilterPanel.vue'
 import ProductPagination from '@/components/product/ProductPagination.vue'
+// ── Search & discovery (issue #157) — sort + active-filter chips ─
+import SortSelect from '@/components/search/SortSelect.vue'
+import FilterChips from '@/components/search/FilterChips.vue'
+// ── End search & discovery (issue #157) ─────────────────────────
 
 const route = useRoute()
 const router = useRouter()
@@ -43,8 +55,14 @@ const applyRouteQuery = async (rawQuery) => {
 }
 
 onMounted(() => {
+  applyCatalogSeo()
   void productStore.fetchCategoryTree()
   void applyRouteQuery(route.query)
+})
+
+onBeforeUnmount(() => {
+  resetPageSeo()
+  resetJsonLd()
 })
 
 watch(() => route.query, (rawQuery) => {
@@ -68,6 +86,23 @@ const clearFilters = () => {
   })
 }
 
+// ── Search & discovery (issue #157) — sort + active-filter chips ─
+/** Category id → name for the chips (loaded tree nodes only). */
+const categoryNames = computed(() => {
+  const names = {}
+  const nodes = [
+    ...productStore.categoryRoots,
+    ...Object.values(productStore.categoryChildren).flat()
+  ]
+  for (const node of nodes) names[node.id] = node.name
+  return names
+})
+
+const setSort = (sort) => {
+  applyFilter({ sort })
+}
+// ── End search & discovery (issue #157) ─────────────────────────
+
 const goToPage = (page) => {
   applyFilter({ page })
 }
@@ -79,6 +114,38 @@ const loadChildren = (categoryId) => {
 const retry = () => {
   void productStore.refreshCatalog()
 }
+
+// ── SEO suite (issue #155) — catalog meta + JSON-LD ─────────────
+const siteOrigin = window.location.origin
+
+const absoluteUrl = (path) =>
+  path.startsWith('http') ? path : `${siteOrigin}${path.startsWith('/') ? '' : '/'}${path}`
+
+const applyCatalogSeo = () => {
+  const search = productStore.query.search.trim()
+  applyPageSeo({
+    title: search ? `Search: ${search} | ZayrahLife` : 'Products | ZayrahLife',
+    description: search
+      ? `Products matching "${search}" in the ZayrahLife catalog.`
+      : 'Browse the complete ZayrahLife collection.'
+  })
+
+  setJsonLd('breadcrumb', breadcrumbJsonLd([
+    { name: 'Home', url: absoluteUrl('/') },
+    { name: 'Products', url: absoluteUrl('/products') }
+  ]))
+
+  setJsonLd('product-list', productItemListJsonLd(products.value.map(product => ({
+    name: product.name,
+    url: absoluteUrl(`/products/${product.slug}`),
+    image: product.images.length > 0 ? absoluteUrl(product.images[0]) : null,
+    price: product.price
+  }))))
+}
+
+watch(products, applyCatalogSeo)
+watch(() => productStore.query.search, applyCatalogSeo)
+// ── End SEO suite (issue #155) ──────────────────────────────────
 </script>
 
 <template>
@@ -103,6 +170,22 @@ const retry = () => {
       </aside>
 
       <main class="flex-1">
+        <!-- ── Search & discovery (issue #157) ────────────────── -->
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+          <SortSelect :model-value="productStore.query.sort" @update:model-value="setSort" />
+          <p class="text-sm text-gray-500">
+            {{ pagination.count }} {{ pagination.count === 1 ? 'product' : 'products' }}
+          </p>
+        </div>
+        <FilterChips
+          class="mb-6"
+          :query="productStore.query"
+          :category-names="categoryNames"
+          @change="applyFilter"
+          @clear="clearFilters"
+        />
+        <!-- ── End search & discovery (issue #157) ───────────── -->
+
         <div v-if="error && !hasRows" class="text-center py-16">
           <p class="text-gray-500 mb-4">{{ error }}</p>
           <BaseButton variant="outline" @click="retry">Try Again</BaseButton>

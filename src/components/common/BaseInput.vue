@@ -1,39 +1,26 @@
-<script setup>
-defineProps({
-  modelValue: {
-    type: [String, Number],
-    default: ''
-  },
-  type: {
-    type: String,
-    default: 'text'
-  },
-  label: {
-    type: String,
-    default: ''
-  },
-  placeholder: {
-    type: String,
-    default: ''
-  },
-  error: {
-    type: String,
-    default: ''
-  },
-  required: {
-    type: Boolean,
-    default: false
-  },
-  disabled: {
-    type: Boolean,
-    default: false
-  }
+<script setup lang="ts">
+withDefaults(defineProps<{
+  modelValue?: string | number
+  type?: string
+  label?: string
+  placeholder?: string
+  error?: string
+  required?: boolean
+  disabled?: boolean
+}>(), {
+  modelValue: '',
+  type: 'text',
+  label: '',
+  placeholder: '',
+  error: '',
+  required: false,
+  disabled: false
 })
 
-const emit = defineEmits(['update:modelValue'])
+const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
-const updateValue = (event) => {
-  emit('update:modelValue', event.target.value)
+const updateValue = (event: Event) => {
+  emit('update:modelValue', (event.target as HTMLInputElement).value)
 }
 </script>
 

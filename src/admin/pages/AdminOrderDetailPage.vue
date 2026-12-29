@@ -3,6 +3,8 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
+import OrderActionsPanel from '@/components/admin/sales/OrderActionsPanel.vue'
+import OrderPrintView from '@/components/admin/sales/OrderPrintView.vue'
 import { useAccountStore } from '@/stores/admin/accountStore'
 import { useOrderStore } from '@/stores/admin/orderStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
@@ -16,6 +18,7 @@ const { can, cannot } = useAdminPermissions()
 const isDeleting = ref(false)
 const isUpdatingStatus = ref(false)
 const isSavingAccount = ref(false)
+const showPrintView = ref(false)
 const selectedPaymentMethodId = ref('')
 const selectedAccountId = ref('')
 const accountValidationMessage = ref('')
@@ -325,6 +328,8 @@ onMounted(() => {
             </div>
           </div>
 
+          <OrderActionsPanel :order="order" @print="showPrintView = true" />
+
           <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
             <h3 class="text-lg font-semibold text-gray-900 mb-4">Payment</h3>
             <div class="space-y-3">
@@ -453,6 +458,12 @@ onMounted(() => {
           </div>
         </div>
       </div>
+
+      <OrderPrintView
+        v-if="showPrintView"
+        :order="order"
+        @close="showPrintView = false"
+      />
     </template>
   </div>
 </template>

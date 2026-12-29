@@ -4,7 +4,10 @@ import { useRouter } from 'vue-router'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
+import OrderFiltersBar from '@/components/admin/sales/OrderFiltersBar.vue'
+import OrderStatusActions from '@/components/admin/sales/OrderStatusActions.vue'
 import { salesApi } from '@/api/sales'
+import type { OrderListFilters } from '@/stores/admin/orderStore'
 import { useAccountStore } from '@/stores/admin/accountStore'
 import { useOrderStore } from '@/stores/admin/orderStore'
 import { useCustomerStore } from '@/stores/admin/customerStore'
@@ -29,9 +32,7 @@ const inventoryStore = useInventoryStore()
 const activeTab = ref<'pos' | 'orders'>('pos')
 const searchQuery = ref('')
 const categoryFilter = ref('')
-const statusFilter = ref('')
-const channelFilter = ref('')
-const orderSearchQuery = ref('')
+const orderFilters = ref<OrderListFilters>({})
 
 const defaultChannelOptions = [
   { value: 'Walk-in', label: 'Walk-in', icon: '🏪' },
@@ -290,35 +291,52 @@ const handleAddCustomer = async () => {
   newCustomer.value = { first_name: '', email: '', phone: '' }
 }
 
-const statusOptions = computed(() => [
-  { value: '', label: 'All Statuses' },
-  ...orderStore.statusOptions
-])
+const statusFilterOptions = computed(() =>
+  orderStore.statusOptions.map(option => ({ value: option.value, label: option.label }))
+)
 
-const orderChannelFilterOptions = computed(() => [
-  { value: '', label: 'All Channels' },
-  ...channelOptions.value.map(c => ({ value: c.value, label: c.label }))
-])
+const orderChannelFilterOptions = computed(() =>
+  channelOptions.value.map(channel => ({ value: channel.value, label: channel.label }))
+)
 
+const customerFilterOptions = computed(() =>
+  customerStore.customers.map(customer => ({
+    value: customer.id,
+    label: customer.full_name
+  }))
+)
+
+// The four structured filters round-trip to the API (issue #152); the text
+// search narrows the loaded rows again so the table and the CSV stay in sync.
 const filteredOrders = computed(() => {
   let result = orderStore.orders
-  if (orderSearchQuery.value) {
-    const query = orderSearchQuery.value.toLowerCase()
+  const query = (orderFilters.value.search || '').toLowerCase()
+  if (query) {
     result = result.filter(o =>
       o.id.toLowerCase().includes(query) ||
       (o.invoiceNumber || '').toLowerCase().includes(query) ||
       o.customerName.toLowerCase().includes(query)
     )
   }
-  if (statusFilter.value) {
-    result = result.filter(o => orderStore.statusValuesMatch(o.status, statusFilter.value))
+  if (orderFilters.value.status) {
+    const status = orderFilters.value.status
+    result = result.filter(o => orderStore.statusValuesMatch(o.status, status))
   }
-  if (channelFilter.value) {
-    const selected = channelFilter.value.toLowerCase()
+  if (orderFilters.value.channel) {
+    const selected = orderFilters.value.channel.toLowerCase()
     result = result.filter(o => (o.channel || '').toLowerCase() === selected)
   }
   return result
 })
+
+async function applyOrderFilters(filters: OrderListFilters): Promise<void> {
+  orderFilters.value = filters
+  await orderStore.fetchOrders(filters)
+}
+
+function exportOrdersCsv(): void {
+  orderStore.downloadOrdersCsv(filteredOrders.value)
+}
 
 const handleRowClick = (orderId: string) => {
   router.push({ name: 'admin-order-detail', params: { id: orderId } })
@@ -640,41 +658,17 @@ onMounted(() => {
     </div>
 
     <div v-else class="flex-1 flex flex-col min-h-0">
-      <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4 mb-4">
-        <div class="flex flex-wrap items-center gap-4">
-          <div class="flex-1 min-w-64">
-            <input
-              v-model="orderSearchQuery"
-              type="text"
-              placeholder="Search orders..."
-              class="w-full px-4 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-            />
-          </div>
-          <div class="w-40">
-            <select
-              v-model="statusFilter"
-              class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-            >
-              <option v-for="opt in statusOptions" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </option>
-            </select>
-          </div>
-          <div class="w-40">
-            <select
-              v-model="channelFilter"
-              class="w-full px-3 py-2.5 border border-gray-300 rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-primary-500"
-            >
-              <option v-for="opt in orderChannelFilterOptions" :key="opt.value" :value="opt.value">
-                {{ opt.label }}
-              </option>
-            </select>
-          </div>
-          <div class="text-sm text-gray-500">
-            {{ filteredOrders.length }} orders
-          </div>
-        </div>
-      </div>
+      <OrderFiltersBar
+        class="mb-4"
+        :filters="orderFilters"
+        :channel-options="orderChannelFilterOptions"
+        :status-options="statusFilterOptions"
+        :customer-options="customerFilterOptions"
+        :result-count="filteredOrders.length"
+        :export-disabled="filteredOrders.length === 0"
+        @update="applyOrderFilters"
+        @export="exportOrdersCsv"
+      />
 
       <div class="flex-1 overflow-y-auto">
         <div class="bg-white rounded-lg border border-gray-200 overflow-hidden">
@@ -691,6 +685,7 @@ onMounted(() => {
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Channel</th>
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
                 <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Date</th>
+                <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Workflow</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-gray-200">
@@ -734,6 +729,9 @@ onMounted(() => {
                 </td>
                 <td class="px-4 py-3 text-sm text-gray-600">
                   {{ new Date(order.createdAt).toLocaleDateString() }}
+                </td>
+                <td class="px-4 py-3" @click.stop>
+                  <OrderStatusActions :order="order" />
                 </td>
               </tr>
             </tbody>

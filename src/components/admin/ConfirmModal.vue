@@ -1,16 +1,24 @@
-<script setup>
-defineProps({
-  show: { type: Boolean, required: true },
-  title: { type: String, default: 'Confirm Action' },
-  message: { type: String, default: 'Are you sure you want to proceed?' },
-  confirmText: { type: String, default: 'Confirm' },
-  cancelText: { type: String, default: 'Cancel' },
-  variant: { type: String, default: 'danger' }
+<script setup lang="ts">
+type ConfirmVariant = 'danger' | 'warning' | 'primary'
+
+withDefaults(defineProps<{
+  show: boolean
+  title?: string
+  message?: string
+  confirmText?: string
+  cancelText?: string
+  variant?: ConfirmVariant
+}>(), {
+  title: 'Confirm Action',
+  message: 'Are you sure you want to proceed?',
+  confirmText: 'Confirm',
+  cancelText: 'Cancel',
+  variant: 'danger'
 })
 
-defineEmits(['confirm', 'cancel'])
+defineEmits<{ confirm: []; cancel: [] }>()
 
-const variantClasses = {
+const variantClasses: Record<ConfirmVariant, string> = {
   danger: 'bg-red-600 hover:bg-red-700 focus:ring-red-500',
   warning: 'bg-yellow-600 hover:bg-yellow-700 focus:ring-yellow-500',
   primary: 'bg-primary-600 hover:bg-primary-700 focus:ring-primary-500'

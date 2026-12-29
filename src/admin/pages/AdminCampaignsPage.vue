@@ -50,7 +50,7 @@ const confirmAction = ref<{ type: 'cancel' | 'clone' | 'refresh' | 'delete'; cam
 const confirmRunning = ref(false)
 const actionError = ref('')
 
-const confirmCopy = computed(() => {
+const confirmCopy = computed((): { title: string; message: string; confirmText: string; variant: 'danger' | 'warning' | 'primary' } => {
   switch (confirmAction.value?.type) {
     case 'cancel':
       return {
@@ -111,6 +111,15 @@ const applyFilters = () => {
 const handleSearch = () => {
   if (searchTimeout.value) clearTimeout(searchTimeout.value)
   searchTimeout.value = window.setTimeout(applyFilters, 400)
+}
+
+// Shared filter-bar convention: Clear appears whenever a filter is active.
+const hasFilters = () => Boolean(searchQuery.value || phaseFilter.value)
+
+const clearFilters = () => {
+  searchQuery.value = ''
+  phaseFilter.value = ''
+  applyFilters()
 }
 
 // The phase is always the backend's own computed field — never derived here.
@@ -340,6 +349,14 @@ const runConfirm = async () => {
             </option>
           </select>
         </div>
+        <button
+          v-if="hasFilters()"
+          type="button"
+          class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
+          @click="clearFilters"
+        >
+          Clear
+        </button>
         <div class="text-sm text-gray-500 ml-auto">
           {{ campaignStore.pagination.count }} campaigns
         </div>

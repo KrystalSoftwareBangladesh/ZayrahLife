@@ -1,16 +1,25 @@
 <script setup>
 import { computed, onMounted } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRouter } from 'vue-router'
 import { useProductStore } from '@/stores/products'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
 import CampaignStrip from '@/components/campaign/CampaignStrip.vue'
 import HomeBannerStrip from '@/components/home/HomeBannerStrip.vue'
 
+const router = useRouter()
 const productStore = useProductStore()
 
 const featuredProducts = computed(() => productStore.featuredProducts)
 const categories = computed(() => productStore.categories)
+
+// Both home sections load together, so one retry refetches both.
+const retryHome = () => {
+  void productStore.fetchProducts(true)
+  void productStore.fetchCategoryTree()
+}
 
 onMounted(() => {
   // Home always shows the catalog's default first page, independent of any
@@ -55,7 +64,7 @@ onMounted(() => {
         <h2 class="text-2xl md:text-3xl font-bold text-gray-900 mb-8 text-center">
           Shop by Category
         </h2>
-        <div class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
+        <div v-if="categories.length > 0" class="grid grid-cols-2 md:grid-cols-4 gap-4 md:gap-6">
           <RouterLink
             v-for="category in categories"
             :key="category.id"
@@ -66,6 +75,13 @@ onMounted(() => {
             <h3 class="font-semibold text-gray-900 group-hover:text-primary-700">{{ category.name }}</h3>
           </RouterLink>
         </div>
+        <EmptyState
+          v-else-if="!productStore.loading"
+          class="py-8"
+          title="No categories to show yet."
+          action-label="Browse Products"
+          @action="router.push({ name: 'products' })"
+        />
       </div>
     </section>
 
@@ -79,13 +95,29 @@ onMounted(() => {
             View All
           </RouterLink>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        <ErrorState
+          v-if="productStore.error"
+          class="max-w-xl mx-auto"
+          :message="productStore.error"
+          @retry="retryHome"
+        />
+        <div v-else-if="productStore.loading && featuredProducts.length === 0" class="text-center py-8 text-gray-500">
+          Loading products…
+        </div>
+        <div v-else-if="featuredProducts.length > 0" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
           <ProductCard
             v-for="product in featuredProducts"
             :key="product.id"
             :product="product"
           />
         </div>
+        <EmptyState
+          v-else
+          title="No featured products yet."
+          description="Browse the catalog to see everything we have in store."
+          action-label="Browse Products"
+          @action="router.push({ name: 'products' })"
+        />
       </div>
     </section>
 

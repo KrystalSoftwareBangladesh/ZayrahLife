@@ -4,6 +4,12 @@ import { useRoute, useRouter } from 'vue-router'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
+import CustomerSummaryCards from '@/components/admin/customers/CustomerSummaryCards.vue'
+import CustomerCartTab from '@/components/admin/customers/CustomerCartTab.vue'
+import CustomerWishlistTab from '@/components/admin/customers/CustomerWishlistTab.vue'
+import CustomerAddressesTab from '@/components/admin/customers/CustomerAddressesTab.vue'
+import CustomerVerificationTab from '@/components/admin/customers/CustomerVerificationTab.vue'
+import CustomerAccountActions from '@/components/admin/customers/CustomerAccountActions.vue'
 import { useCustomerStore } from '@/stores/admin/customerStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
@@ -12,6 +18,17 @@ const router = useRouter()
 const customerStore = useCustomerStore()
 // Permission seam (issue #123): editing a customer profile needs change_customerprofile.
 const { can } = useAdminPermissions()
+
+type Customer360Tab = 'summary' | 'cart' | 'wishlist' | 'addresses' | 'verification'
+
+const activeTab = ref<Customer360Tab>('summary')
+const tabOptions: Array<{ key: Customer360Tab; label: string }> = [
+  { key: 'summary', label: 'Summary' },
+  { key: 'cart', label: 'Cart' },
+  { key: 'wishlist', label: 'Wishlist' },
+  { key: 'addresses', label: 'Addresses' },
+  { key: 'verification', label: 'Verification' }
+]
 
 const isEditingNotes = ref(false)
 const editedNotes = ref('')
@@ -31,18 +48,31 @@ const customerTypeOptions = [
   { value: 'WEBSITE', label: 'Website' }
 ]
 
+function loadCustomer(id: number): void {
+  customerStore.resetCustomer360()
+  customerStore.getCustomerById(id)
+  void customerStore.fetchCustomer360(id)
+}
+
 onMounted(() => {
   const id = Number(route.params.id)
   if (id) {
-    customerStore.getCustomerById(id)
+    loadCustomer(id)
   }
 })
 
 watch(() => route.params.id, (newId) => {
   if (newId) {
-    customerStore.getCustomerById(Number(newId))
+    loadCustomer(Number(newId))
   }
 })
+
+function loadMoreWishlist(): void {
+  const id = Number(route.params.id)
+  if (id) {
+    void customerStore.fetchCustomerWishlist(id, customerStore.wishlistPagination.page + 1, true)
+  }
+}
 
 const startEditNotes = () => {
   editedNotes.value = customerStore.currentCustomer?.notes || ''
@@ -255,6 +285,59 @@ const cancelEdit = () => {
               {{ customerStore.currentCustomer.notes || 'No notes added yet.' }}
             </p>
           </div>
+
+          <!-- Customer 360 tabs (issue #147) -->
+          <div>
+            <div class="flex gap-1 border-b border-gray-200 mb-4">
+              <button
+                v-for="tab in tabOptions"
+                :key="tab.key"
+                class="px-4 py-2 text-sm font-medium rounded-t-lg transition-colors"
+                :class="activeTab === tab.key
+                  ? 'bg-white border border-gray-200 border-b-white text-primary-700 -mb-px'
+                  : 'text-gray-600 hover:text-gray-900'"
+                @click="activeTab = tab.key"
+              >
+                {{ tab.label }}
+              </button>
+            </div>
+
+            <CustomerSummaryCards
+              v-if="activeTab === 'summary'"
+              :summary="customerStore.summaryView"
+              :loading="customerStore.sectionLoading.summary"
+              :error="customerStore.sectionErrors.summary"
+            />
+            <CustomerCartTab
+              v-else-if="activeTab === 'cart'"
+              :cart="customerStore.cart"
+              :loading="customerStore.sectionLoading.cart"
+              :error="customerStore.sectionErrors.cart"
+            />
+            <CustomerWishlistTab
+              v-else-if="activeTab === 'wishlist'"
+              :items="customerStore.wishlist"
+              :loading="customerStore.sectionLoading.wishlist"
+              :error="customerStore.sectionErrors.wishlist"
+              :has-next="customerStore.wishlistPagination.hasNext"
+              @load-more="loadMoreWishlist"
+            />
+            <CustomerAddressesTab
+              v-else-if="activeTab === 'addresses'"
+              :addresses="customerStore.addresses"
+              :loading="customerStore.sectionLoading.addresses"
+              :error="customerStore.sectionErrors.addresses"
+            />
+            <CustomerVerificationTab
+              v-else
+              :verification="customerStore.verification"
+              :phone-history="customerStore.phoneVerifications"
+              :verification-loading="customerStore.sectionLoading.verification"
+              :phone-history-loading="customerStore.sectionLoading['phone-history']"
+              :verification-error="customerStore.sectionErrors.verification"
+              :phone-history-error="customerStore.sectionErrors['phone-history']"
+            />
+          </div>
         </div>
 
         <div class="space-y-6">
@@ -275,6 +358,8 @@ const cancelEdit = () => {
               </div>
             </div>
           </div>
+
+          <CustomerAccountActions :customer="customerStore.currentCustomer" />
         </div>
       </div>
     </template>
