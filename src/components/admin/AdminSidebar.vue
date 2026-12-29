@@ -1,12 +1,30 @@
 <script setup lang="ts">
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 
 const route = useRoute()
 
-const menuItems = [
+interface MenuItem {
+  name: string
+  path: string
+  icon: string
+  badge?: string
+}
+
+/**
+ * Admin navigation with grouping and collapse state (issue #188/#189).
+ *
+ * `menuItems` stays ONE flat list of `{ name, path, icon, badge? }` entries
+ * so anything appended to it keeps rendering — the grouping below only
+ * *assigns* entries to collapsible sections by path prefix; entries no
+ * group claims fall into a plain trailing section without a header. Both
+ * the per-group collapse and the icon-only sidebar collapse persist in
+ * `localStorage` under `zayrah.admin.sidebar.v1`.
+ */
+const menuItems: MenuItem[] = [
   { name: 'Dashboard', path: '/admin/dashboard', icon: 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6' },
   { name: 'Billing / POS', path: '/admin/orders', icon: 'M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z' },
-  { name: 'Order Management', path: '/admin/order-management', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h2m10-11V7a2 2 0 00-2-2h-2m4 4h-4m0 0V5m0 4h-4m4 4h4m-4 0H9m0 0H5' },
+  { name: 'Order Management', path: '/admin/order-management', icon: 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h2m10-11V7a2 2 0 00-2-2h-2m4 4h-4m0 0V5m0 4h-4m4 4h-4m-4 0H9m0 0H5' },
   { name: 'Customers', path: '/admin/customers', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
   { name: 'Products', path: '/admin/products', icon: 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4' },
   { name: 'Categories', path: '/admin/categories', icon: 'M7 7h10M7 12h7m-7 5h10M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z' },
@@ -72,6 +90,101 @@ const menuItems = [
   // ── End users & roles nav cluster ─────────────────────────────
 ]
 
+/**
+ * The collapsible sections, matched against `menuItems` paths by exact
+ * path or path family (`/admin/email` claims `/admin/email/...`). Items
+ * no group claims render in a plain trailing section (sibling-added
+ * entries keep showing up there).
+ */
+const menuGroups: Array<{ key: string; label: string; paths: string[] }> = [
+  { key: 'overview', label: 'Overview', paths: ['/admin/dashboard'] },
+  { key: 'sales', label: 'Sales & Customers', paths: ['/admin/orders', '/admin/order-management', '/admin/customers'] },
+  { key: 'catalog', label: 'Catalog', paths: ['/admin/products', '/admin/categories', '/admin/attributes', '/admin/product-questions', '/admin/reviews'] },
+  { key: 'stock', label: 'Stock & Supply', paths: ['/admin/inventory', '/admin/suppliers', '/admin/purchases', '/admin/price-watch'] },
+  { key: 'marketing', label: 'Marketing', paths: ['/admin/campaigns', '/admin/email', '/admin/sms'] },
+  { key: 'content', label: 'Content', paths: ['/admin/cms', '/admin/blog', '/admin/content-security'] },
+  { key: 'insights', label: 'Insights', paths: ['/admin/reports', '/admin/analytics'] },
+  { key: 'operations', label: 'Operations', paths: ['/admin/accounts', '/admin/tasks', '/admin/shipping', '/admin/notifications'] },
+  { key: 'system', label: 'System', paths: ['/admin/settings', '/admin/request-logs', '/admin/users', '/admin/roles'] }
+]
+
+function claimsPath(family: string, path: string): boolean {
+  return path === family || path.startsWith(`${family}/`)
+}
+
+const groupedMenu = computed<Array<{ key: string; label: string; items: MenuItem[]; headerless: boolean }>>(() => {
+  const taken = new Set<string>()
+  const groups = menuGroups.map(group => ({
+    key: group.key,
+    label: group.label,
+    headerless: false,
+    items: menuItems.filter(item => {
+      const claimed = group.paths.some(family => claimsPath(family, item.path))
+      if (claimed) taken.add(item.path)
+      return claimed
+    })
+  }))
+  const ungrouped = menuItems.filter(item => !taken.has(item.path))
+  if (ungrouped.length > 0) {
+    groups.push({ key: 'other', label: '', headerless: true, items: ungrouped })
+  }
+  return groups.filter(group => group.items.length > 0)
+})
+
+// ── Persisted collapse state (issue #188/#189) ───────────────────
+
+interface SidebarState {
+  collapsed: boolean
+  collapsedGroups: Record<string, boolean>
+}
+
+const STORAGE_KEY = 'zayrah.admin.sidebar.v1'
+
+function loadSidebarState(): SidebarState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (raw) {
+      const parsed = JSON.parse(raw) as Partial<SidebarState>
+      return {
+        collapsed: parsed.collapsed === true,
+        collapsedGroups: parsed.collapsedGroups && typeof parsed.collapsedGroups === 'object'
+          ? parsed.collapsedGroups
+          : {}
+      }
+    }
+  } catch {
+    // Broken or unavailable storage falls back to the defaults below.
+  }
+  return { collapsed: false, collapsedGroups: {} }
+}
+
+const savedState = loadSidebarState()
+const sidebarCollapsed = ref(savedState.collapsed)
+const collapsedGroups = ref<Record<string, boolean>>(savedState.collapsedGroups)
+
+watch([sidebarCollapsed, collapsedGroups], () => {
+  try {
+    localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ collapsed: sidebarCollapsed.value, collapsedGroups: collapsedGroups.value })
+    )
+  } catch {
+    // Persisting is best-effort; the sidebar still works without it.
+  }
+}, { deep: true })
+
+function isGroupCollapsed(key: string): boolean {
+  return collapsedGroups.value[key] === true
+}
+
+function toggleGroup(key: string): void {
+  collapsedGroups.value = { ...collapsedGroups.value, [key]: !isGroupCollapsed(key) }
+}
+
+function toggleSidebar(): void {
+  sidebarCollapsed.value = !sidebarCollapsed.value
+}
+
 const isActive = (path: string) => {
   if (path === '/admin/dashboard') {
     return route.path === path
@@ -81,42 +194,83 @@ const isActive = (path: string) => {
 </script>
 
 <template>
-  <aside class="w-64 bg-gray-900 text-white flex flex-col">
-    <div class="p-4 border-b border-gray-800">
-      <RouterLink to="/admin/dashboard" class="flex items-center gap-3">
+  <aside
+    class="bg-gray-900 text-white flex flex-col transition-all duration-200"
+    :class="sidebarCollapsed ? 'w-20' : 'w-64'"
+  >
+    <div class="p-4 border-b border-gray-800 flex items-center gap-2">
+      <RouterLink to="/admin/dashboard" class="flex items-center gap-3 min-w-0">
         <img src="/logo.png" alt="ZayrahLife" class="h-10 w-auto brightness-200" />
-        <div>
-          <div class="font-bold text-lg">ZayrahLife</div>
+        <div v-if="!sidebarCollapsed" class="min-w-0">
+          <div class="font-bold text-lg truncate">ZayrahLife</div>
           <div class="text-xs text-gray-400">Admin Panel</div>
         </div>
       </RouterLink>
+      <button
+        type="button"
+        class="ml-auto shrink-0 p-1.5 rounded-md text-gray-400 hover:text-white hover:bg-gray-800 transition-colors"
+        :title="sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'"
+        @click="toggleSidebar"
+      >
+        <svg
+          class="w-4 h-4 transition-transform"
+          :class="sidebarCollapsed ? 'rotate-180' : ''"
+          fill="none"
+          stroke="currentColor"
+          viewBox="0 0 24 24"
+        >
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+        </svg>
+      </button>
     </div>
-    
-    <nav class="flex-1 py-4">
-      <ul class="space-y-1">
-        <li v-for="item in menuItems" :key="item.path">
-          <RouterLink
-            :to="item.path"
-            class="flex items-center gap-3 px-4 py-3 text-sm transition-colors"
-            :class="isActive(item.path) 
-              ? 'bg-primary-700 text-white border-r-4 border-gold-500' 
-              : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
+
+    <nav class="flex-1 py-4 overflow-y-auto">
+      <div v-for="group in groupedMenu" :key="group.key">
+        <button
+          v-if="!group.headerless && !sidebarCollapsed"
+          type="button"
+          class="w-full flex items-center gap-2 px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-wider text-gray-500 hover:text-gray-300 transition-colors"
+          @click="toggleGroup(group.key)"
+        >
+          <svg
+            class="w-3 h-3 transition-transform"
+            :class="isGroupCollapsed(group.key) ? '-rotate-90' : ''"
+            fill="none"
+            stroke="currentColor"
+            viewBox="0 0 24 24"
           >
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="item.icon" />
-            </svg>
-            {{ item.name }}
-            <span
-              v-if="item.badge"
-              class="ml-auto rounded-full bg-gold-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gold-300"
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7" />
+          </svg>
+          {{ group.label }}
+        </button>
+        <ul v-show="sidebarCollapsed || !isGroupCollapsed(group.key)" class="space-y-1">
+          <li v-for="item in group.items" :key="item.path">
+            <RouterLink
+              :to="item.path"
+              :title="item.name"
+              class="flex items-center gap-3 px-4 py-3 text-sm transition-colors"
+              :class="isActive(item.path)
+                ? 'bg-primary-700 text-white border-r-4 border-gold-500'
+                : 'text-gray-300 hover:bg-gray-800 hover:text-white'"
             >
-              {{ item.badge }}
-            </span>
-          </RouterLink>
-        </li>
-      </ul>
+              <svg class="w-5 h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="item.icon" />
+              </svg>
+              <template v-if="!sidebarCollapsed">
+                {{ item.name }}
+                <span
+                  v-if="item.badge"
+                  class="ml-auto rounded-full bg-gold-500/20 px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-gold-300"
+                >
+                  {{ item.badge }}
+                </span>
+              </template>
+            </RouterLink>
+          </li>
+        </ul>
+      </div>
     </nav>
-    
+
     <div class="p-4 border-t border-gray-800">
       <RouterLink
         to="/"
@@ -125,7 +279,7 @@ const isActive = (path: string) => {
         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
         </svg>
-        Back to Website
+        <span v-if="!sidebarCollapsed">Back to Website</span>
       </RouterLink>
     </div>
   </aside>

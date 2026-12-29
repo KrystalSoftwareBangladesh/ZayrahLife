@@ -1,11 +1,37 @@
 <script setup>
-import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { computed, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useAdminAuthStore } from '@/stores/admin/adminAuth'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 
+const route = useRoute()
 const router = useRouter()
 const adminAuth = useAdminAuthStore()
+
+// ── Session-expiry messaging + return (issue #188/#189) ──────────
+// AdminLayout sends the admin here with `?reason=expired` and the page
+// to return to (`?redirect=`, or the sessionStorage fallback stashed on
+// the `auth:logout` event). Keep the key in sync with AdminLayout.vue.
+const RETURN_TO_KEY = 'zayrah.admin.returnTo'
+
+const sessionExpired = computed(() => route.query.reason === 'expired')
+
+function resolveReturnTarget() {
+  const candidates = [
+    typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  ]
+  try {
+    const stored = sessionStorage.getItem(RETURN_TO_KEY)
+    sessionStorage.removeItem(RETURN_TO_KEY)
+    if (stored) candidates.push(stored)
+  } catch {
+    // Storage unavailable; the `redirect` query still carries the target.
+  }
+  for (const candidate of candidates) {
+    if (candidate.startsWith('/admin') && !candidate.startsWith('/admin/login')) return candidate
+  }
+  return { name: 'admin-dashboard' }
+}
 
 const credential = ref('')
 const password = ref('')
@@ -13,16 +39,18 @@ const error = ref('')
 const loading = ref(false)
 
 const redirectToAdminDashboard = async () => {
+  const target = resolveReturnTarget()
+  const expectedPath = typeof target === 'string' ? target : '/admin/dashboard'
   try {
-    const failure = await router.replace({ name: 'admin-dashboard' })
-    const isOnDashboard = router.currentRoute.value.name === 'admin-dashboard'
-    if (failure || !isOnDashboard) {
-      throw new Error('Navigation to admin dashboard was not completed.')
+    const failure = await router.replace(target)
+    const isOnTarget = router.currentRoute.value.fullPath === expectedPath
+    if (failure || !isOnTarget) {
+      throw new Error(`Navigation to ${expectedPath} was not completed.`)
     }
   } catch (navigationError) {
     // Fallback to hard navigation for intermittent lazy-route or runtime navigation failures.
     console.error('Admin redirect failed, using hard redirect:', navigationError)
-    window.location.assign('/admin/dashboard')
+    window.location.assign(expectedPath)
   }
 }
 
@@ -58,6 +86,9 @@ const handleLogin = async () => {
       
       <div class="bg-white rounded-lg shadow-xl p-8">
         <form @submit.prevent="handleLogin" class="space-y-6">
+          <div v-if="sessionExpired" class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-amber-700 text-sm">
+            Your session has expired. Please sign in again — you will return to the page you were on.
+          </div>
           <div v-if="error" class="p-3 bg-red-50 border border-red-200 rounded-lg text-red-600 text-sm">
             {{ error }}
           </div>

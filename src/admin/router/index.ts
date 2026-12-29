@@ -277,7 +277,9 @@ export function setupAdminGuard(router: Router) {
       }
 
       if (to.path !== '/admin/login' && !adminAuth.isAuthenticated) {
-        next({ name: 'admin-login' })
+        // Unauthenticated: remember the intended page so the login can
+        // return there (issue #188/#189; AdminLoginPage reads `redirect`).
+        next({ name: 'admin-login', query: { redirect: to.fullPath } })
         return
       }
 
