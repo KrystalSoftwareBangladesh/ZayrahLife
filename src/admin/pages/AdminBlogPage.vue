@@ -430,7 +430,11 @@ const runAction = async () => {
             <img
               :src="blogStore.post.featured_image"
               :alt="blogStore.post.featured_image_alt_text || blogStore.post.title"
-              class="h-24 rounded-lg object-cover"
+              width="96"
+              height="96"
+              loading="lazy"
+              decoding="async"
+              class="h-24 w-24 rounded-lg object-cover"
             />
             <label class="mt-1 flex items-center gap-2 text-sm text-gray-600">
               <input v-model="form.removeImage" type="checkbox" />

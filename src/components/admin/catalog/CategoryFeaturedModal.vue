@@ -99,6 +99,10 @@ const handleIconChange = async (event: Event): Promise<void> => {
               v-if="item.featured_icon"
               :src="item.featured_icon"
               :alt="`${item.name} icon`"
+              width="32"
+              height="32"
+              loading="lazy"
+              decoding="async"
               class="w-8 h-8 rounded object-cover bg-gray-100"
             />
             <span v-else class="w-8 h-8 rounded bg-gray-100"></span>
@@ -165,6 +169,10 @@ const handleIconChange = async (event: Event): Promise<void> => {
               v-if="pickedCategory.featured_icon"
               :src="pickedCategory.featured_icon"
               :alt="`${pickedCategory.name} icon`"
+              width="40"
+              height="40"
+              loading="lazy"
+              decoding="async"
               class="w-10 h-10 rounded object-cover bg-gray-100"
             />
             <button

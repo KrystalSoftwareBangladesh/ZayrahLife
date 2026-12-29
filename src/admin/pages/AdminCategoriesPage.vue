@@ -395,6 +395,10 @@ const handlePageChange = (page: number) => {
             v-if="row.featured_icon"
             :src="row.featured_icon"
             :alt="`${row.name} icon`"
+            width="24"
+            height="24"
+            loading="lazy"
+            decoding="async"
             class="w-6 h-6 rounded object-cover bg-gray-100"
           />
           <button

@@ -69,7 +69,7 @@ const downloadPdf = async () => {
       <div class="p-8 print:p-4">
         <div class="flex flex-col sm:flex-row justify-between items-start gap-4 mb-8">
           <div>
-            <img src="/logo.png" alt="ZayrahLife" class="h-16 w-auto mb-2" />
+            <img src="/logo.png" alt="ZayrahLife" width="64" height="64" loading="eager" decoding="async" class="h-16 w-auto mb-2" />
             <p class="text-gray-500">Invoice</p>
           </div>
           <div class="text-right">

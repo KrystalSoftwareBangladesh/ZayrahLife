@@ -156,10 +156,14 @@ const formatDateTime = (value: string | null | undefined) => {
         <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
           <h2 class="text-lg font-semibold text-gray-900 mb-4">Logo</h2>
           <div class="flex items-center justify-center h-32 border border-dashed border-gray-300 rounded-lg bg-gray-50 mb-4">
+            <!-- issue #179: contained preview in a fixed-height slot; the
+                 uploaded logo's ratio is unknown so the box is height-capped. -->
             <img
               v-if="settingsStore.settings?.logo_url"
               :src="settingsStore.settings.logo_url"
               alt="Company logo"
+              loading="lazy"
+              decoding="async"
               class="max-h-28 max-w-full object-contain"
             />
             <p v-else class="text-sm text-gray-400">No logo uploaded</p>

@@ -39,7 +39,15 @@ const proceedToCheckout = () => {
             class="flex gap-4 p-6 border-b last:border-b-0"
           >
             <div class="w-24 h-24 flex-shrink-0 rounded-lg overflow-hidden bg-gray-100">
-              <img :src="item.image" :alt="item.name" class="w-full h-full object-cover" />
+              <img
+                :src="item.image"
+                :alt="item.name"
+                width="96"
+                height="96"
+                loading="lazy"
+                decoding="async"
+                class="w-full h-full object-cover"
+              />
             </div>
 
             <div class="flex-1 min-w-0">
