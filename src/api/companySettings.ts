@@ -1,7 +1,8 @@
 import http from './http'
 import type {
   CompanySettings,
-  CompanySettingsRequest
+  CompanySettingsRequest,
+  PublicCompanySettings
 } from './types'
 
 function toFormData(data: object): FormData {
@@ -19,6 +20,15 @@ function toFormData(data: object): FormData {
  * emails print. Exactly one row exists; it is created empty on first access.
  */
 export const companySettingsApi = {
+  /**
+   * The storefront-safe subset (name, website, logo) — public, works
+   * signed-out (`skipAuth`), and never carries address/contact/tax.
+   * Used by the footer's company block (issue #159).
+   */
+  async getPublic(): Promise<PublicCompanySettings> {
+    return http.get<PublicCompanySettings>('/api/v1/company-settings/public/', { skipAuth: true })
+  },
+
   async get(): Promise<CompanySettings> {
     return http.get<CompanySettings>('/api/v1/company-settings/')
   },

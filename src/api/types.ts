@@ -4660,3 +4660,21 @@ export interface SitemapUrlsResponse {
   blogs: SitemapUrlEntry[]
 }
 // END issue#155 block
+
+// ── Company info storefront (issue #159) ────────────────────────
+// BEGIN issue#159 block
+// (one delimited block for the storefront-facing company info —
+// src/api/companySettings.ts `getPublic`.)
+
+/**
+ * `GET /api/v1/company-settings/public/` (public, no auth). The
+ * storefront-safe subset of the company singleton: never address,
+ * contact or tax — those stay staff-only on `/api/v1/company-settings/`
+ * and the footer renders its static fallback for them.
+ */
+export interface PublicCompanySettings {
+  name: string
+  website: string
+  logo_url: string | null
+}
+// END issue#159 block

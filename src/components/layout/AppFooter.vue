@@ -1,10 +1,13 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 // ── CMS navigation wiring (issue #110) ───────────────────────────
 import CmsNavList from '@/components/cms/CmsNavList.vue'
 import { useCmsStore } from '@/stores/cms'
 import { withShellLinks } from '@/utils/navLinks'
+// ── Company info storefront (issue #159) ─────────────────────────
+import { companySettingsApi } from '@/api/companySettings'
+import { organizationJsonLd, setJsonLd, webSiteJsonLd } from '@/utils/seo'
 
 const cmsStore = useCmsStore()
 /** CMS footer menu; empty means "keep the current static links". The blog and
@@ -15,6 +18,70 @@ onMounted(() => {
   void cmsStore.fetchNavigation('footer')
 })
 // ── End CMS navigation wiring (issue #110) ───────────────────────
+
+// ── Company info storefront (issue #159) ─────────────────────────
+//
+// Company data comes from the public `GET /api/v1/company-settings/public/`
+// (name, website, logo only — the route never exposes address, contact or
+// tax, which stay staff-only on `/api/v1/company-settings/`). When the call
+// fails the static fallback below renders, so the footer never breaks.
+//
+// Newsletter signup is PARKED with evidence, no form is rendered: the API
+// has no public join surface. Probed (2026-12-29, anonymous, read-only):
+// `/api/v1/email/subscribe/`, `/api/v1/newsletter/`,
+// `/api/v1/newsletter/subscribe/`, `/api/v1/email/contacts/`,
+// `/api/v1/subscribers/`, `/api/v1/email-subscribers/`,
+// `/api/v1/email/contacts/join/`, `/api/v1/email/newsletter/` all 404;
+// `/api/v1/email-contact-lists/` answers 401 (staff-only import). The only
+// public email surface is the *unsubscribe* flow (`/unsubscribe`). Revisit
+// when a public subscribe/join route exists.
+
+const FALLBACK_COMPANY = {
+  name: 'ZayrahLife',
+  website: '',
+  logoUrl: '/logo.png'
+}
+
+const company = ref(null)
+
+const companyName = computed(() => company.value?.name?.trim() || FALLBACK_COMPANY.name)
+const companyWebsite = computed(() => company.value?.website?.trim() || FALLBACK_COMPANY.website)
+const companyLogo = computed(() => company.value?.logo_url || FALLBACK_COMPANY.logoUrl)
+
+const absoluteUrl = (path) =>
+  path.startsWith('http') ? path : `${window.location.origin}${path.startsWith('/') ? '' : '/'}${path}`
+
+/** Organization + WebSite JSON-LD for every storefront page (issue #155). */
+const applyCompanySeo = () => {
+  setJsonLd('organization', organizationJsonLd({
+    name: companyName.value,
+    url: companyWebsite.value || window.location.origin,
+    logoUrl: absoluteUrl(companyLogo.value)
+  }))
+  setJsonLd('website', webSiteJsonLd({
+    name: companyName.value,
+    url: window.location.origin,
+    searchUrlTemplate: `${window.location.origin}/products?search={search_term_string}`
+  }))
+}
+
+onMounted(() => {
+  void companySettingsApi
+    .getPublic()
+    .then(settings => {
+      company.value = settings
+    })
+    .catch(() => {
+      // Static fallback stays; the JSON-LD below still renders.
+    })
+    .finally(applyCompanySeo)
+})
+
+onBeforeUnmount(() => {
+  setJsonLd('organization', null)
+  setJsonLd('website', null)
+})
+// ── End company info storefront (issue #159) ─────────────────────
 </script>
 
 <template>
@@ -22,10 +89,24 @@ onMounted(() => {
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div class="grid grid-cols-1 md:grid-cols-4 gap-8">
         <div class="col-span-1 md:col-span-2">
-          <img src="/logo.png" alt="ZayrahLife" class="h-16 w-auto mb-4" />
+          <!-- Company data from the public company settings (issue #159);
+               the static fallback renders until it loads or on failure. -->
+          <img :src="companyLogo" :alt="companyName" class="h-16 w-auto mb-4" />
+          <p class="text-gold-400 font-semibold mb-2">{{ companyName }}</p>
           <p class="text-primary-300 mb-4 max-w-md">
             Your one-stop destination for quality products. We bring you the best selection at competitive prices.
           </p>
+          <a
+            v-if="companyWebsite"
+            :href="companyWebsite"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-primary-300 hover:text-gold-400 transition-colors break-all"
+          >
+            {{ companyWebsite.replace(/^https?:\/\//, '') }}
+          </a>
+          <!-- Address and contact links are not part of the public payload
+               (see the probe notes above) and stay on the static fallback. -->
         </div>
         
         <div>
@@ -77,7 +158,7 @@ onMounted(() => {
       </div>
       
       <div class="border-t border-primary-800 mt-8 pt-8 text-center text-primary-400">
-        <p>&copy; {{ new Date().getFullYear() }} ZayrahLife. All rights reserved.</p>
+        <p>&copy; {{ new Date().getFullYear() }} {{ companyName }}. All rights reserved.</p>
       </div>
     </div>
   </footer>
