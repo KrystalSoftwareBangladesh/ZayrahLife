@@ -8,6 +8,7 @@ import MessageTemplateFormModal, { type MessageTemplatePayload } from '@/compone
 import MessageTemplatePreviewModal from '@/components/marketing/MessageTemplatePreviewModal.vue'
 import { useSmsTemplateStore } from '@/stores/admin/smsTemplateStore'
 import type { SmsTemplate, SmsTemplatePreview } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const templateStore = useSmsTemplateStore()
@@ -172,9 +173,11 @@ const runDelete = async () => {
       </button>
     </div>
 
-    <div v-if="templateStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || templateStore.error }}
-    </div>
+    <ErrorState
+      v-if="templateStore.error || actionError"
+      :message="actionError || templateStore.error || ''"
+      @retry="templateStore.fetchTemplates()"
+    />
 
     <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
       <div class="flex flex-wrap items-end gap-4">

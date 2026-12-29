@@ -13,6 +13,7 @@ import {
 } from '@/components/marketing/marketingLabels'
 import { useEmailLogStore } from '@/stores/admin/emailLogStore'
 import type { EmailType, MessageLogStatus, MessageSummaryPeriod } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const logStore = useEmailLogStore()
@@ -138,9 +139,11 @@ const runTestSend = async (address: string) => {
       </button>
     </div>
 
-    <div v-if="logStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || logStore.error }}
-    </div>
+    <ErrorState
+      v-if="logStore.error || actionError"
+      :message="actionError || logStore.error || ''"
+      @retry="logStore.fetchLogs()"
+    />
     <div v-if="notice" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
       {{ notice }}
     </div>

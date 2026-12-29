@@ -2,6 +2,7 @@
 import { onMounted } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import { useAdminCmsRedirectStore } from '@/stores/admin/cmsRedirectStore'
+import ErrorState from '@/components/common/ErrorState.vue'
 
 /** Read-only redirect table — the CMS redirect API exposes no write routes. */
 const redirectStore = useAdminCmsRedirectStore()
@@ -39,9 +40,11 @@ const formatDateTime = (value: string | null) =>
       </p>
     </div>
 
-    <div v-if="redirectStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ redirectStore.error }}
-    </div>
+    <ErrorState
+      v-if="redirectStore.error"
+      :message="redirectStore.error"
+      @retry="redirectStore.fetchRedirects()"
+    />
 
     <DataTable :columns="columns" :data="redirectStore.redirects" :loading="redirectStore.loading">
       <template #old_path="{ row }">

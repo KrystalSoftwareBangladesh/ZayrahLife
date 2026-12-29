@@ -8,6 +8,7 @@ import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import CmsNavigationItemsModal from '@/components/cms/CmsNavigationItemsModal.vue'
 import { useAdminCmsNavigationStore } from '@/stores/admin/cmsNavigationStore'
 import type { CmsNavigationMenu, CmsNavigationMenuRequest } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 // Permission seam (issue #170): every CMS navigation op needs manage_cms_navigation.
@@ -116,9 +117,11 @@ const runDelete = async () => {
       </button>
     </div>
 
-    <div v-if="navStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || navStore.error }}
-    </div>
+    <ErrorState
+      v-if="navStore.error || actionError"
+      :message="actionError || navStore.error || ''"
+      @retry="navStore.fetchMenus()"
+    />
 
     <DataTable :columns="columns" :data="navStore.menus" :loading="navStore.loading">
       <template #name="{ row }">

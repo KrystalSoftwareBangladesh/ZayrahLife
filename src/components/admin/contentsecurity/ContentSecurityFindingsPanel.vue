@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorState from '@/components/common/ErrorState.vue'
 import { onMounted, ref } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -104,9 +105,11 @@ onMounted(() => {
 
 <template>
   <div class="space-y-4">
-    <div v-if="findingStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ findingStore.error }}
-    </div>
+    <ErrorState
+      v-if="findingStore.error"
+      :message="findingStore.error"
+      @retry="findingStore.fetchFindings()"
+    />
 
     <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
       <div class="flex flex-wrap items-end gap-4">

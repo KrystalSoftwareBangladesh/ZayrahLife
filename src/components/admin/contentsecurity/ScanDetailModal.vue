@@ -13,6 +13,7 @@ import {
 import { CONTENT_SECURITY_PERMISSIONS } from './permissions'
 import { useAdminPermissions } from '@/composables/useAdminPermissions'
 import type { ContentScanDetail } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 
 /**
  * One scan result: the scanned target, its risk summary and the findings
@@ -63,9 +64,11 @@ const findingColumns = [
 
           <div class="p-4 max-h-[70vh] overflow-y-auto space-y-4">
             <div v-if="loading" class="py-8 text-center text-gray-500">Loading...</div>
-            <div v-else-if="error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-              {{ error }}
-            </div>
+            <ErrorState
+              v-else-if="error"
+              :message="error"
+              :retryable="false"
+            />
 
             <template v-else-if="scan">
               <div class="grid grid-cols-2 md:grid-cols-4 gap-4">

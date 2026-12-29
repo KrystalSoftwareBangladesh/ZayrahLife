@@ -8,6 +8,7 @@ import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminBlogTagStore } from '@/stores/admin/blogTagStore'
 import type { BlogTagListItem } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const tagStore = useAdminBlogTagStore()
@@ -172,15 +173,19 @@ const runAction = async () => {
       </div>
     </div>
 
-    <div v-if="tagStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ tagStore.error }}
-    </div>
+    <ErrorState
+      v-if="tagStore.error"
+      :message="tagStore.error"
+      @retry="tagStore.fetchTags()"
+    />
     <div v-if="tagStore.message" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
       {{ tagStore.message }}
     </div>
-    <div v-if="actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError }}
-    </div>
+    <ErrorState
+      v-if="actionError"
+      :message="actionError"
+      :retryable="false"
+    />
 
     <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
       <div class="flex flex-wrap items-end gap-4">

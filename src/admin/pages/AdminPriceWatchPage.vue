@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorState from '@/components/common/ErrorState.vue'
 import { onMounted, ref, watch } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
@@ -336,9 +337,11 @@ onMounted(() => {
 
     <!-- ── Competitors ─────────────────────────────────────────── -->
     <template v-if="activeTab === 'competitors'">
-      <div v-if="store.competitorsError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-        {{ store.competitorsError }}
-      </div>
+      <ErrorState
+        v-if="store.competitorsError"
+        :message="store.competitorsError"
+        @retry="store.fetchCompetitors()"
+      />
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
         <div class="flex flex-wrap items-end gap-4">
@@ -470,9 +473,11 @@ onMounted(() => {
 
     <!-- ── Product links ───────────────────────────────────────── -->
     <template v-else-if="activeTab === 'links'">
-      <div v-if="store.linksError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-        {{ store.linksError }}
-      </div>
+      <ErrorState
+        v-if="store.linksError"
+        :message="store.linksError"
+        @retry="store.fetchLinks()"
+      />
       <div v-if="refreshNotice" class="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700">
         {{ refreshNotice }}
       </div>
@@ -633,9 +638,11 @@ onMounted(() => {
 
     <!-- ── Price comparison ────────────────────────────────────── -->
     <template v-else>
-      <div v-if="insightStore.comparisonError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-        {{ insightStore.comparisonError }}
-      </div>
+      <ErrorState
+        v-if="insightStore.comparisonError"
+        :message="insightStore.comparisonError"
+        :retryable="false"
+      />
 
       <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
         <div class="flex flex-wrap items-end gap-4">

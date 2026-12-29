@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import ErrorState from '@/components/common/ErrorState.vue'
 import { computed, onMounted, ref, watch } from 'vue'
 import DataTable from '@/components/admin/DataTable.vue'
 import FormInput from '@/components/admin/FormInput.vue'
@@ -249,12 +250,16 @@ onMounted(() => {
     </div>
 
     <!-- Stored scan results -->
-    <div v-if="scanStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ scanStore.error }}
-    </div>
-    <div v-if="actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError }}
-    </div>
+    <ErrorState
+      v-if="scanStore.error"
+      :message="scanStore.error"
+      @retry="scanStore.fetchScans()"
+    />
+    <ErrorState
+      v-if="actionError"
+      :message="actionError"
+      :retryable="false"
+    />
 
     <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
       <div class="flex flex-wrap items-end gap-4">

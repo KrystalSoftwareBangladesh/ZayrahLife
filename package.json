@@ -13,9 +13,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "lint": "eslint src tests --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --max-warnings 0",
-    "lint:fix": "eslint src tests --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --fix",
-    "type-check": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
+    "test:e2e": "playwright test",
+    "lint": "eslint src tests e2e playwright.config.ts --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --max-warnings 0",
+    "lint:fix": "eslint src tests e2e playwright.config.ts --ext .vue,.js,.jsx,.ts,.tsx,.cjs,.mjs --fix",
+    "type-check": "vue-tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.e2e.json"
   },
   "dependencies": {
     "@eslint/js": "^9.39.2",
@@ -32,6 +33,7 @@
     "vue-tsc": "^3.2.4"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@vitejs/plugin-vue": "^5.0.4",
     "@vue/test-utils": "^2.6.0",
     "autoprefixer": "^10.4.19",

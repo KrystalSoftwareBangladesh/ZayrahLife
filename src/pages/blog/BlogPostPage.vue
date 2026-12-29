@@ -1,16 +1,17 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
-import { useRoute, RouterLink } from 'vue-router'
+import { useRoute, useRouter, RouterLink } from 'vue-router'
 import { useBlogStore } from '@/stores/blog'
 import { formatDate } from '@/utils/format'
 import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import { htmlToPlainText } from '@/utils/richText'
-import BaseButton from '@/components/common/BaseButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import ErrorState from '@/components/common/ErrorState.vue'
 import BlogPostCard from '@/components/blog/BlogPostCard.vue'
 import BlogSidebar from '@/components/blog/BlogSidebar.vue'
 
 const route = useRoute()
+const router = useRouter()
 const blogStore = useBlogStore()
 
 function slugParam(value: unknown): string {
@@ -79,25 +80,13 @@ onBeforeUnmount(resetPageSeo)
     <div class="flex flex-col lg:flex-row gap-8">
       <main class="flex-1 min-w-0">
         <!-- Unknown, unpublished or deleted slug. -->
-        <div v-if="blogStore.notFound" class="text-center py-16">
-          <div class="mx-auto flex items-center justify-center h-12 w-12 rounded-full bg-gray-100 mb-4">
-            <svg class="h-6 w-6 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2"
-                d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          </div>
-          <h1 class="text-2xl font-bold text-gray-900 mb-2">Post Not Found</h1>
-          <p class="text-gray-500 mb-6">
-            This blog post does not exist or is not published.
-          </p>
-          <RouterLink :to="{ name: 'blog' }">
-            <BaseButton variant="outline">Back to the Blog</BaseButton>
-          </RouterLink>
-        </div>
+        <EmptyState
+          v-if="blogStore.notFound"
+          title="Post Not Found"
+          description="This blog post does not exist or is not published."
+          action-label="Back to the Blog"
+          @action="router.push({ name: 'blog' })"
+        />
 
         <div v-else-if="blogStore.detailLoading" class="text-center py-16">
           <p class="text-gray-500">Loading post…</p>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatApiError } from '@/utils/apiErrors'
+import { formatApiError, OFFLINE_ERROR_MESSAGE } from '@/utils/apiErrors'
 import { apiError } from '../helpers'
 
 describe('formatApiError', () => {
@@ -60,5 +60,35 @@ describe('formatApiError', () => {
     expect(formatApiError(null, 'fallback')).toBe('fallback')
     expect(formatApiError(undefined, 'fallback')).toBe('fallback')
     expect(formatApiError('a string', 'fallback')).toBe('fallback')
+  })
+})
+
+describe('formatApiError offline handling (issue #182)', () => {
+  it('recognises fetch/network failures as offline', () => {
+    expect(formatApiError(new TypeError('Failed to fetch'), 'fallback')).toBe(OFFLINE_ERROR_MESSAGE)
+    expect(formatApiError(new Error('NetworkError when attempting to fetch resource.'), 'fallback'))
+      .toBe(OFFLINE_ERROR_MESSAGE)
+    expect(formatApiError(new Error('fetch failed'), 'fallback')).toBe(OFFLINE_ERROR_MESSAGE)
+    expect(formatApiError(new Error('Load failed'), 'fallback')).toBe(OFFLINE_ERROR_MESSAGE)
+  })
+
+  it('reports offline for payload-less errors while the browser is disconnected', () => {
+    const descriptor = Object.getOwnPropertyDescriptor(navigator, 'onLine')
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
+    try {
+      expect(formatApiError(new Error('boom'), 'fallback')).toBe(OFFLINE_ERROR_MESSAGE)
+      expect(formatApiError(null, 'fallback')).toBe(OFFLINE_ERROR_MESSAGE)
+      // A real backend payload still wins over the offline heuristic.
+      expect(formatApiError(apiError('x', { detail: 'Product not found' }), 'fallback'))
+        .toBe('Product not found')
+    } finally {
+      if (descriptor) Object.defineProperty(navigator, 'onLine', descriptor)
+      else Object.defineProperty(navigator, 'onLine', { value: true, configurable: true })
+    }
+  })
+
+  it('keeps normal errors unchanged while online', () => {
+    expect(formatApiError(new Error('plain failure'), 'fallback')).toBe('plain failure')
+    expect(formatApiError(null, 'fallback')).toBe('fallback')
   })
 })

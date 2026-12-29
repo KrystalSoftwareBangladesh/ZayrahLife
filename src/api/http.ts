@@ -103,7 +103,7 @@ class HttpClient {
     // boundary); JSON calls keep the default header.
     const headers: Record<string, string> = {
       ...(restConfig.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...customHeaders as Record<string, string>
+      ...customHeaders
     }
 
     if (!skipAuth) {
@@ -147,6 +147,9 @@ class HttpClient {
     }
 
     if (response.status === 204) {
+      // Documented contract (docs/api/endpoints.md): "a 204 No Content
+      // resolves to {}". The empty object stands in for the absent body —
+      // the one deliberate assertion in the client, kept in one place.
       return {} as T
     }
 

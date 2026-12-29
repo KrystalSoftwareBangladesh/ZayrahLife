@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 import { productsApi, productVariantsApi } from '@/api/products'
+import { isApiError, isRecord } from '@/utils/apiErrors'
 import type {
   ApiError,
   CatalogProductListParams,
@@ -148,23 +149,26 @@ export function mergeBulkReports(reports: ProductBulkPreviewReport[]): ProductBu
 /**
  * Pulls the `blocked` rows out of a refused bulk-set-discount error
  * (400 `blocked: [{id, name, reason, message}]`), so an apply failure is
- * still readable.
+ * still readable. Every layer of the untrusted payload is narrowed
+ * structurally — no assertions.
  */
 export function blockedFromError(err: unknown): ProductBulkBlockedRow[] {
-  const data = (err as ApiError)?.data as Record<string, unknown> | undefined
-  const errors = data?.errors as Record<string, unknown> | undefined
-  const raw = (data?.blocked ?? errors?.blocked) as unknown
-  if (!Array.isArray(raw)) return []
+  const data = isApiError(err) ? err.data : null
+  const source = isRecord(data)
+    ? (data.blocked ?? (isRecord(data.errors) ? data.errors.blocked : undefined))
+    : null
+  if (!Array.isArray(source)) return []
 
   const rows: ProductBulkBlockedRow[] = []
-  for (const item of raw) {
-    const row = item as Partial<ProductBulkBlockedRow>
-    if (typeof row?.id === 'number' && typeof row?.name === 'string') {
+  for (const item of source) {
+    if (!isRecord(item)) continue
+    const { id, name, reason, message } = item
+    if (typeof id === 'number' && typeof name === 'string') {
       rows.push({
-        id: row.id,
-        name: row.name,
-        reason: typeof row.reason === 'string' ? row.reason : '',
-        message: typeof row.message === 'string' ? row.message : ''
+        id,
+        name,
+        reason: typeof reason === 'string' ? reason : '',
+        message: typeof message === 'string' ? message : ''
       })
     }
   }

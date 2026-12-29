@@ -192,11 +192,23 @@ export function toBuyAgainLines(items: OrderItem[]): { lines: BuyAgainLine[]; sk
   return { lines: [...byProduct.values()], skipped }
 }
 
+/**
+ * The flat (older/admin-sale) totals some order payloads carry. Both order
+ * shapes satisfy it structurally, so no cast is needed to read them.
+ */
+interface FlatOrderTotals {
+  subtotal_amount?: string | number
+  shipping_amount?: string | number
+  tax_amount?: string | number
+  discount_amount?: string | number
+  total_amount?: string | number
+}
+
 function mapTotals(
   pricing: OrderPricingResponse | null | undefined,
   detail: OrderDetailResponse | OrderSummaryResponse
 ): { subtotal: number; shipping: number; tax: number; discount: number; total: number } {
-  const full = detail as OrderDetailResponse
+  const full: FlatOrderTotals = detail
   return {
     subtotal: toNumber(pricing?.subtotal ?? full.subtotal_amount),
     shipping: toNumber(pricing?.shipping_charge ?? full.shipping_amount),

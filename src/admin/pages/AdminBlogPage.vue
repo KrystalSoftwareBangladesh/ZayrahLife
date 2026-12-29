@@ -9,6 +9,7 @@ import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminBlogStore } from '@/stores/admin/blogStore'
 import { categoriesApi } from '@/api/categories'
 import type { BlogPostListItem, BlogPostWriteRequest, Category } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const blogStore = useAdminBlogStore()
@@ -254,12 +255,16 @@ const runAction = async () => {
       </button>
     </div>
 
-    <div v-if="blogStore.error" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ blogStore.error }}
-    </div>
-    <div v-if="actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError }}
-    </div>
+    <ErrorState
+      v-if="blogStore.error"
+      :message="blogStore.error"
+      @retry="blogStore.fetchPosts()"
+    />
+    <ErrorState
+      v-if="actionError"
+      :message="actionError"
+      :retryable="false"
+    />
 
     <div class="bg-white rounded-lg shadow-sm border border-gray-200 p-4">
       <div class="flex flex-wrap items-end gap-4">

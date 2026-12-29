@@ -6,6 +6,7 @@ import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import CmsMediaUploadModal, { type CmsMediaSubmitPayload } from '@/components/cms/CmsMediaUploadModal.vue'
 import { formatFileSize, useAdminCmsMediaStore } from '@/stores/admin/cmsMediaStore'
 import type { CmsDocumentListRow, CmsImageListRow } from '@/api/types'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const mediaStore = useAdminCmsMediaStore()
@@ -160,9 +161,11 @@ const runDelete = async () => {
       </button>
     </div>
 
-    <div v-if="mediaStore.error || actionError" class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600">
-      {{ actionError || mediaStore.error }}
-    </div>
+    <ErrorState
+      v-if="mediaStore.error || actionError"
+      :message="actionError || mediaStore.error || ''"
+      @retry="mediaStore.fetchImages()"
+    />
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
       <StatCard title="Images" :value="mediaStore.pagination.images.count" icon="file" color="primary" />
