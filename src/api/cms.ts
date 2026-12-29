@@ -1,6 +1,7 @@
 import http from './http'
 import type {
   CmsAuditLogEntry,
+  CmsAuditLogListParams,
   CmsDocument,
   CmsDocumentCreateRequest,
   CmsDocumentListRow,
@@ -475,11 +476,19 @@ export const cmsRedirectsApi = {
 // ── Audit log ────────────────────────────────────────────────────
 
 export const cmsAuditApi = {
-  async list(params: CmsPagedListParams = {}): Promise<CmsAuditLogEntry[]> {
+  /**
+   * `GET /api/v1/cms/audit-logs/` (issue #176) — merged CMS activity,
+   * newest first. Server filters: `start_date`/`end_date` (ISO 8601; a
+   * missing window defaults to the last 90 days, capped at 365), `action`
+   * (exact Wagtail log action) and `content_type` (one of the
+   * `CMS_AUDIT_CONTENT_TYPES` keys). Paginated via the standard envelope;
+   * a bare array (tolerated) is normalised to one.
+   */
+  async list(params: CmsAuditLogListParams = {}): Promise<PaginatedResponse<CmsAuditLogEntry>> {
     const payload = await http.get<CmsAuditLogEntry[] | PaginatedResponse<CmsAuditLogEntry>>(
       `/api/v1/cms/audit-logs/${buildQuery(params)}`
     )
-    return rowsOf(payload)
+    return envelopeOf(payload)
   }
 }
 

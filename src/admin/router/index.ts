@@ -260,6 +260,16 @@ const adminRoutes = [
         path: 'banners',
         name: 'admin-banners',
         component: () => import('@/admin/pages/AdminBannersPage.vue')
+      },
+      {
+        path: 'cms/audit',
+        name: 'admin-cms-audit',
+        component: () => import('@/admin/pages/AdminCmsAuditPage.vue')
+      },
+      {
+        path: 'image-health',
+        name: 'admin-image-health',
+        component: () => import('@/admin/pages/AdminImageHealthPage.vue')
       }
       // ── End banners & admin governance cluster ──────────────────────
     ]
