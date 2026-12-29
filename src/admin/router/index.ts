@@ -101,7 +101,18 @@ const adminRoutes = [
         path: 'tasks',
         name: 'admin-tasks',
         component: () => import('@/admin/pages/AdminTasksPage.vue')
+      },
+      // ── CMS admin (issues #112, #115) ────────────────────────
+      {
+        path: 'cms',
+        redirect: '/admin/cms/pages'
+      },
+      {
+        path: 'cms/pages',
+        name: 'admin-cms-pages',
+        component: () => import('@/admin/pages/AdminCmsPagesPage.vue')
       }
+      // ── End CMS admin (issues #112, #115) ────────────────────
     ]
   }
 ]

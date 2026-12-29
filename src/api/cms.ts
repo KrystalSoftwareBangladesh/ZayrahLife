@@ -216,10 +216,19 @@ export const cmsPublicApi = {
 
 // ── Staff pages ──────────────────────────────────────────────────
 
+/** Bare array or envelope, normalized for callers that page through rows. */
+function envelopeOf<T>(payload: T[] | PaginatedResponse<T>): PaginatedResponse<T> {
+  if (Array.isArray(payload)) return { count: payload.length, results: payload, next: null, previous: null }
+  return payload
+}
+
 export const cmsPagesApi = {
   /** `GET /api/v1/cms/pages/` — drafts included; `search` is the only filter the API takes. */
-  async list(params: CmsStaffPageListParams = {}): Promise<PaginatedResponse<CmsPageDetail>> {
-    return http.get<PaginatedResponse<CmsPageDetail>>(`/api/v1/cms/pages/${buildQuery(params)}`)
+  async list(params: CmsStaffPageListParams = {}): Promise<PaginatedResponse<CmsPageListRow>> {
+    const payload = await http.get<CmsPageListRow[] | PaginatedResponse<CmsPageListRow>>(
+      `/api/v1/cms/pages/${buildQuery(params)}`
+    )
+    return envelopeOf(payload)
   },
 
   /** The composition lives on the detail — `GET /pages/{id}/sections/` does not exist. */
