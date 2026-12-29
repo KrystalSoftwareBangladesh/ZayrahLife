@@ -35,7 +35,9 @@ const hasLink = computed(() => Boolean(props.banner.cta_url && props.banner.cta_
         :src="banner.image"
         :alt="altText"
         class="absolute inset-0 w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-        loading="lazy"
+        :loading="hero ? 'eager' : 'lazy'"
+        :fetchpriority="hero ? 'high' : undefined"
+        :decoding="hero ? undefined : 'async'"
       />
     </picture>
     <div class="absolute inset-0 bg-gradient-to-t from-primary-900/80 via-primary-900/20 to-transparent"></div>

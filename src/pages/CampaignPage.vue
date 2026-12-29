@@ -4,6 +4,8 @@ import { RouterLink, useRoute } from 'vue-router'
 import { useCampaignsStore } from '@/stores/campaigns'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
 import CampaignBannerStrip from '@/components/campaign/CampaignBannerStrip.vue'
 
 const route = useRoute()
@@ -196,19 +198,21 @@ onUnmounted(() => {
             />
           </div>
 
-          <div v-else class="py-16 text-center text-gray-500">
-            No products are available in this campaign right now.
-          </div>
+          <EmptyState
+            v-else
+            title="No products are available in this campaign right now."
+          />
         </div>
       </section>
     </div>
 
     <div v-else-if="campaignsStore.error" class="py-24">
-      <div class="max-w-xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-        <div class="p-4 bg-red-50 border border-red-200 rounded-lg text-red-600 mb-6">
-          {{ campaignsStore.error }}
-        </div>
-        <BaseButton size="lg" @click="load">Try Again</BaseButton>
+      <div class="max-w-xl mx-auto px-4 sm:px-6 lg:px-8">
+        <ErrorState
+          :message="campaignsStore.error"
+          retry-label="Try Again"
+          @retry="load"
+        />
       </div>
     </div>
   </div>

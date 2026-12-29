@@ -53,7 +53,7 @@ const confirmAction = ref<CmsConfirmAction | null>(null)
 const confirmRunning = ref(false)
 const actionError = ref('')
 
-const confirmCopy = computed(() => {
+const confirmCopy = computed((): { title: string; message: string; confirmText: string; variant: 'danger' | 'warning' | 'primary' } => {
   const action = confirmAction.value
   switch (action?.type) {
     case 'publish':

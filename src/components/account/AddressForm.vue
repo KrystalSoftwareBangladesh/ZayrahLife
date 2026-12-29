@@ -1,40 +1,49 @@
-<script setup>
+<script setup lang="ts">
 import { ref, computed, watch, onMounted } from 'vue'
 import { useAddressStore } from '@/stores/addresses'
 import BaseButton from '@/components/common/BaseButton.vue'
 import BaseInput from '@/components/common/BaseInput.vue'
+import type { CustomerAddress, CustomerAddressCreateRequest } from '@/api/types'
 
-const props = defineProps({
+interface AddressFormState {
+  addressType: string
+  firstName: string
+  lastName: string
+  phone: string
+  address1: string
+  address2: string
+  city: string
+  state: string
+  postcode: string
+  country: string
+  shippingZone: number | null
+}
+
+const props = withDefaults(defineProps<{
   /** Existing address to edit; null for a new address. */
-  address: {
-    type: Object,
-    default: null
-  },
-  addressType: {
-    type: String,
-    default: 'SHIPPING'
-  },
+  address?: CustomerAddress | null
+  addressType?: string
   /** Show the address-type select (profile); checkout fixes the type. */
-  allowTypeChange: {
-    type: Boolean,
-    default: false
-  },
-  saving: {
-    type: Boolean,
-    default: false
-  },
-  error: {
-    type: String,
-    default: ''
-  }
+  allowTypeChange?: boolean
+  saving?: boolean
+  error?: string
+}>(), {
+  address: null,
+  addressType: 'SHIPPING',
+  allowTypeChange: false,
+  saving: false,
+  error: ''
 })
 
-const emit = defineEmits(['submit', 'cancel'])
+const emit = defineEmits<{
+  submit: [payload: CustomerAddressCreateRequest]
+  cancel: []
+}>()
 
 const addressStore = useAddressStore()
-const errors = ref({})
+const errors = ref<Record<string, string>>({})
 
-const form = ref({
+const form = ref<AddressFormState>({
   addressType: props.addressType,
   firstName: '',
   lastName: '',
@@ -75,7 +84,7 @@ onMounted(() => {
 })
 
 const validate = () => {
-  const next = {}
+  const next: Record<string, string> = {}
   const f = form.value
 
   if (!f.firstName.trim()) next.firstName = 'Required'

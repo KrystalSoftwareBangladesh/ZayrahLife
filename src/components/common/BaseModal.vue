@@ -1,21 +1,17 @@
-<script setup>
-defineProps({
-  show: {
-    type: Boolean,
-    default: false
-  },
-  title: {
-    type: String,
-    default: ''
-  },
-  size: {
-    type: String,
-    default: 'md',
-    validator: (v) => ['sm', 'md', 'lg', 'xl'].includes(v)
-  }
+<script setup lang="ts">
+type ModalSize = 'sm' | 'md' | 'lg' | 'xl'
+
+withDefaults(defineProps<{
+  show?: boolean
+  title?: string
+  size?: ModalSize
+}>(), {
+  show: false,
+  title: '',
+  size: 'md'
 })
 
-const emit = defineEmits(['close'])
+const emit = defineEmits<{ close: [] }>()
 
 const close = () => {
   emit('close')

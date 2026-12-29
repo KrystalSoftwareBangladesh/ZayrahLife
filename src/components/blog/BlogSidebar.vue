@@ -72,6 +72,8 @@ function postDate(value: string | null, fallback: string): string {
               :src="item.featured_image"
               :alt="item.featured_image_alt_text || item.title"
               class="w-14 h-14 rounded-lg object-cover bg-gray-100 flex-shrink-0"
+              loading="lazy"
+              decoding="async"
             />
             <div>
               <p class="text-sm font-medium text-gray-900 group-hover:text-primary-700 line-clamp-2">

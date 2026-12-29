@@ -1,7 +1,7 @@
-<script setup>
+<script setup lang="ts">
 import { computed } from 'vue'
 
-const colorClasses = {
+const colorClasses: Record<string, string> = {
   primary: 'bg-primary-100 text-primary-700',
   green: 'bg-green-100 text-green-700',
   blue: 'bg-blue-100 text-blue-700',
@@ -10,15 +10,21 @@ const colorClasses = {
   purple: 'bg-purple-100 text-purple-700'
 }
 
-const props = defineProps({
-  title: { type: String, required: true },
-  value: { type: [String, Number], required: true },
-  icon: { type: String, default: '' },
-  trend: { type: Number, default: null },
-  color: { type: String, default: 'primary' }
+const props = withDefaults(defineProps<{
+  title: string
+  value: string | number
+  /** Named icon from the icon map, or a raw SVG path. */
+  icon?: string
+  /** Percentage trend vs the previous period; `null` hides the row. */
+  trend?: number | null
+  color?: string
+}>(), {
+  icon: '',
+  trend: null,
+  color: 'primary'
 })
 
-const iconMap = {
+const iconMap: Record<string, string> = {
   users: 'M17 20h5v-1a4 4 0 00-5.9-3.5M17 20H7m10 0v-1c0-.7-.1-1.4-.3-2M7 20H2v-1a4 4 0 015.9-3.5M7 20v-1c0-.7.1-1.4.3-2m0 0a5 5 0 119.4 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z',
   check: 'M5 13l4 4L19 7',
   clock: 'M12 8v4l3 3M12 22a10 10 0 100-20 10 10 0 000 20z',

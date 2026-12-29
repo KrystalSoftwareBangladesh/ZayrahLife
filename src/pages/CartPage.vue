@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import BaseButton from '@/components/common/BaseButton.vue'
+import EmptyState from '@/components/common/EmptyState.vue'
 import QuantitySelector from '@/components/common/QuantitySelector.vue'
 import OrderSummary from '@/components/cart/OrderSummary.vue'
 
@@ -102,15 +103,18 @@ const proceedToCheckout = () => {
       </div>
     </div>
 
-    <div v-else class="text-center py-16">
-      <svg class="w-24 h-24 mx-auto text-gray-300 mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-      </svg>
-      <h2 class="text-xl font-semibold text-gray-900 mb-2">Your cart is empty</h2>
-      <p class="text-gray-500 mb-6">Looks like you haven't added anything to your cart yet.</p>
-      <RouterLink to="/products">
-        <BaseButton size="lg">Start Shopping</BaseButton>
-      </RouterLink>
-    </div>
+    <EmptyState
+      v-else
+      title="Your cart is empty"
+      description="Looks like you haven't added anything to your cart yet."
+      action-label="Start Shopping"
+      @action="router.push({ name: 'products' })"
+    >
+      <template #icon>
+        <svg class="h-6 w-6 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+        </svg>
+      </template>
+    </EmptyState>
   </div>
 </template>
