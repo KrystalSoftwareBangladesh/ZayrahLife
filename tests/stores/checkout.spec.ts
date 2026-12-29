@@ -1,12 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { checkoutApi } from '@/api/checkout'
+import { customerAddressesApi } from '@/api/customerAddresses'
+import { shippingApi } from '@/api/shipping'
 import type {
   CheckoutValidateResponse,
+  CustomerAddress,
+  CustomerAddressCreateRequest,
   OrderDetailResponse
 } from '@/api/types'
 import { useCartStore } from '@/stores/cart'
-import { useCheckoutStore } from '@/stores/checkout'
+import { CHECKOUT_DEFAULT_ADDRESS_KEY, useCheckoutStore } from '@/stores/checkout'
 import { apiError, deferred, flushAll } from '../helpers'
 
 vi.mock('@/api/checkout', () => ({
@@ -214,5 +218,222 @@ describe('checkout store idempotency-key lifecycle', () => {
       shipping_method_id: 2,
       billing_address_id: null
     })
+  })
+})
+
+function addressFixture(id: number, overrides: Partial<CustomerAddress> = {}): CustomerAddress {
+  return {
+    id,
+    address_type: 'SHIPPING',
+    first_name: 'Ada',
+    last_name: 'Lovelace',
+    phone: '01700000000',
+    city: 'Dhaka',
+    state: 'Dhaka',
+    country: 'Bangladesh',
+    address_1: `House ${id}`,
+    postcode: '1205',
+    shipping_zone: 1,
+    shipping_zone_name: 'Dhaka North',
+    shipping_zone_code: 'DHN',
+    created_at: '2026-01-01T00:00:00Z',
+    ...overrides
+  }
+}
+
+function addressCreatePayload(overrides: Partial<CustomerAddressCreateRequest> = {}): CustomerAddressCreateRequest {
+  return {
+    address_type: 'SHIPPING',
+    first_name: 'Ada',
+    last_name: 'Lovelace',
+    phone: '01700000000',
+    address_1: 'House 5',
+    city: 'Dhaka',
+    state: 'Dhaka',
+    postcode: '1205',
+    country: 'Bangladesh',
+    shipping_zone: 1,
+    ...overrides
+  }
+}
+
+function primeAddressApi(rows: CustomerAddress[]): void {
+  vi.mocked(customerAddressesApi.list).mockResolvedValue(rows)
+  vi.mocked(shippingApi.getAvailableZones).mockResolvedValue([])
+  vi.mocked(shippingApi.getOptions).mockResolvedValue({
+    zone: { id: 1, name: 'Dhaka North', code: 'DHN' },
+    cart_subtotal: '0.00',
+    options: []
+  })
+}
+
+describe('checkout order notes', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    const checkout = useCheckoutStore()
+    checkout.selectedAddressId = 1
+    checkout.selectedShippingMethodId = 2
+    vi.mocked(checkoutApi.confirm).mockResolvedValue(orderFixture())
+  })
+
+  it('sends the trimmed notes with the order and clears them after success', async () => {
+    const checkout = useCheckoutStore()
+    checkout.orderNotes = '  Please ring the bell.  '
+
+    const result = await checkout.placeOrder()
+
+    expect(result.success).toBe(true)
+    expect(vi.mocked(checkoutApi.confirm).mock.calls[0][0].notes).toBe('Please ring the bell.')
+    expect(checkout.orderNotes).toBe('')
+  })
+
+  it('omits the notes field when it is left blank', async () => {
+    const checkout = useCheckoutStore()
+    checkout.orderNotes = '   '
+
+    await checkout.placeOrder()
+
+    expect(vi.mocked(checkoutApi.confirm).mock.calls[0][0].notes).toBeUndefined()
+  })
+
+  it('keeps the notes across a failed attempt so a retry still carries them', async () => {
+    const checkout = useCheckoutStore()
+    checkout.orderNotes = 'Ring the bell'
+    vi.mocked(checkoutApi.confirm)
+      .mockRejectedValueOnce(apiError('boom'))
+      .mockResolvedValueOnce(orderFixture())
+
+    const first = await checkout.placeOrder()
+    expect(first.success).toBe(false)
+    expect(checkout.orderNotes).toBe('Ring the bell')
+
+    await checkout.placeOrder()
+    expect(vi.mocked(checkoutApi.confirm).mock.calls[1][0].notes).toBe('Ring the bell')
+  })
+})
+
+describe('checkout default delivery address (client-side preference)', () => {
+  beforeEach(() => {
+    localStorage.clear()
+  })
+
+  it('preselects the persisted default on init and keeps it across a reload', async () => {
+    localStorage.setItem(CHECKOUT_DEFAULT_ADDRESS_KEY, '2')
+    setActivePinia(createPinia())
+    primeAddressApi([addressFixture(1), addressFixture(2)])
+    const checkout = useCheckoutStore()
+
+    await checkout.init()
+
+    expect(checkout.selectedAddressId).toBe(2)
+    expect(checkout.defaultAddressId).toBe(2)
+
+    // A fresh store over the same storage (the reload case) still prefers it.
+    setActivePinia(createPinia())
+    const reloaded = useCheckoutStore()
+    await reloaded.init()
+    expect(reloaded.selectedAddressId).toBe(2)
+    expect(reloaded.defaultAddressId).toBe(2)
+  })
+
+  it('falls back to the first address when the default is missing or stale', async () => {
+    localStorage.setItem(CHECKOUT_DEFAULT_ADDRESS_KEY, '99')
+    setActivePinia(createPinia())
+    primeAddressApi([addressFixture(1), addressFixture(2)])
+    const checkout = useCheckoutStore()
+
+    await checkout.init()
+
+    expect(checkout.selectedAddressId).toBe(1)
+  })
+
+  it('persists a chosen default so the next visit preselects it', async () => {
+    setActivePinia(createPinia())
+    primeAddressApi([addressFixture(1), addressFixture(2)])
+    const checkout = useCheckoutStore()
+    await checkout.init()
+    expect(checkout.selectedAddressId).toBe(1)
+
+    checkout.setDefaultAddress(2)
+
+    expect(checkout.defaultAddressId).toBe(2)
+    expect(localStorage.getItem(CHECKOUT_DEFAULT_ADDRESS_KEY)).toBe('2')
+
+    setActivePinia(createPinia())
+    const next = useCheckoutStore()
+    await next.init()
+    expect(next.selectedAddressId).toBe(2)
+  })
+
+  it('makes the first saved delivery address the default', async () => {
+    setActivePinia(createPinia())
+    primeAddressApi([])
+    vi.mocked(customerAddressesApi.create).mockResolvedValue(addressFixture(5))
+    const checkout = useCheckoutStore()
+    await checkout.init()
+
+    const result = await checkout.addAddress(addressCreatePayload())
+
+    expect(result.success).toBe(true)
+    expect(checkout.selectedAddressId).toBe(5)
+    expect(checkout.defaultAddressId).toBe(5)
+    expect(localStorage.getItem(CHECKOUT_DEFAULT_ADDRESS_KEY)).toBe('5')
+  })
+
+  it('never overrides an existing default with a newly created address', async () => {
+    localStorage.setItem(CHECKOUT_DEFAULT_ADDRESS_KEY, '2')
+    setActivePinia(createPinia())
+    primeAddressApi([addressFixture(2)])
+    vi.mocked(customerAddressesApi.create).mockResolvedValue(addressFixture(5))
+    const checkout = useCheckoutStore()
+    await checkout.init()
+
+    await checkout.addAddress(addressCreatePayload())
+
+    expect(checkout.defaultAddressId).toBe(2)
+    expect(checkout.selectedAddressId).toBe(5)
+  })
+})
+
+describe('checkout billing address selection', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    localStorage.clear()
+  })
+
+  it('sends the chosen billing address and falls back to null (same as delivery)', async () => {
+    const checkout = useCheckoutStore()
+    checkout.selectedAddressId = 1
+    checkout.selectedShippingMethodId = 2
+    vi.mocked(checkoutApi.confirm).mockResolvedValue(orderFixture())
+
+    checkout.selectBillingAddress(8)
+    await checkout.placeOrder()
+    expect(vi.mocked(checkoutApi.confirm).mock.calls[0][0].billing_address_id).toBe(8)
+
+    checkout.selectedShippingMethodId = 2
+    checkout.selectBillingAddress(null)
+    await checkout.placeOrder()
+    expect(vi.mocked(checkoutApi.confirm).mock.calls[1][0].billing_address_id).toBeNull()
+  })
+
+  it('selects a newly created billing address without touching the delivery selection', async () => {
+    const checkout = useCheckoutStore()
+    checkout.selectedAddressId = 1
+    primeAddressApi([addressFixture(1)])
+    vi.mocked(customerAddressesApi.create).mockResolvedValue(
+      addressFixture(7, { address_type: 'BILLING' })
+    )
+
+    const result = await checkout.addAddress(addressCreatePayload({ address_type: 'BILLING' }))
+
+    expect(result.success).toBe(true)
+    expect(checkout.selectedBillingAddressId).toBe(7)
+    // The delivery selection and its options stay untouched.
+    expect(checkout.selectedAddressId).toBe(1)
+    expect(shippingApi.getOptions).not.toHaveBeenCalled()
+    // And a billing address never becomes the default delivery address.
+    expect(checkout.defaultAddressId).toBeNull()
+    expect(localStorage.getItem(CHECKOUT_DEFAULT_ADDRESS_KEY)).toBeNull()
   })
 })
