@@ -261,3 +261,8 @@ export function humanizeFieldName(field: string): string {
     .map(part => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ')
 }
+
+/** Locale date+time for `scanned_at` / `created_at` style timestamps. */
+export function formatDateTime(value: string | null | undefined): string {
+  return value ? new Date(value).toLocaleString() : '-'
+}
