@@ -12,6 +12,7 @@ import { useAccountStore } from '@/stores/admin/accountStore'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
 import { useSupplierStore } from '@/stores/admin/supplierStore'
 import { usePurchaseStore } from '@/stores/admin/purchaseStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { ChartOfAccountList, PurchaseDetail, PurchaseStatus, PurchaseUpdateRequest, SupplierList, SupplierPaymentType } from '@/api/types'
 
 interface PurchaseItemForm {
@@ -38,6 +39,8 @@ const categoryStore = useCategoryStore()
 const supplierStore = useSupplierStore()
 const accountStore = useAccountStore()
 const purchaseStore = usePurchaseStore()
+// Permission seam (issue #123): purchase create/edit/delete and status changes.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const statusFilter = ref<PurchaseStatus | ''>('')
@@ -452,6 +455,7 @@ onMounted(async () => {
         <p class="text-gray-500 mt-1">Manage purchase lifecycle with backend APIs</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addPurchase)"
         @click="openAddModal"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
       >
@@ -513,12 +517,14 @@ onMounted(async () => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2">
           <button
+            v-if="can(ADMIN_PERMISSIONS.changePurchase)"
             @click.stop="openPurchaseDetail(row)"
             class="px-2 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded hover:bg-primary-100 transition-colors"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deletePurchase)"
             @click.stop="openDeleteModal(row.id)"
             class="px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100 transition-colors"
           >
@@ -691,6 +697,7 @@ onMounted(async () => {
           <div class="text-sm font-medium text-gray-700 mb-2">Status Actions</div>
           <div class="flex flex-wrap gap-2">
             <button
+              v-if="can(ADMIN_PERMISSIONS.changePurchase)"
               type="button"
               class="px-3 py-1.5 text-sm font-medium text-white bg-green-600 rounded hover:bg-green-700 disabled:opacity-50"
               :disabled="editForm.status !== 'DRAFT' || purchaseStore.loading || !editForm.accountId"
@@ -699,6 +706,7 @@ onMounted(async () => {
               Confirm Purchase
             </button>
             <button
+              v-if="can(ADMIN_PERMISSIONS.changePurchase)"
               type="button"
               class="px-3 py-1.5 text-sm font-medium text-white bg-red-600 rounded hover:bg-red-700 disabled:opacity-50"
               :disabled="editForm.status === 'CANCELLED' || purchaseStore.loading || !editForm.accountId"

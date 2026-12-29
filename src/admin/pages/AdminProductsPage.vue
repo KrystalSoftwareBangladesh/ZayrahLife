@@ -7,6 +7,7 @@ import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminProductStore } from '@/stores/admin/productStore'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { ProductList, ProductUpdateRequest, ProductVariantList } from '@/api/types'
 
 interface VariantForm {
@@ -31,6 +32,8 @@ interface CategoryInlineForm {
 
 const productStore = useAdminProductStore()
 const categoryStore = useCategoryStore()
+// Permission seam (issue #123): product and variant edits/deletes.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const categoryFilter = ref('')
@@ -350,6 +353,7 @@ const handlePageChange = (page: number) => {
         <p class="text-gray-500 mt-1">Manage product listing and lifecycle</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addProduct)"
         @click="openCreateModal"
         class="p-2 text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors"
         aria-label="Add product"
@@ -404,6 +408,7 @@ const handlePageChange = (page: number) => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2">
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeProduct)"
             @click.stop="openEditModal(row)"
             class="p-2 text-primary-700 bg-primary-50 rounded hover:bg-primary-100 transition-colors"
             aria-label="Edit product"
@@ -414,6 +419,7 @@ const handlePageChange = (page: number) => {
             </svg>
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteProduct)"
             @click.stop="openDeleteModal(row)"
             class="p-2 text-red-700 bg-red-50 rounded hover:bg-red-100 transition-colors"
             aria-label="Delete product"
@@ -462,6 +468,7 @@ const handlePageChange = (page: number) => {
               <FormSelect v-model="createForm.category_id" label="Category" :options="productCategoryOptions" />
             </div>
             <button
+              v-if="can(ADMIN_PERMISSIONS.addCategory)"
               type="button"
               class="mb-0.5 inline-flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-primary-200 bg-white text-primary-700 transition-colors hover:bg-primary-50"
               title="Create category"
@@ -595,6 +602,7 @@ const handlePageChange = (page: number) => {
               </div>
               <div class="flex items-center gap-2">
                 <button
+                  v-if="can(ADMIN_PERMISSIONS.changeProductVariant)"
                   type="button"
                   @click="openEditVariantModal(variant)"
                   class="p-2 text-primary-700 bg-primary-50 rounded hover:bg-primary-100 transition-colors"
@@ -606,6 +614,7 @@ const handlePageChange = (page: number) => {
                   </svg>
                 </button>
                 <button
+                  v-if="can(ADMIN_PERMISSIONS.deleteProductVariant)"
                   type="button"
                   @click="openDeleteVariantModal(variant.id)"
                   class="p-2 text-red-700 bg-red-50 rounded hover:bg-red-100 transition-colors"
@@ -629,6 +638,7 @@ const handlePageChange = (page: number) => {
             </div>
             <div class="mt-3">
               <button
+                v-if="can(ADMIN_PERMISSIONS.addProductVariant)"
                 type="button"
                 @click="handleAddVariant"
                 class="p-2 text-white bg-primary-600 rounded hover:bg-primary-700 transition-colors"

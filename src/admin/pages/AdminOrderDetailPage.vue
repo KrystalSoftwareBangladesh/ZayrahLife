@@ -5,11 +5,14 @@ import FormSelect from '@/components/admin/FormSelect.vue'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import { useAccountStore } from '@/stores/admin/accountStore'
 import { useOrderStore } from '@/stores/admin/orderStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const route = useRoute()
 const router = useRouter()
 const accountStore = useAccountStore()
 const orderStore = useOrderStore()
+// Permission seam (issue #123): status/accounting changes and order deletion.
+const { can, cannot } = useAdminPermissions()
 const isDeleting = ref(false)
 const isUpdatingStatus = ref(false)
 const isSavingAccount = ref(false)
@@ -378,7 +381,7 @@ onMounted(() => {
               </div>
 
               <button
-                v-if="isEditableOrder"
+                v-if="isEditableOrder && can(ADMIN_PERMISSIONS.changeSale)"
                 :disabled="isSavingAccount || (!selectedPaymentMethodId && !selectedAccountId) || (
                   selectedPaymentMethodId === String(order.paymentMethodId || '') &&
                   selectedAccountId === String(order.accountId || '')
@@ -420,7 +423,7 @@ onMounted(() => {
             <FormSelect
               :modelValue="order.status"
               :options="availableStatusOptions"
-              :disabled="isUpdatingStatus || availableStatusOptions.length === 0"
+              :disabled="isUpdatingStatus || availableStatusOptions.length === 0 || cannot(ADMIN_PERMISSIONS.changeSale)"
               @update:modelValue="updateStatus"
             />
             <p class="text-xs text-gray-500 mt-2">
@@ -441,7 +444,7 @@ onMounted(() => {
               {{ orderStore.error }}
             </p>
             <button
-              :disabled="isDeleting || !canDeleteCurrentOrder"
+              :disabled="isDeleting || !canDeleteCurrentOrder || cannot(ADMIN_PERMISSIONS.deleteSale)"
               class="mt-4 w-full px-3 py-2 text-sm font-medium rounded-md border border-red-200 text-red-700 hover:bg-red-50 disabled:opacity-60"
               @click="deleteCurrentOrder"
             >

@@ -9,6 +9,7 @@ import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import StatCard from '@/components/admin/StatCard.vue'
 import { useSupplierStore } from '@/stores/admin/supplierStore'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type {
   SupplierDetail,
   SupplierList,
@@ -37,6 +38,8 @@ interface CategoryInlineForm {
 
 const supplierStore = useSupplierStore()
 const categoryStore = useCategoryStore()
+// Permission seam (issue #123): supplier create/edit/delete.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const paymentTypeFilter = ref<SupplierPaymentType | ''>('')
@@ -333,6 +336,7 @@ const handleUpdateSupplierModalSubmit = (payload: SupplierForm) => {
         <p class="text-gray-500 mt-1">Manage suppliers with backend-integrated CRUD</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addSupplier)"
         @click="openCreateModal"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
       >
@@ -382,7 +386,7 @@ const handleUpdateSupplierModalSubmit = (payload: SupplierForm) => {
       :columns="columns"
       :data="supplierStore.suppliers"
       :loading="supplierStore.loading"
-      @row-click="openEditModal"
+      @row-click="can(ADMIN_PERMISSIONS.changeSupplier) && openEditModal($event)"
     >
       <template #name="{ row }">
         <div>
@@ -407,12 +411,14 @@ const handleUpdateSupplierModalSubmit = (payload: SupplierForm) => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2">
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeSupplier)"
             @click.stop="openEditModal(row)"
             class="px-2 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded hover:bg-primary-100 transition-colors"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteSupplier)"
             @click.stop="openDeleteModal(row)"
             class="px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100 transition-colors"
           >

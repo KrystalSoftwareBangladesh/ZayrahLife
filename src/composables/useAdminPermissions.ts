@@ -1,45 +1,45 @@
 import { computed } from 'vue'
 import { useAdminAuthStore } from '@/stores/admin/adminAuth'
-import type { UserProfile } from '@/api/types'
+import type { AdminUserProfile, UserProfile } from '@/api/types'
 
 /**
  * Shared permission seam for admin surfaces.
  *
- * Contract
- * --------
- * `can(codename)` answers "may the current admin user perform the Django
- * permission `app_label.codename`?" using the best data the API provides:
+ * Contract (resolved in issue #123, read-only against the backend)
+ * ------------------------------------------------------------------------
+ * `GET /api/v1/users/me/` is served by `UserProfileView` with
+ * `UserProfileSerializer` (`user_api/serializers/user.py`), which DOES
+ * expose permission data — #87's "the API exposes no permissions" is
+ * outdated. The rendered profile carries:
  *
- * 1. If the `GET /api/v1/users/me/` profile carries a `permissions` list (an
- *    array of `app_label.codename` strings), that list is authoritative: the
- *    codename must be present for `can()` to return `true` (fail closed).
- *    This hook is ready for the day the backend adds the field — nothing else
- *    has to change at the call sites.
- * 2. Today the profile does NOT expose permissions. The verified `UserProfile`
- *    shape is `{ id, full_name, first_name, middle_name, last_name, email,
- *    username, groups: number[] }` (frontend `src/api/types.ts`, backend
- *    OpenAPI schema and `docs/api/endpoints.md` all agree): only numeric group
- *    ids, no permission or role list. In that case `can()` falls back to the
- *    admin-group check already used by `useAdminAuthStore.isAdmin`:
- *    `groups.includes(ADMIN_GROUP_ID)` — admins may do everything, everyone
- *    else nothing.
+ * - `permissions`: `sorted(user.get_all_permissions())` — a list of
+ *   Django `"app_label.codename"` strings (superusers receive every
+ *   permission in the registry);
+ * - `role` and `is_superadmin` (the serializer renames `is_superuser`).
  *
- * Known codenames (from the backend's Django permission convention):
- * - `review_api.approve_review`      approve/reject product reviews
- * - `campaign_api.publish_campaign`  publish campaigns
- * - `product_api.change_product`     edit products
+ * `can(codename)` therefore answers with the real list when the profile
+ * carries one, mirroring the backend's `ModelPermissionAccess`
+ * (`DjangoModelPermissions`) and its per-action `custom_permissions`:
  *
- * The remaining entries in {@link ADMIN_PERMISSIONS} follow the same
- * `app_label.codename` convention but are NOT yet verified against the
- * backend (the profile exposes no permission data today). They are inert
- * while the group fallback is in effect; confirm them with the backend
- * before `users/me` starts returning a permissions list, otherwise a wrong
- * codename will deny access fail-closed once that list becomes authoritative.
+ * 1. Superuser (`is_superadmin`) → `true`. This mirrors Django's
+ *    `ModelBackend.has_perm`, which short-circuits for superusers, and
+ *    keeps full admins behaviourally unchanged.
+ * 2. `permissions` list present → membership, **fail-closed**: a
+ *    codename the list does not contain (including a typo) is denied.
+ * 3. No `permissions` field (older cached profile) → the documented
+ *    group fallback of `useAdminAuthStore.isAdmin`: admin-group members
+ *    may do everything, everyone else nothing.
+ *
+ * All entries in {@link ADMIN_PERMISSIONS} are verified against the
+ * backend: custom ones come from model `Meta.permissions` /
+ * `custom_permissions` mappings, the rest are the standard Django
+ * `add_/change_/delete_/view_<model>` permissions the backend's
+ * `DjangoModelPermissions` enforces per HTTP method.
  *
  * Usage example (gating a destructive action):
  * ```ts
  * const { can } = useAdminPermissions()
- * if (!can(ADMIN_PERMISSIONS.deleteSale)) return false
+ * v-if="can(ADMIN_PERMISSIONS.deleteSupplier)"
  * ```
  */
 
@@ -47,31 +47,102 @@ import type { UserProfile } from '@/api/types'
 export const ADMIN_GROUP_ID = 1
 
 export const ADMIN_PERMISSIONS = {
-  /** Approve/reject product reviews (verified with the backend convention). */
+  // ── review_api ────────────────────────────────────────────────
+  /** Approve product reviews (custom `Review.Meta.permissions`). */
   approveReview: 'review_api.approve_review',
-  /** Publish campaigns (verified with the backend convention). */
+  /** Reject product reviews (custom `Review.Meta.permissions`). */
+  rejectReview: 'review_api.reject_review',
+
+  // ── campaign_api ──────────────────────────────────────────────
+  addCampaign: 'campaign_api.add_campaign',
+  changeCampaign: 'campaign_api.change_campaign',
+  deleteCampaign: 'campaign_api.delete_campaign',
+  /** Publish campaigns (custom `Campaign.Meta.permissions`). */
   publishCampaign: 'campaign_api.publish_campaign',
-  /** Edit products (verified with the backend convention). */
+  /** Cancel campaigns (custom `Campaign.Meta.permissions`). */
+  cancelCampaign: 'campaign_api.cancel_campaign',
+
+  // ── product_api (standard model permissions) ──────────────────
+  addProduct: 'product_api.add_product',
   changeProduct: 'product_api.change_product',
-  /** Change sales orders (unverified — convention only, see module docs). */
-  changeSale: 'sales_api.change_sale',
-  /** Delete sales orders (unverified — convention only, see module docs). */
-  deleteSale: 'sales_api.delete_sale',
-  /** Delete suppliers (unverified — convention only, see module docs). */
-  deleteSupplier: 'supplier_api.delete_supplier'
+  deleteProduct: 'product_api.delete_product',
+  addProductVariant: 'product_api.add_productvariant',
+  changeProductVariant: 'product_api.change_productvariant',
+  deleteProductVariant: 'product_api.delete_productvariant',
+  addProductImage: 'product_api.add_productimage',
+  /** Replace/set-default/reorder/recalculate-resolutions (custom map). */
+  changeProductImage: 'product_api.change_productimage',
+  deleteProductImage: 'product_api.delete_productimage',
+  addAttribute: 'product_api.add_attribute',
+  changeAttribute: 'product_api.change_attribute',
+  deleteAttribute: 'product_api.delete_attribute',
+  addAttributeValue: 'product_api.add_attributevalue',
+  changeAttributeValue: 'product_api.change_attributevalue',
+  deleteAttributeValue: 'product_api.delete_attributevalue',
+
+  // ── category_api (explicit `custom_permissions` map) ───────────
+  addCategory: 'category_api.add_category',
+  changeCategory: 'category_api.change_category',
+  deleteCategory: 'category_api.delete_category',
+
+  // ── supplier_api ──────────────────────────────────────────────
+  addSupplier: 'supplier_api.add_supplier',
+  changeSupplier: 'supplier_api.change_supplier',
+  deleteSupplier: 'supplier_api.delete_supplier',
+
+  // ── purchase_api ──────────────────────────────────────────────
+  addPurchase: 'purchase_api.add_purchase',
+  changePurchase: 'purchase_api.change_purchase',
+  deletePurchase: 'purchase_api.delete_purchase',
+
+  // ── sale_api ──────────────────────────────────────────────────
+  addSale: 'sale_api.add_sale',
+  changeSale: 'sale_api.change_sale',
+  deleteSale: 'sale_api.delete_sale',
+  /** Mark a COD sale paid (custom `mark_cod_paid` action). */
+  collectSalePayment: 'sale_api.collect_sale_payment',
+  addPaymentMethod: 'sale_api.add_paymentmethod',
+  changePaymentMethod: 'sale_api.change_paymentmethod',
+  deletePaymentMethod: 'sale_api.delete_paymentmethod',
+
+  // ── customer_api ──────────────────────────────────────────────
+  viewCustomer: 'customer_api.view_customerprofile',
+  addCustomer: 'customer_api.add_customerprofile',
+  changeCustomer: 'customer_api.change_customerprofile',
+  deleteCustomer: 'customer_api.delete_customerprofile',
+
+  // ── product_question_api ──────────────────────────────────────
+  addProductQuestion: 'product_question_api.add_productquestion',
+  /** Answer, publish and hide questions (custom action mapping). */
+  changeProductQuestion: 'product_question_api.change_productquestion',
+  deleteProductQuestion: 'product_question_api.delete_productquestion',
+
+  // ── account_api / transaction_api ─────────────────────────────
+  addAccount: 'account_api.add_chartofaccount',
+  changeAccount: 'account_api.change_chartofaccount',
+  deleteAccount: 'account_api.delete_chartofaccount',
+  addTransaction: 'transaction_api.add_accountingtransaction',
+  changeTransaction: 'transaction_api.change_accountingtransaction',
+  deleteTransaction: 'transaction_api.delete_accountingtransaction',
+
+  // ── Read-only system surfaces ─────────────────────────────────
+  /** Both analytics reports (custom `view_analytics_report`). */
+  viewAnalyticsReport: 'analytics_api.view_analytics_report',
+  viewRequestLog: 'request_log_api.view_requestlog',
+  viewInventoryMovement: 'inventory_api.view_inventorymovement'
 } as const
 
 export type AdminPermissionCodename = string
 
-type PermissionAwareProfile = UserProfile & { permissions?: unknown }
+type PermissionAwareProfile = UserProfile & Partial<AdminUserProfile>
 
 /**
- * Read the optional `permissions` hook from a profile.
+ * Read the `permissions` hook from a profile.
  * Returns a validated string list, or `null` when the field is absent or
  * malformed (in which case callers fall back to the group check).
  */
-function readPermissionList(user: UserProfile | null): string[] | null {
-  const candidate = (user as PermissionAwareProfile | null)?.permissions
+function readPermissionList(user: PermissionAwareProfile | null): string[] | null {
+  const candidate = user?.permissions
   if (!Array.isArray(candidate)) return null
   const strings = candidate.filter((item): item is string => typeof item === 'string')
   return strings.length === candidate.length ? strings : null
@@ -80,19 +151,26 @@ function readPermissionList(user: UserProfile | null): string[] | null {
 export function useAdminPermissions() {
   const adminAuth = useAdminAuthStore()
 
-  /** The future `permissions` list hook, or `null` when the API omits it. */
-  const permissionList = computed(() => readPermissionList(adminAuth.user))
+  const profile = computed<PermissionAwareProfile | null>(() => adminAuth.user)
 
-  /** Where the current decision comes from: real list vs. group fallback. */
-  const permissionSource = computed<'permissions' | 'groups'>(() =>
-    permissionList.value ? 'permissions' : 'groups'
-  )
+  /** The profile's `permissions` list, or `null` when the API omits it. */
+  const permissionList = computed(() => readPermissionList(profile.value))
+
+  /** Superuser flag (`is_superadmin` in the rendered profile). */
+  const isSuperadmin = computed(() => profile.value?.is_superadmin === true)
+
+  /** Where the current decision comes from. */
+  const permissionSource = computed<'superuser' | 'permissions' | 'groups'>(() => {
+    if (isSuperadmin.value) return 'superuser'
+    return permissionList.value ? 'permissions' : 'groups'
+  })
 
   /** Mirrors `useAdminAuthStore.isAdmin` (admin group membership). */
   const isAdmin = computed(() => adminAuth.user?.groups?.includes(ADMIN_GROUP_ID) ?? false)
 
   /** May the current user perform `app_label.codename`? */
   function can(codename: AdminPermissionCodename): boolean {
+    if (isSuperadmin.value) return true
     const list = permissionList.value
     if (list) return list.includes(codename)
     return isAdmin.value
@@ -105,6 +183,7 @@ export function useAdminPermissions() {
 
   return {
     isAdmin,
+    isSuperadmin,
     permissionList,
     permissionSource,
     can,

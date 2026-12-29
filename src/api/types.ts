@@ -2285,3 +2285,25 @@ export interface InventoryMovementListParams {
   variant?: number
 }
 // END issue#120 block
+
+// ── Admin permissions (issue #123) ──────────────────────────────
+// BEGIN issue#123 block
+// (one delimited block for the admin permission seam —
+// src/composables/useAdminPermissions.ts)
+
+/**
+ * The `GET /api/v1/users/me/` profile as the backend's
+ * `UserProfileSerializer` actually renders it (verified read-only
+ * against `user_api/serializers/user.py`): in addition to the
+ * `UserProfile` fields it carries a `permissions` list, a `role` and
+ * the superuser flag. `to_representation` renames `is_superuser` to
+ * `is_superadmin` and drops the separate name fields.
+ */
+export interface AdminUserProfile extends UserProfile {
+  /** `sorted(user.get_all_permissions())` — `app_label.codename` strings. */
+  permissions?: string[]
+  role?: string | null
+  /** Superuser flag, renamed from `is_superuser` by the serializer. */
+  is_superadmin?: boolean
+}
+// END issue#123 block

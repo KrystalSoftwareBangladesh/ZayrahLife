@@ -7,9 +7,12 @@ import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import { useCustomerStore } from '@/stores/admin/customerStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const router = useRouter()
 const customerStore = useCustomerStore()
+// Permission seam (issue #123): customer create needs the add permission.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const showAddModal = ref(false)
@@ -103,6 +106,7 @@ const handlePageChange = (page: number) => {
         <p class="text-gray-500 mt-1">Manage your customer database</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addCustomer)"
         @click="openAddModal"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
       >

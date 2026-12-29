@@ -6,9 +6,12 @@ import FormInput from '@/components/admin/FormInput.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminReviewStore, reviewStatusKey, REVIEW_STATUS } from '@/stores/admin/reviewStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { AdminReview } from '@/api/types'
 
 const reviewStore = useAdminReviewStore()
+// Permission seam (issue #123): approve/reject need their review permissions.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const statusFilter = ref<number | ''>('')
@@ -187,14 +190,14 @@ const formatDate = (value?: string | null) => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2" @click.stop>
           <button
-            v-if="reviewStatusKey(row.status) !== 'APPROVED'"
+            v-if="reviewStatusKey(row.status) !== 'APPROVED' && can(ADMIN_PERMISSIONS.approveReview)"
             class="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700"
             @click="requestAction('approve', row)"
           >
             Approve
           </button>
           <button
-            v-if="reviewStatusKey(row.status) !== 'REJECTED'"
+            v-if="reviewStatusKey(row.status) !== 'REJECTED' && can(ADMIN_PERMISSIONS.rejectReview)"
             class="px-3 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700"
             @click="requestAction('reject', row)"
           >
@@ -298,14 +301,14 @@ const formatDate = (value?: string | null) => {
           Close
         </button>
         <button
-          v-if="selectedReview && reviewStatusKey(selectedReview.status) !== 'REJECTED'"
+          v-if="selectedReview && reviewStatusKey(selectedReview.status) !== 'REJECTED' && can(ADMIN_PERMISSIONS.rejectReview)"
           class="px-4 py-2 text-sm font-medium text-white bg-red-600 rounded-lg hover:bg-red-700"
           @click="requestAction('reject', selectedReview)"
         >
           Reject
         </button>
         <button
-          v-if="selectedReview && reviewStatusKey(selectedReview.status) !== 'APPROVED'"
+          v-if="selectedReview && reviewStatusKey(selectedReview.status) !== 'APPROVED' && can(ADMIN_PERMISSIONS.approveReview)"
           class="px-4 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700"
           @click="requestAction('approve', selectedReview)"
         >

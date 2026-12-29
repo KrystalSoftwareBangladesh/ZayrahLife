@@ -5,9 +5,12 @@ import FormInput from '@/components/admin/FormInput.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminAttributeStore } from '@/stores/admin/attributeStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { Attribute, AttributeValue } from '@/api/types'
 
 const attributeStore = useAdminAttributeStore()
+// Permission seam (issue #123): attribute and value CRUD needs product permissions.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const filterableFilter = ref<'' | 'true' | 'false'>('')
@@ -202,6 +205,7 @@ const selectRow = (attribute: Attribute) => {
         </p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addAttribute)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors"
         @click="openCreateAttribute"
       >
@@ -290,12 +294,14 @@ const selectRow = (attribute: Attribute) => {
             Values
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeAttribute)"
             class="px-3 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded hover:bg-primary-100"
             @click="openEditAttribute(row)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteAttribute)"
             class="px-3 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete('attribute', row.id, row.name)"
           >
@@ -344,6 +350,7 @@ const selectRow = (attribute: Attribute) => {
             Close
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.addAttributeValue)"
             class="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
             @click="openCreateValue"
           >
@@ -369,12 +376,14 @@ const selectRow = (attribute: Attribute) => {
         <template #actions="{ row }">
           <div class="flex items-center gap-2" @click.stop>
             <button
+              v-if="can(ADMIN_PERMISSIONS.changeAttributeValue)"
               class="px-3 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded hover:bg-primary-100"
               @click="openEditValue(row)"
             >
               Edit
             </button>
             <button
+              v-if="can(ADMIN_PERMISSIONS.deleteAttributeValue)"
               class="px-3 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
               @click="requestDelete('value', row.id, row.value)"
             >
