@@ -8,6 +8,7 @@ import { useWishlistStore } from '@/stores/wishlist'
 import { useProductVariants } from '@/composables/useProductVariants'
 import BaseButton from '@/components/common/BaseButton.vue'
 import PriceDisplay from '@/components/common/PriceDisplay.vue'
+import ProductGallery from '@/components/product/ProductGallery.vue'
 import ProductQuestions from '@/components/product/ProductQuestions.vue'
 import ProductReviews from '@/components/product/ProductReviews.vue'
 import QuantitySelector from '@/components/common/QuantitySelector.vue'
@@ -18,7 +19,6 @@ const productStore = useProductStore()
 const cartStore = useCartStore()
 
 const product = ref<ReturnType<typeof productStore.getProductById> | null>(null)
-const selectedImage = ref(0)
 const addedToCart = ref(false)
 
 const {
@@ -39,7 +39,6 @@ const {
 } = useProductVariants(product as any)
 
 const loadProduct = async (rawId: unknown) => {
-  selectedImage.value = 0
   const id = Array.isArray(rawId) ? rawId[0] : rawId
   if (!id) {
     product.value = null
@@ -75,6 +74,10 @@ watch(productStore.products, () => {
 })
 
 const productId = computed(() => product.value?.id ?? (Array.isArray(route.params.id) ? route.params.id[0] : route.params.id))
+
+// issue #173: the rendition sets of the images, in backend order (the
+// default image first) — produced by the issue #169 mapping, not re-derived.
+const gallerySources = computed(() => product.value?.imageSources ?? [])
 
 // ── Wishlist toggle (issue #107) ────────────────────────────────
 const authStore = useAuthStore()
@@ -129,30 +132,12 @@ const isSizeAvailable = (size: string) => {
 </script>
 
 <template>
-  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pb-28 lg:pb-8">
     <template v-if="product">
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-12">
         <div>
-          <div class="aspect-square rounded-xl overflow-hidden bg-gray-100 mb-4">
-            <img
-              :src="product.images[selectedImage]"
-              :alt="product.name"
-              class="w-full h-full object-cover"
-            />
-          </div>
-          <div class="flex gap-3">
-            <button
-              v-for="(image, index) in product.images"
-              :key="index"
-              :class="[
-                'w-20 h-20 rounded-lg overflow-hidden border-2 transition-colors',
-                selectedImage === index ? 'border-primary-600' : 'border-transparent hover:border-gray-300'
-              ]"
-              @click="selectedImage = index"
-            >
-              <img :src="image" :alt="`${product.name} ${index + 1}`" class="w-full h-full object-cover" />
-            </button>
-          </div>
+          <!-- issue #173: rendition-based gallery with zoom/lightbox. -->
+          <ProductGallery :sources="gallerySources" :product-name="product.name" />
         </div>
 
         <div>
@@ -289,6 +274,26 @@ const isSizeAvailable = (size: string) => {
           <h2 class="text-2xl font-bold text-gray-900 mb-6">Questions & Answers</h2>
           <ProductQuestions :product-id="productId" />
         </section>
+      </div>
+
+      <!-- issue #173: sticky add-to-cart bar (mobile only). Fixed-positioned
+           so it never shifts the layout; the page reserves its height via
+           pb-28 on small screens. -->
+      <div class="lg:hidden fixed bottom-0 inset-x-0 z-40 border-t border-gray-200 bg-white/95 backdrop-blur px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+        <div class="flex items-center gap-3">
+          <div class="min-w-0 flex-1">
+            <p class="truncate text-sm font-medium text-gray-900">{{ product.name }}</p>
+            <PriceDisplay v-if="!product.upcoming" :price="currentPrice" :original-price="originalPrice" size="sm" />
+            <p v-else class="text-sm font-semibold text-primary-700">Coming Soon</p>
+          </div>
+          <BaseButton
+            :disabled="!canAddToCart"
+            class="flex-shrink-0"
+            @click="addToCart"
+          >
+            {{ addedToCart ? 'Added!' : 'Add to Cart' }}
+          </BaseButton>
+        </div>
       </div>
     </template>
 
