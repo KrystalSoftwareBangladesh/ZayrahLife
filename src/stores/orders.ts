@@ -1,10 +1,13 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { ordersApi } from '@/api/orders'
+import { cartApi } from '@/api/cart'
+import { useCartStore } from '@/stores/cart'
 import type {
   ApiError,
   OrderAddressResponse,
   OrderDetailResponse,
+  OrderItemResponse,
   OrderPricingResponse,
   OrderSummaryResponse
 } from '@/api/types'
@@ -18,6 +21,26 @@ export interface OrderItem {
   size: string | null
   image: string | null
   productSlug: string | null
+  /**
+   * Catalog product id for product-level re-adds ("Buy again"), or `null`
+   * when the payload resolves none. Distinct from `productId`, which is the
+   * variant (or line) id used for display keys.
+   */
+  productRefId: number | null
+}
+
+/** One product-level line for "Buy again"; the cart API merges per product. */
+export interface BuyAgainLine {
+  productId: number
+  name: string
+  price: number
+  quantity: number
+}
+
+export interface BuyAgainResult {
+  added: BuyAgainLine[]
+  /** Names of the items that could not be re-added (unavailable or unresolvable). */
+  skipped: string[]
 }
 
 export interface OrderShippingAddress {
@@ -117,9 +140,56 @@ function mapOrderItems(detail: OrderDetailResponse): OrderItem[] {
       color,
       size,
       image: item.product_image || null,
-      productSlug: item.product_slug || variant?.product_slug || variant?.slug || null
+      productSlug: item.product_slug || variant?.product_slug || variant?.slug || null,
+      productRefId: resolveProductRefId(item)
     }
   })
+}
+
+/** Catalog product id for product-level re-adds; `null` when nothing resolves one. */
+function resolveProductRefId(item: OrderItemResponse): number | null {
+  const explicit = item.product_id
+  if (typeof explicit === 'number' && Number.isFinite(explicit)) return explicit
+
+  const product = item.product_variant?.product
+  if (product && typeof product === 'object' && product.id != null) {
+    const id = Number(product.id)
+    return Number.isFinite(id) ? id : null
+  }
+  return null
+}
+
+/**
+ * "Buy again" mapping: one line per product (the cart API merges per product).
+ * Items without a resolvable product id — or without a name we can report —
+ * are collected as skipped instead of being dropped silently.
+ */
+export function toBuyAgainLines(items: OrderItem[]): { lines: BuyAgainLine[]; skipped: string[] } {
+  const byProduct = new Map<number, BuyAgainLine>()
+  const skipped: string[] = []
+
+  for (const item of items) {
+    if (item.productRefId == null) {
+      skipped.push(item.name || 'Item')
+      continue
+    }
+
+    const existing = byProduct.get(item.productRefId)
+    if (existing) {
+      // Same product on several lines (different variants): one product-level
+      // line, with the quantities merged.
+      existing.quantity += item.quantity
+    } else {
+      byProduct.set(item.productRefId, {
+        productId: item.productRefId,
+        name: item.name,
+        price: item.price,
+        quantity: item.quantity
+      })
+    }
+  }
+
+  return { lines: [...byProduct.values()], skipped }
 }
 
 function mapTotals(
@@ -269,6 +339,41 @@ export const useOrderStore = defineStore('orders', () => {
     }
   }
 
+  /**
+   * Re-adds an order's items to the cart ("Buy again"). Lines are mapped to
+   * product-level adds (the cart API merges per product); items that no longer
+   * resolve to a product, or that the backend rejects as unavailable, are
+   * skipped by name and everything else is still added.
+   */
+  const buyAgain = async (orderId: string | number): Promise<BuyAgainResult> => {
+    error.value = null
+
+    // The list rows carry no items; the detail does.
+    let order = getOrderById(String(orderId))
+    if (!order || order.items.length === 0) {
+      order = await fetchOrderById(orderId)
+    }
+    if (!order) return { added: [], skipped: [] }
+
+    const { lines, skipped } = toBuyAgainLines(order.items)
+    const added: BuyAgainLine[] = []
+
+    for (const line of lines) {
+      try {
+        await cartApi.add(line.productId, line.quantity)
+        added.push(line)
+      } catch {
+        skipped.push(line.name)
+      }
+    }
+
+    if (added.length > 0) {
+      // Pull the authoritative cart (server lines merge per product).
+      await useCartStore().loadCart()
+    }
+    return { added, skipped }
+  }
+
   return {
     orders,
     currentOrder,
@@ -279,6 +384,7 @@ export const useOrderStore = defineStore('orders', () => {
     fetchOrders,
     fetchOrderById,
     cancelOrder,
-    downloadInvoice
+    downloadInvoice,
+    buyAgain
   }
 })

@@ -124,6 +124,9 @@ export interface OrderItemResponse {
   product_variant: OrderItemVariantRef | null
   product_name: string
   product_slug?: string | null
+  /** Catalog product id when the payload resolves one — "Buy again" re-adds
+   *  product-level cart lines (the cart API merges per product). */
+  product_id?: number | null
   /** Absolute URL of the product's default image; `null` when the product has none. */
   product_image?: string | null
   quantity: number
