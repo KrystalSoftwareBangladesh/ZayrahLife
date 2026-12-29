@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import PriceDisplay from '@/components/common/PriceDisplay.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import { useCartStore } from '@/stores/cart'
+import { useAuthStore } from '@/stores/auth'
+import { useWishlistStore } from '@/stores/wishlist'
 import { useRatingSummary } from '@/composables/useRatingSummary'
 import type { EmbeddedRatingSummary } from '@/api/types'
 
@@ -34,7 +36,26 @@ interface ProductCardProduct extends EmbeddedRatingSummary {
 const props = defineProps<{ product: ProductCardProduct }>()
 
 const router = useRouter()
+const route = useRoute()
 const cartStore = useCartStore()
+
+// ── Wishlist heart (issue #107) ─────────────────────────────────
+const authStore = useAuthStore()
+const wishlistStore = useWishlistStore()
+void wishlistStore.ensureLoaded()
+
+const isWishlisted = computed(() => wishlistStore.isWishlisted(props.product.id))
+const isWishlistToggling = computed(() => wishlistStore.toggling === props.product.id)
+
+const toggleWishlist = (event: Event) => {
+  event.stopPropagation()
+  if (!authStore.isAuthenticated) {
+    router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
+  void wishlistStore.toggle({ id: props.product.id })
+}
+// ── End wishlist heart ──────────────────────────────────────────
 
 // Real ratings only: embedded payload fields when present, otherwise the
 // session-cached review-summary. `summary` stays null when unknown and the
@@ -96,15 +117,34 @@ const addToCart = (event: Event) => {
       >
         Coming Soon
       </div>
+      <!-- Wishlist heart (issue #107): top-right; the stock badges moved to the bottom. -->
+      <button
+        type="button"
+        class="absolute top-3 right-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 shadow-sm hover:bg-white transition-colors disabled:opacity-60"
+        :class="isWishlisted ? 'text-red-500' : 'text-gray-500 hover:text-red-500'"
+        :disabled="isWishlistToggling"
+        :aria-label="isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'"
+        :aria-pressed="isWishlisted"
+        @click="toggleWishlist"
+      >
+        <svg class="w-5 h-5" :fill="isWishlisted ? 'currentColor' : 'none'" stroke="currentColor" viewBox="0 0 24 24">
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+          />
+        </svg>
+      </button>
       <div
         v-if="isOutOfStock && !isUpcoming"
-        class="absolute top-3 right-3 px-2 py-1 text-xs font-semibold text-white bg-gray-700 rounded-full"
+        class="absolute bottom-3 right-3 px-2 py-1 text-xs font-semibold text-white bg-gray-700 rounded-full"
       >
         Out of Stock
       </div>
       <div
         v-else-if="isLowStock"
-        class="absolute top-3 right-3 px-2 py-1 text-xs font-semibold text-orange-700 bg-orange-100 rounded-full"
+        class="absolute bottom-3 right-3 px-2 py-1 text-xs font-semibold text-orange-700 bg-orange-100 rounded-full"
       >
         Low Stock
       </div>
