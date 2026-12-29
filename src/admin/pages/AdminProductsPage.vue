@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { RouterLink, useRoute } from 'vue-router'
 import DataTable from '@/components/admin/DataTable.vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
@@ -11,6 +12,7 @@ import PriceHistoryModal from '@/components/admin/catalog/PriceHistoryModal.vue'
 import { useAdminProductStore } from '@/stores/admin/productStore'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
+import { parseProductListQuery } from '@/composables/useAdminDrilldownQuery'
 import type { ProductList, ProductUpdateRequest, ProductVariantList } from '@/api/types'
 
 interface VariantForm {
@@ -38,7 +40,14 @@ const categoryStore = useCategoryStore()
 // Permission seam (issue #123): product and variant edits/deletes.
 const { can } = useAdminPermissions()
 
-const searchQuery = ref('')
+// Dashboard drill-down (issue #172): `?search=` (restock rows) and
+// `?attention=` (catalog gaps) pre-filter the list; a drilled-in list links
+// back to the dashboard. `attention=needs-attention` has no single backend
+// filter (it is an OR of three gaps) and shows a note instead.
+const route = useRoute()
+const drilldown = parseProductListQuery(route.query)
+
+const searchQuery = ref(drilldown.search ?? '')
 const categoryFilter = ref('')
 const searchTimeout = ref<number | null>(null)
 
@@ -162,11 +171,15 @@ const fetchProductList = (page = 1) => {
     category: categoryFilter.value ? Number(categoryFilter.value) : undefined,
     // issue #151: quality filters — the admin sends `false` to list exactly
     // the products MISSING that attribute (`is_zero`/`on_sale` are positive).
+    // issue #172: the dashboard drill-downs reuse the same vocabulary for
+    // out-of-stock (`is_out_of_stock`) and no-brand (`brands: 0` sentinel).
     has_image: quality.value.missingImage ? false : undefined,
     has_category: quality.value.missingCategory ? false : undefined,
     has_warranty: quality.value.missingWarranty ? false : undefined,
     is_zero: quality.value.zeroPrice ? true : undefined,
-    on_sale: quality.value.onSale ? true : undefined
+    on_sale: quality.value.onSale ? true : undefined,
+    is_out_of_stock: quality.value.outOfStock ? true : undefined,
+    brands: quality.value.noBrand ? [0] : undefined
   })
 }
 
@@ -180,11 +193,14 @@ const handleSearch = () => {
 // ── Catalog quality filters (issue #151) ──────────────────────
 // BEGIN issue#151 cluster
 const quality = ref({
-  missingImage: false,
-  missingCategory: false,
+  missingImage: drilldown.filters.missingImage,
+  missingCategory: drilldown.filters.missingCategory,
   missingWarranty: false,
-  zeroPrice: false,
-  onSale: false
+  zeroPrice: drilldown.filters.zeroPrice,
+  onSale: false,
+  // issue #172 drill-down vocabulary (also toggleable as chips).
+  outOfStock: drilldown.filters.outOfStock,
+  noBrand: drilldown.filters.noBrand
 })
 
 type QualityKey = keyof typeof quality.value
@@ -194,7 +210,9 @@ const qualityChips: Array<{ key: QualityKey; label: string }> = [
   { key: 'missingCategory', label: 'Missing category' },
   { key: 'missingWarranty', label: 'Missing warranty' },
   { key: 'zeroPrice', label: 'Zero price' },
-  { key: 'onSale', label: 'On sale' }
+  { key: 'onSale', label: 'On sale' },
+  { key: 'outOfStock', label: 'Out of stock' },
+  { key: 'noBrand', label: 'No brand' }
 ]
 
 const toggleQuality = (key: QualityKey): void => {
@@ -411,6 +429,21 @@ const handlePageChange = (page: number) => {
 
 <template>
   <div class="space-y-6">
+    <RouterLink
+      v-if="drilldown.active"
+      :to="{ name: 'admin-dashboard' }"
+      class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700"
+    >
+      <span aria-hidden="true">←</span> Back to dashboard
+    </RouterLink>
+    <div
+      v-if="drilldown.needsAttentionNote"
+      class="p-3 bg-amber-50 border border-amber-200 rounded-lg text-sm text-amber-800"
+    >
+      “Needs attention” = missing image, category or brand. The catalog list API cannot
+      express that OR in one filter, so the matching gap chips below are one click away
+      (the dashboard counts all three).
+    </div>
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-2xl font-bold text-gray-900">Products</h1>

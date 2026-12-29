@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
 import OrderFiltersBar from '@/components/admin/sales/OrderFiltersBar.vue'
 import type { AdminOrder } from '@/stores/admin/orderStore'
 import type { OrderListFilters } from '@/stores/admin/orderStore'
+import { parseOrderListQuery } from '@/composables/useAdminDrilldownQuery'
 import { useOrderStore } from '@/stores/admin/orderStore'
 import { useCustomerStore } from '@/stores/admin/customerStore'
 
@@ -27,11 +28,16 @@ const columnThemes = [
   { dotClass: 'bg-slate-500', toneClass: 'border-slate-200 bg-slate-50/60' }
 ]
 
+const route = useRoute()
 const router = useRouter()
 const orderStore = useOrderStore()
 const customerStore = useCustomerStore()
 
-const orderFilters = ref<OrderListFilters>({})
+// Dashboard drill-down (issue #172): `?status=`/`?date=` pre-filter the
+// board's filter bar; a drilled-in list links back to the dashboard.
+const drilldown = parseOrderListQuery(route.query)
+
+const orderFilters = ref<OrderListFilters>({ ...drilldown.filters })
 const draggedOrderId = ref<string | null>(null)
 const updatingOrderIds = ref<Record<string, boolean>>({})
 
@@ -168,12 +174,19 @@ function openOrderDetails(orderId: string) {
 onMounted(async () => {
   void customerStore.fetchCustomers({ page: 1, page_size: 100 })
   await orderStore.fetchStatusMetadata()
-  await orderStore.fetchOrders()
+  await orderStore.fetchOrders(drilldown.filters)
 })
 </script>
 
 <template>
   <div class="space-y-5">
+    <RouterLink
+      v-if="drilldown.active"
+      :to="{ name: 'admin-dashboard' }"
+      class="inline-flex items-center gap-1 text-sm font-medium text-primary-600 hover:text-primary-700"
+    >
+      <span aria-hidden="true">←</span> Back to dashboard
+    </RouterLink>
     <div class="bg-white border border-gray-200 rounded-xl p-5 shadow-sm">
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div>
