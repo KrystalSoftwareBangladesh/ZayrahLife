@@ -4627,3 +4627,30 @@ export interface ShippingListParams {
   page_size?: number
 }
 // END issue#153 block
+
+// ── SEO suite (issue #155) ──────────────────────────────────────
+// BEGIN issue#155 block
+// (one delimited block for the SEO surface — src/utils/seo.ts and
+// src/utils/sitemap.ts. The payload below is the public
+// GET /api/v1/seo/sitemap-urls/ response.)
+
+/** One indexable row of `GET /api/v1/seo/sitemap-urls/`. */
+export interface SitemapUrlEntry {
+  /** Backend slug; the caller turns it into a storefront URL. */
+  slug: string
+  /** W3C datetime of the last content change. */
+  lastmod: string
+}
+
+/**
+ * `GET /api/v1/seo/sitemap-urls/` (public, no auth). Active products,
+ * categories, brands and published blog posts. `brands` currently maps
+ * to no storefront route and is skipped by `sitemapPayloadToEntries`.
+ */
+export interface SitemapUrlsResponse {
+  products: SitemapUrlEntry[]
+  categories: SitemapUrlEntry[]
+  brands: SitemapUrlEntry[]
+  blogs: SitemapUrlEntry[]
+}
+// END issue#155 block

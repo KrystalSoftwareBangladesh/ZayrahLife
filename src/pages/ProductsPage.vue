@@ -1,11 +1,19 @@
 <script setup>
-import { computed, onMounted, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   useProductStore,
   parseCatalogQuery,
   serializeCatalogQuery
 } from '@/stores/products'
+import {
+  applyPageSeo,
+  resetPageSeo,
+  breadcrumbJsonLd,
+  productItemListJsonLd,
+  setJsonLd,
+  resetJsonLd
+} from '@/utils/seo'
 import ProductCard from '@/components/product/ProductCard.vue'
 import BaseButton from '@/components/common/BaseButton.vue'
 import ProductFilterPanel from '@/components/product/ProductFilterPanel.vue'
@@ -43,8 +51,14 @@ const applyRouteQuery = async (rawQuery) => {
 }
 
 onMounted(() => {
+  applyCatalogSeo()
   void productStore.fetchCategoryTree()
   void applyRouteQuery(route.query)
+})
+
+onBeforeUnmount(() => {
+  resetPageSeo()
+  resetJsonLd()
 })
 
 watch(() => route.query, (rawQuery) => {
@@ -79,6 +93,38 @@ const loadChildren = (categoryId) => {
 const retry = () => {
   void productStore.refreshCatalog()
 }
+
+// ── SEO suite (issue #155) — catalog meta + JSON-LD ─────────────
+const siteOrigin = window.location.origin
+
+const absoluteUrl = (path) =>
+  path.startsWith('http') ? path : `${siteOrigin}${path.startsWith('/') ? '' : '/'}${path}`
+
+const applyCatalogSeo = () => {
+  const search = productStore.query.search.trim()
+  applyPageSeo({
+    title: search ? `Search: ${search} | ZayrahLife` : 'Products | ZayrahLife',
+    description: search
+      ? `Products matching "${search}" in the ZayrahLife catalog.`
+      : 'Browse the complete ZayrahLife collection.'
+  })
+
+  setJsonLd('breadcrumb', breadcrumbJsonLd([
+    { name: 'Home', url: absoluteUrl('/') },
+    { name: 'Products', url: absoluteUrl('/products') }
+  ]))
+
+  setJsonLd('product-list', productItemListJsonLd(products.value.map(product => ({
+    name: product.name,
+    url: absoluteUrl(`/products/${product.slug}`),
+    image: product.images.length > 0 ? absoluteUrl(product.images[0]) : null,
+    price: product.price
+  }))))
+}
+
+watch(products, applyCatalogSeo)
+watch(() => productStore.query.search, applyCatalogSeo)
+// ── End SEO suite (issue #155) ──────────────────────────────────
 </script>
 
 <template>

@@ -8,5 +8,12 @@
     "strict": true,
     "noEmit": true
   },
-  "include": ["vite.config.ts", "vitest.config.ts"]
+  "include": [
+    "vite.config.ts",
+    "vitest.config.ts",
+    // The sitemap build step in vite.config.ts imports the pure builder
+    // (issue #155); a composite project must list every file it reaches.
+    "src/utils/sitemap.ts",
+    "src/api/types.ts"
+  ]
 }
