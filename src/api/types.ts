@@ -4668,3 +4668,118 @@ export interface CategoryStatistics {
   sub_menu_categories: number
 }
 // END issue#148 block
+
+// ── Products bulk operations and price history (issue #149) ───
+// BEGIN issue#149 block
+
+/** `DiscountTypeEnum` of the discount endpoints. */
+export type DiscountType = 'FLAT' | 'PERCENTAGE'
+
+/** Staff discount payload of `PUT /api/v1/products/{id}/discount/` and the bulk set. */
+export interface ProductDiscountRequest {
+  discount_type: DiscountType
+  /** Amount off (FLAT) or percent off (PERCENTAGE). */
+  discount_value: string
+  /** Scheduled discounts: the first instant it applies. */
+  starts_at?: string | null
+  /** Scheduled discounts: the instant it stops applying. Give both dates or neither. */
+  ends_at?: string | null
+}
+
+/** `{ id, name }` rows shared by the bulk reports. */
+export interface ProductBulkNameRef {
+  id: number
+  name: string
+}
+
+export interface ProductBulkBrandRef {
+  id: number
+  name: string
+}
+
+export interface ProductBulkBrandUpdateRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  /** An active brand id, or null to clear the brand. */
+  brand: number | null
+  dry_run?: boolean
+}
+
+export interface ProductBulkBrandChange extends ProductBulkNameRef {
+  current_brand: ProductBulkBrandRef | null
+}
+
+/** All-or-nothing brand change report (`unchanged` rows already carry the brand). */
+export interface ProductBulkBrandUpdateResult {
+  brand: ProductBulkBrandRef | null
+  dry_run: boolean
+  to_change: ProductBulkBrandChange[]
+  unchanged: ProductBulkNameRef[]
+  updated: number
+}
+
+export interface ProductBulkWarrantyUpdateRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  /** Short warranty text, or an empty string to clear it. */
+  warranty: string
+  dry_run?: boolean
+}
+
+export interface ProductBulkWarrantyChange extends ProductBulkNameRef {
+  current_warranty: string
+}
+
+export interface ProductBulkWarrantyUpdateResult {
+  warranty: string
+  dry_run: boolean
+  to_change: ProductBulkWarrantyChange[]
+  unchanged: ProductBulkNameRef[]
+  updated: number
+}
+
+export interface ProductBulkDiscountRequest extends ProductDiscountRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  dry_run?: boolean
+}
+
+/** A product that cannot take the discount; the whole request is refused. */
+export interface ProductBulkDiscountBlocked extends ProductBulkNameRef {
+  reason: string
+  message: string
+}
+
+export interface ProductBulkDiscountResult {
+  dry_run: boolean
+  to_change: ProductBulkNameRef[]
+  blocked: ProductBulkDiscountBlocked[]
+  updated: number
+}
+
+export interface ProductIdsRequest {
+  /** 1-100 product ids. */
+  product_ids: number[]
+  dry_run?: boolean
+}
+
+export interface ProductBulkDiscountRemoveResult {
+  dry_run: boolean
+  to_change: ProductBulkNameRef[]
+  unchanged: ProductBulkNameRef[]
+  updated: number
+}
+
+/** One price change of a product (`GET /api/v1/products/{id}/price-history/`, newest first). */
+export interface ProductPriceHistoryEntry {
+  id: number
+  price: string
+  changed_at: string
+  changed_by: string
+}
+
+export interface ProductPriceHistoryParams {
+  page?: number
+  page_size?: number
+}
+// END issue#149 block

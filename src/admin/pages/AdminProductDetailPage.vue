@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import ImageMaintenanceActions from '@/components/admin/ImageMaintenanceActions.vue'
+import PriceHistoryModal from '@/components/admin/catalog/PriceHistoryModal.vue'
 import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import { useInventoryStore } from '@/stores/admin/inventoryStore'
 import { useAdminProductImageStore } from '@/stores/admin/productImageStore'
@@ -32,6 +33,9 @@ const product = computed(() => inventoryStore.getProductById(productId.value))
 const showAdjustModal = ref(false)
 const selectedVariant = ref<VariantRow | null>(null)
 const adjustmentAmount = ref(0)
+
+// issue #149: staff price-history viewer
+const showPriceHistory = ref(false)
 
 const getVariantStatus = (variant: VariantRow): string => {
   if (variant.stock === 0) return 'out_of_stock'
@@ -166,10 +170,17 @@ watch(
           <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7" />
         </svg>
       </button>
-      <div>
+      <div class="flex-1">
         <h1 class="text-2xl font-bold text-gray-900">Product Details</h1>
         <p class="text-gray-500">Manage product inventory</p>
       </div>
+      <!-- issue #149: price history viewer -->
+      <button
+        @click="showPriceHistory = true"
+        class="px-4 py-2 text-sm font-medium text-primary-700 bg-white border border-primary-200 rounded-lg hover:bg-primary-50 transition-colors"
+      >
+        Price history
+      </button>
     </div>
 
     <div v-if="!product" class="bg-white rounded-lg shadow-sm border border-gray-200 p-12 text-center">
@@ -477,6 +488,13 @@ watch(
       variant="danger"
       @confirm="confirmDelete"
       @cancel="deleteTarget = null"
+    />
+
+    <!-- issue #149: price history (newest first, paginated) -->
+    <PriceHistoryModal
+      :show="showPriceHistory"
+      :product-id="productId"
+      @close="showPriceHistory = false"
     />
   </div>
 </template>

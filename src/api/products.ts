@@ -5,11 +5,22 @@ import type {
   CatalogProductListParams,
   PaginatedResponse,
   ProductBrandRef,
+  ProductBulkBrandUpdateRequest,
+  ProductBulkBrandUpdateResult,
+  ProductBulkDiscountRequest,
+  ProductBulkDiscountRemoveResult,
+  ProductBulkDiscountResult,
+  ProductBulkWarrantyUpdateRequest,
+  ProductBulkWarrantyUpdateResult,
   ProductCreateRequest,
   ProductCreateUpdateResponse,
   ProductDetail,
+  ProductDiscountRequest,
+  ProductIdsRequest,
   ProductList,
   ProductOverviewReport,
+  ProductPriceHistoryEntry,
+  ProductPriceHistoryParams,
   ProductUpdateRequest,
   ProductVariantCreateRequest,
   ProductVariantList,
@@ -114,6 +125,65 @@ export const productsApi = {
   async delete(id: number): Promise<void> {
     return http.delete(`/api/v1/products/${id}/`)
   },
+
+  // ── Products bulk operations and price history (issue #149) ─
+
+  /**
+   * Sets (or clears) the brand of 1-100 products, all-or-nothing
+   * (`POST /api/v1/products/bulk-update-brand/`). Products that already
+   * carry the target brand are reported under `unchanged`. With `dry_run`
+   * nothing is changed and the same report is returned.
+   */
+  async bulkUpdateBrand(request: ProductBulkBrandUpdateRequest): Promise<ProductBulkBrandUpdateResult> {
+    return http.post<ProductBulkBrandUpdateResult>('/api/v1/products/bulk-update-brand/', request)
+  },
+
+  /** Bulk warranty text (empty string clears it) (`POST .../bulk-update-warranty/`). */
+  async bulkUpdateWarranty(
+    request: ProductBulkWarrantyUpdateRequest
+  ): Promise<ProductBulkWarrantyUpdateResult> {
+    return http.post<ProductBulkWarrantyUpdateResult>('/api/v1/products/bulk-update-warranty/', request)
+  },
+
+  /**
+   * Gives 1-100 products the same discount, all-or-nothing
+   * (`POST .../bulk-set-discount/`). With `dry_run` the report (including
+   * `blocked` rows) comes back as a 200 and nothing is written; without it
+   * a blocked product makes the request a 400.
+   */
+  async bulkSetDiscount(request: ProductBulkDiscountRequest): Promise<ProductBulkDiscountResult> {
+    return http.post<ProductBulkDiscountResult>('/api/v1/products/bulk-set-discount/', request)
+  },
+
+  /** Clears the discount of 1-100 products (`POST .../bulk-remove-discount/`). */
+  async bulkRemoveDiscount(request: ProductIdsRequest): Promise<ProductBulkDiscountRemoveResult> {
+    return http.post<ProductBulkDiscountRemoveResult>('/api/v1/products/bulk-remove-discount/', request)
+  },
+
+  /** Sets or replaces one product's discount (`PUT .../{id}/discount/`); returns the product. */
+  async setDiscount(id: number, data: ProductDiscountRequest): Promise<ProductDetail> {
+    return http.put<ProductDetail>(`/api/v1/products/${id}/discount/`, data)
+  },
+
+  /** Clears one product's discount (`DELETE .../{id}/discount/`); returns the product. */
+  async removeDiscount(id: number): Promise<ProductDetail> {
+    return http.delete<ProductDetail>(`/api/v1/products/${id}/discount/`)
+  },
+
+  /** Every price change of one product, newest first (`GET .../{id}/price-history/`). */
+  async priceHistory(
+    id: number,
+    params: ProductPriceHistoryParams = {}
+  ): Promise<PaginatedResponse<ProductPriceHistoryEntry>> {
+    const query = new URLSearchParams()
+    if (params.page) query.set('page', String(params.page))
+    if (params.page_size) query.set('page_size', String(params.page_size))
+    const queryStr = query.toString()
+    return http.get<PaginatedResponse<ProductPriceHistoryEntry>>(
+      `/api/v1/products/${id}/price-history/${queryStr ? `?${queryStr}` : ''}`
+    )
+  },
+  // ── End products bulk operations and price history (issue #149)
 
   // ── Reporting (issue #129) ───────────────────────────────────
 
