@@ -5,10 +5,13 @@ import StatusBadge from '@/components/admin/StatusBadge.vue'
 import FormInput from '@/components/admin/FormInput.vue'
 import FormSelect from '@/components/admin/FormSelect.vue'
 import { useCustomerStore } from '@/stores/admin/customerStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const route = useRoute()
 const router = useRouter()
 const customerStore = useCustomerStore()
+// Permission seam (issue #123): editing a customer profile needs change_customerprofile.
+const { can } = useAdminPermissions()
 
 const isEditingNotes = ref(false)
 const editedNotes = ref('')
@@ -142,7 +145,7 @@ const cancelEdit = () => {
             <div class="flex items-center justify-between mb-4">
               <h3 class="text-lg font-semibold text-gray-900">Customer Information</h3>
               <button
-                v-if="!isEditing"
+                v-if="!isEditing && can(ADMIN_PERMISSIONS.changeCustomer)"
                 @click="startEdit"
                 class="text-sm text-primary-600 hover:text-primary-700"
               >
@@ -218,7 +221,7 @@ const cancelEdit = () => {
             <div class="flex items-center justify-between mb-4">
               <h3 class="text-lg font-semibold text-gray-900">Notes</h3>
               <button
-                v-if="!isEditingNotes"
+                v-if="!isEditingNotes && can(ADMIN_PERMISSIONS.changeCustomer)"
                 @click="startEditNotes"
                 class="text-sm text-primary-600 hover:text-primary-700"
               >

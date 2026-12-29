@@ -12,6 +12,7 @@ import {
   CAMPAIGN_PHASES,
   type CampaignResultSummary
 } from '@/stores/admin/campaignStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type {
   CampaignConflict,
   CampaignCreateRequest,
@@ -23,6 +24,8 @@ import type {
 } from '@/api/types'
 
 const campaignStore = useAdminCampaignStore()
+// Permission seam (issue #123): see useAdminPermissions docs.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const phaseFilter = ref<CampaignPhase | ''>('')
@@ -114,11 +117,17 @@ const handleSearch = () => {
 const phaseOf = (campaign: CampaignList): CampaignPhase => campaign.phase
 
 const canEdit = (campaign: CampaignList) => ['DRAFT', 'SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
-const canPublish = (campaign: CampaignList) => phaseOf(campaign) === 'DRAFT'
-const canRefresh = (campaign: CampaignList) => ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
-const canCancel = (campaign: CampaignList) => ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
+// Permission seam (issue #123): publish/refresh share the publish permission,
+// cancel and delete their own; the phase rules stay authoritative.
+const canPublish = (campaign: CampaignList) =>
+  can(ADMIN_PERMISSIONS.publishCampaign) && phaseOf(campaign) === 'DRAFT'
+const canRefresh = (campaign: CampaignList) =>
+  can(ADMIN_PERMISSIONS.publishCampaign) && ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
+const canCancel = (campaign: CampaignList) =>
+  can(ADMIN_PERMISSIONS.cancelCampaign) && ['SCHEDULED', 'LIVE'].includes(phaseOf(campaign))
 /** The API only deletes drafts; a published campaign is cancelled instead. */
-const canDelete = (campaign: CampaignList) => phaseOf(campaign) === 'DRAFT'
+const canDelete = (campaign: CampaignList) =>
+  can(ADMIN_PERMISSIONS.deleteCampaign) && phaseOf(campaign) === 'DRAFT'
 
 const formatDateTime = (value: string | null) => {
   return value

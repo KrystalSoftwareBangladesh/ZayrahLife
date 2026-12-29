@@ -6,6 +6,7 @@ import FormSelect from '@/components/admin/FormSelect.vue'
 import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useCategoryStore } from '@/stores/admin/categoryStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { Category, CategoryUpdateRequest } from '@/api/types'
 
 interface CategoryForm {
@@ -16,6 +17,8 @@ interface CategoryForm {
 }
 
 const categoryStore = useCategoryStore()
+// Permission seam (issue #123): category create/edit/delete.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const searchTimeout = ref<number | null>(null)
@@ -206,6 +209,7 @@ const handlePageChange = (page: number) => {
         <p class="text-gray-500 mt-1">Create and manage product category hierarchy</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addCategory)"
         @click="openCreateModal"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
       >
@@ -240,7 +244,7 @@ const handlePageChange = (page: number) => {
       :columns="columns"
       :data="categoryStore.categories"
       :loading="categoryStore.loading"
-      @row-click="openEditModal"
+      @row-click="can(ADMIN_PERMISSIONS.changeCategory) && openEditModal($event)"
     >
       <template #name="{ row }">
         <span class="font-medium">{{ row.name }}</span>
@@ -257,12 +261,14 @@ const handlePageChange = (page: number) => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2">
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeCategory)"
             @click.stop="openEditModal(row)"
             class="px-2 py-1 text-xs font-medium text-primary-700 bg-primary-50 rounded hover:bg-primary-100 transition-colors"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteCategory)"
             @click.stop="openDeleteModal(row)"
             class="px-2 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100 transition-colors"
           >

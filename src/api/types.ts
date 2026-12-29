@@ -3442,3 +3442,310 @@ export interface OrderNotificationRecipientParams {
   ordering?: string
 }
 // ── End company settings & order notifications (issue#114) ───────
+
+// ── Attributes admin (issue #116) ────────────────────────────────
+// BEGIN issue#116 block
+// (one delimited block for the admin attribute surface —
+// src/api/attributes.ts. Attributes and their values are what the
+// public `GET /api/v1/products/attribute-facets/` (issue #94 block,
+// `AttributeFacet`) exposes as storefront catalog facets: this admin
+// surface is what manages those facets.)
+
+/** A product attribute, e.g. "RAM Type"; rows carry the live value count. */
+export interface Attribute {
+  id: number
+  name: string
+  /** Generated from the name on create and never changed. */
+  slug: string
+  /** Specification section, e.g. "Memory"; free text, `''` when unset. */
+  group: string
+  unit: string
+  /** Offer this attribute as a storefront filter (`attribute-facets`). */
+  is_filterable: boolean
+  display_order: number
+  /** Count of the attribute's active values. */
+  values_count: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AttributeListParams {
+  page?: number
+  page_size?: number
+  /** Matches `name` and `group`. */
+  search?: string
+  is_filterable?: boolean
+  group?: string
+  /** `display_order`, `name`, `created_at` or `id` (prefix for descending). */
+  ordering?: string
+}
+
+/** Input for `POST /api/v1/attributes/`; the slug is server-generated. */
+export interface AttributeCreateRequest {
+  name: string
+  group?: string
+  unit?: string
+  is_filterable?: boolean
+  display_order?: number
+}
+
+export type AttributeUpdateRequest = Partial<AttributeCreateRequest>
+
+/** One value of an attribute, e.g. "DDR5"; rows carry the live product count. */
+export interface AttributeValue {
+  id: number
+  /** The owning attribute's id. */
+  attribute: number
+  value: string
+  /** Generated from the value on create and never changed. */
+  slug: string
+  /** Leading number of the value ("3200MHz" → 3200); `null` when none. */
+  numeric_value: number | string | null
+  display_order: number
+  /** Count of active products using this value. */
+  product_count: number
+  created_at?: string
+  updated_at?: string
+}
+
+export interface AttributeValueListParams {
+  page?: number
+  page_size?: number
+  /** Matches `value`. */
+  search?: string
+  attribute?: number
+  /** `display_order`, `numeric_value`, `value` or `id`. */
+  ordering?: string
+}
+
+/**
+ * Input for `POST /api/v1/attribute-values/`. The endpoint is
+ * get-or-create: a value matching an existing one (ignoring case,
+ * spaces, hyphens and underscores) answers 200 with that value
+ * instead of creating a duplicate (201 when created).
+ */
+export interface AttributeValueCreateRequest {
+  attribute: number
+  value: string
+}
+
+export interface AttributeValueUpdateRequest {
+  value?: string
+  display_order?: number
+}
+// END issue#116 block
+
+// ── Analytics (issue #118) ─────────────────────────────────────
+// BEGIN issue#118 block
+// (one delimited block for the analytics surface — src/api/analytics.ts)
+
+/** `POST /api/v1/analytics/heartbeat/` body. */
+export interface VisitorHeartbeatRequest {
+  /** Client-generated, non-persistent id (sessionStorage); 1–64 chars. */
+  session_id: string
+}
+
+/** `GET /api/v1/analytics/live-visitors/` payload (`{ success, data }`). */
+export interface LiveVisitorsReport {
+  /** Distinct visitor sessions with a heartbeat in the last 90 seconds. */
+  count: number
+  as_of: string
+}
+
+export interface TrafficPeriod {
+  days: number
+  start_date: string
+  end_date: string
+}
+
+export interface TrafficChannel {
+  channel: string
+  sessions: number
+}
+
+export interface TrafficCountry {
+  country: string
+  sessions: number
+}
+
+/**
+ * `GET /api/v1/analytics/traffic/?days=` payload (GA4). `configured:
+ * false` — answered with HTTP 503 — is real data ("not connected"),
+ * not an error state; `error` then carries the reason.
+ */
+export interface TrafficReport {
+  configured: boolean
+  error?: string | null
+  period: TrafficPeriod
+  total_sessions: number
+  /** Percentage (0–100, two decimals). */
+  conversion_rate: number
+  channels: TrafficChannel[]
+  countries: TrafficCountry[]
+}
+
+/** Both analytics reports answer wrapped in `{ success, data }`. */
+export interface AnalyticsEnvelope<T> {
+  success: boolean
+  data: T
+}
+// END issue#118 block
+
+// ── System tools (issue #120) ───────────────────────────────────
+// BEGIN issue#120 block
+// (one delimited block for the system-tools surface: request logs —
+// src/api/requestLogs.ts — and inventory movements — src/api/inventory.ts)
+
+/** Slim identity summary embedded in a request log row. */
+export interface RequestLogUserSummary {
+  id: number
+  full_name: string
+  email: string | null
+  username: string
+}
+
+/** One lean `GET /api/v1/request-logs/` row (no payload fields). */
+export interface RequestLog {
+  id: number
+  request_id: string
+  user: RequestLogUserSummary | null
+  is_authenticated: boolean
+  anonymous_id: string
+  ip_address: string | null
+  client_type: string
+  request_method: string
+  request_path: string
+  route_pattern: string
+  status_code: number
+  is_success: boolean
+  outcome: string
+  duration_ms: number
+  request_size_bytes: number
+  response_size_bytes: number
+  exception_type: string
+  created_at: string
+}
+
+/**
+ * `GET /api/v1/request-logs/{id}/`. The payload fields (`request_body`,
+ * `form_fields`, `response_body`, `error_details`, `traceback`) are
+ * permission-gated server-side and are *omitted* without their
+ * permission — callers must render them only when present.
+ */
+export interface RequestLogDetail extends RequestLog {
+  forwarded_for: string
+  user_agent: string
+  browser: string
+  browser_version: string
+  operating_system: string
+  operating_system_version: string
+  device_type: string
+  is_mobile: boolean
+  is_bot: boolean
+  bot_name: string
+  origin: string
+  referer: string
+  frontend_route: string
+  query_parameters: Record<string, unknown>
+  query_string: string
+  headers: Record<string, unknown>
+  is_multipart: boolean
+  files: unknown[]
+  file_count: number
+  total_file_size_bytes: number
+  started_at: string
+  completed_at: string | null
+  error_message: string
+  /** Permission-gated; omitted without `view_request_log_request_payload`. */
+  request_body?: unknown
+  /** Permission-gated; omitted without `view_request_log_request_payload`. */
+  form_fields?: Record<string, unknown>
+  /** Permission-gated; omitted without `view_request_log_response_payload`. */
+  response_body?: unknown
+  /** Permission-gated; omitted without `view_request_log_error_details`. */
+  error_details?: unknown
+  /** Permission-gated; omitted without `view_request_log_traceback`. */
+  traceback?: string
+}
+
+export interface RequestLogListParams {
+  page?: number
+  page_size?: number
+  /** Matches `request_id`, `request_path`, `route_pattern`, `error_message`, `exception_type`. */
+  search?: string
+  ordering?: string
+  user?: number
+  is_authenticated?: boolean
+  ip_address?: string
+  client_type?: string
+  request_method?: string
+  status_code?: number
+  /** Lower/upper bound of the status code range. */
+  status_code_min?: number
+  status_code_max?: number
+  /** Slow requests: at least / at most this many ms. */
+  min_duration_ms?: number
+  max_duration_ms?: number
+  /** Whether any error or exception was recorded. */
+  has_error?: boolean
+  error_message?: string
+  created_after?: string
+  created_before?: string
+  created_date?: string
+  created_hour?: number
+  request_path?: string
+  route_pattern?: string
+  outcome?: string
+  exception_type?: string
+}
+
+export type InventoryMovementType = 'PURCHASE' | 'SALE' | 'REFUND' | 'ADJUSTMENT' | 'OPENING'
+export type InventoryMovementReferenceType = 'PURCHASE' | 'ORDER' | 'RETURN' | 'MANUAL'
+
+/** One `GET /api/v1/inventory-movements/` row (read-only in the admin). */
+export interface InventoryMovement {
+  id: number
+  /** `ProductVariant.__str__` (StringRelatedField), not an object. */
+  product_variant: string | null
+  /** Positive for stock in, negative for stock out. */
+  quantity: number
+  movement_type: InventoryMovementType
+  reference_type: InventoryMovementReferenceType | null
+  reference_id: number | null
+  created_at: string
+  created_by: string | null
+}
+
+export interface InventoryMovementListParams {
+  page?: number
+  page_size?: number
+  ordering?: string
+  movement_type?: InventoryMovementType
+  /** Product id (`product_variant__product__id`). */
+  product?: number
+  /** Variant id (`product_variant__id`). */
+  variant?: number
+}
+// END issue#120 block
+
+// ── Admin permissions (issue #123) ──────────────────────────────
+// BEGIN issue#123 block
+// (one delimited block for the admin permission seam —
+// src/composables/useAdminPermissions.ts)
+
+/**
+ * The `GET /api/v1/users/me/` profile as the backend's
+ * `UserProfileSerializer` actually renders it (verified read-only
+ * against `user_api/serializers/user.py`): in addition to the
+ * `UserProfile` fields it carries a `permissions` list, a `role` and
+ * the superuser flag. `to_representation` renames `is_superuser` to
+ * `is_superadmin` and drops the separate name fields.
+ */
+export interface AdminUserProfile extends UserProfile {
+  /** `sorted(user.get_all_permissions())` — `app_label.codename` strings. */
+  permissions?: string[]
+  role?: string | null
+  /** Superuser flag, renamed from `is_superuser` by the serializer. */
+  is_superadmin?: boolean
+}
+// END issue#123 block

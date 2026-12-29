@@ -7,9 +7,12 @@ import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { productsApi } from '@/api/products'
 import { useAdminQuestionStore } from '@/stores/admin/questionStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { AdminProductQuestion, ProductList } from '@/api/types'
 
 const questionStore = useAdminQuestionStore()
+// Permission seam (issue #123): answer/publish/hide share change_productquestion.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const statusFilter = ref('')
@@ -172,6 +175,7 @@ const formatDate = (value?: string | null) => {
         <p class="text-gray-500 mt-1">Answer customer questions and manage FAQs</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addProductQuestion)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openFaqModal"
       >
@@ -231,7 +235,7 @@ const formatDate = (value?: string | null) => {
       :columns="columns"
       :data="questionStore.questions"
       :loading="questionStore.loading"
-      @row-click="openAnswerModal($event)"
+      @row-click="can(ADMIN_PERMISSIONS.changeProductQuestion) && openAnswerModal($event)"
     >
       <template #product="{ row }">
         <span class="font-medium">{{ row.product?.name || '-' }}</span>
@@ -259,26 +263,28 @@ const formatDate = (value?: string | null) => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeProductQuestion)"
             class="px-3 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openAnswerModal(row)"
           >
             {{ row.answer ? 'Edit Answer' : 'Answer' }}
           </button>
           <button
-            v-if="row.status !== 'PUBLISHED' && row.answer"
+            v-if="row.status !== 'PUBLISHED' && row.answer && can(ADMIN_PERMISSIONS.changeProductQuestion)"
             class="px-3 py-1 text-xs font-medium text-white bg-green-600 rounded hover:bg-green-700"
             @click="requestAction('publish', row)"
           >
             Publish
           </button>
           <button
-            v-if="row.status === 'PUBLISHED'"
+            v-if="row.status === 'PUBLISHED' && can(ADMIN_PERMISSIONS.changeProductQuestion)"
             class="px-3 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="requestAction('hide', row)"
           >
             Hide
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteProductQuestion)"
             class="px-3 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700"
             @click="requestAction('delete', row)"
           >

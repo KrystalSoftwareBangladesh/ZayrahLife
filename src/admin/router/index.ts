@@ -115,6 +115,23 @@ const adminRoutes = [
         name: 'admin-tasks',
         component: () => import('@/admin/pages/AdminTasksPage.vue')
       },
+      // ── Admin platform (issues #116/#118/#120) — ONE cluster ─────
+      {
+        path: 'attributes',
+        name: 'admin-attributes',
+        component: () => import('@/admin/pages/AdminAttributesPage.vue')
+      },
+      {
+        path: 'analytics',
+        name: 'admin-analytics',
+        component: () => import('@/admin/pages/AdminAnalyticsPage.vue')
+      },
+      {
+        path: 'request-logs',
+        name: 'admin-request-logs',
+        component: () => import('@/admin/pages/AdminRequestLogsPage.vue')
+      },
+      // ── End admin platform cluster ────────────────────────────────
 
       // ── Email marketing admin routes (issue#109) ─────────────────
       {

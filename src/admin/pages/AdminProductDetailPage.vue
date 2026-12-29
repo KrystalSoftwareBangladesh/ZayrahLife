@@ -3,6 +3,8 @@ import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import StatusBadge from '@/components/admin/StatusBadge.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
+import ImageMaintenanceActions from '@/components/admin/ImageMaintenanceActions.vue'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import { useInventoryStore } from '@/stores/admin/inventoryStore'
 import { useAdminProductImageStore } from '@/stores/admin/productImageStore'
 import type { ProductImageActionResult } from '@/stores/admin/productImageStore'
@@ -21,6 +23,8 @@ const route = useRoute()
 const router = useRouter()
 const inventoryStore = useInventoryStore()
 const imageStore = useAdminProductImageStore()
+// Permission seam (issue #123): product-image uploads, edits and deletes.
+const { can } = useAdminPermissions()
 
 const productId = computed(() => Number(route.params.id))
 const product = computed(() => inventoryStore.getProductById(productId.value))
@@ -124,12 +128,6 @@ const setDefault = async (image: ProductImage): Promise<void> => {
 const optimizeImage = async (image: ProductImage): Promise<void> => {
   notice.value = ''
   const result = await imageStore.optimizeImage(image.id)
-  setFeedback(result)
-}
-
-const optimizeGallery = async (): Promise<void> => {
-  notice.value = ''
-  const result = await imageStore.optimizeGallery()
   setFeedback(result)
 }
 
@@ -270,14 +268,10 @@ watch(
             </p>
           </div>
           <div class="flex items-center gap-2">
+            <!-- Image maintenance (issue #120): bulk-optimize + resolution recalculation. -->
+            <ImageMaintenanceActions />
             <button
-              @click="optimizeGallery"
-              :disabled="imageStore.busy || imageStore.totalImages === 0"
-              class="px-3 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-            >
-              Optimize all
-            </button>
-            <button
+              v-if="can(ADMIN_PERMISSIONS.addProductImage)"
               @click="openUploadPicker"
               :disabled="imageStore.busy"
               class="px-3 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
@@ -348,6 +342,7 @@ watch(
                 <div class="flex items-center justify-between gap-1 pt-1">
                   <div class="flex items-center gap-1">
                     <button
+                      v-if="can(ADMIN_PERMISSIONS.changeProductImage)"
                       @click="moveImage(image, -1)"
                       :disabled="imageStore.busy || index === 0"
                       class="p-1.5 text-gray-500 hover:text-gray-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -359,6 +354,7 @@ watch(
                       </svg>
                     </button>
                     <button
+                      v-if="can(ADMIN_PERMISSIONS.changeProductImage)"
                       @click="moveImage(image, 1)"
                       :disabled="imageStore.busy || index === imageStore.images.length - 1"
                       class="p-1.5 text-gray-500 hover:text-gray-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -372,6 +368,7 @@ watch(
                   </div>
                   <div class="flex items-center gap-1">
                     <button
+                      v-if="can(ADMIN_PERMISSIONS.changeProductImage)"
                       @click="setDefault(image)"
                       :disabled="imageStore.busy || image.is_default"
                       class="p-1.5 text-gold-600 hover:text-gold-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -383,6 +380,7 @@ watch(
                       </svg>
                     </button>
                     <button
+                      v-if="can(ADMIN_PERMISSIONS.changeProductImage)"
                       @click="openReplacePicker(image)"
                       :disabled="imageStore.busy"
                       class="p-1.5 text-primary-600 hover:text-primary-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -394,6 +392,7 @@ watch(
                       </svg>
                     </button>
                     <button
+                      v-if="can(ADMIN_PERMISSIONS.addProductImage)"
                       @click="optimizeImage(image)"
                       :disabled="imageStore.busy"
                       class="p-1.5 text-gray-500 hover:text-gray-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
@@ -405,6 +404,7 @@ watch(
                       </svg>
                     </button>
                     <button
+                      v-if="can(ADMIN_PERMISSIONS.deleteProductImage)"
                       @click="deleteTarget = image"
                       :disabled="imageStore.busy"
                       class="p-1.5 text-red-600 hover:text-red-700 rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed"

@@ -11,6 +11,7 @@ import StatusBadge from '@/components/admin/StatusBadge.vue'
 import { useAccountStore } from '@/stores/admin/accountStore'
 import { usePaymentMethodStore } from '@/stores/admin/paymentMethodStore'
 import { useTransactionTypesStore } from '@/stores/admin/transactionTypesStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type {
   AccountType,
   ChartOfAccountDetail,
@@ -76,6 +77,8 @@ const IMPORTANT_OPENING_BALANCE_KEYWORDS = ['bank', 'cash', 'inventory', 'payabl
 const accountStore = useAccountStore()
 const paymentMethodStore = usePaymentMethodStore()
 const transactionTypesStore = useTransactionTypesStore()
+// Permission seam (issue #123): account / payment method / transaction mutations.
+const { can } = useAdminPermissions()
 const route = useRoute()
 const router = useRouter()
 
@@ -1577,18 +1580,21 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           Refresh
         </button>
         <button
+          v-if="can(ADMIN_PERMISSIONS.addAccount)"
           class="px-4 py-2 text-sm font-medium text-primary-600 bg-white border border-primary-600 rounded-lg hover:bg-primary-50 transition-colors"
           @click="() => openCreateAccountModal()"
         >
           Add Account
         </button>
         <button
+          v-if="can(ADMIN_PERMISSIONS.addPaymentMethod)"
           class="px-4 py-2 text-sm font-medium text-primary-600 bg-white border border-primary-600 rounded-lg hover:bg-primary-50 transition-colors"
           @click="openCreatePaymentMethodModal()"
         >
           Add Payment Method
         </button>
         <button
+          v-if="can(ADMIN_PERMISSIONS.addTransaction)"
           class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors"
           @click="openCreateTransactionModal"
         >
@@ -1776,7 +1782,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           :columns="accountColumns"
           :data="accountStore.accounts"
           :loading="accountStore.loading"
-          @row-click="openEditAccountModal"
+          @row-click="can(ADMIN_PERMISSIONS.changeAccount) && openEditAccountModal($event)"
         >
           <template #code="{ value }">
             <span class="font-mono text-sm text-gray-600">{{ value }}</span>
@@ -1908,7 +1914,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           :columns="paymentMethodColumns"
           :data="paymentMethodStore.paymentMethods"
           :loading="paymentMethodStore.loading"
-          @row-click="openEditPaymentMethodModal"
+          @row-click="can(ADMIN_PERMISSIONS.changePaymentMethod) && openEditPaymentMethodModal($event)"
         >
           <template #name="{ value, row }">
             <div class="space-y-1">
@@ -1947,6 +1953,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
               <span class="text-sm text-gray-700">{{ value ?? '-' }}</span>
               <div class="flex items-center gap-2">
                 <button
+                  v-if="can(ADMIN_PERMISSIONS.changePaymentMethod)"
                   type="button"
                   class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-primary-200 bg-white text-primary-700 transition-colors hover:bg-primary-50"
                   title="Edit payment method"
@@ -1958,6 +1965,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
                   </svg>
                 </button>
                 <button
+                  v-if="can(ADMIN_PERMISSIONS.deletePaymentMethod)"
                   type="button"
                   class="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-red-200 bg-white text-red-600 transition-colors hover:bg-red-50"
                   title="Delete payment method"
@@ -2061,7 +2069,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
           :columns="transactionColumns"
           :data="accountStore.transactions"
           :loading="accountStore.transactionLoading"
-          @row-click="openEditTransactionModal"
+          @row-click="can(ADMIN_PERMISSIONS.changeTransaction) && openEditTransactionModal($event)"
         >
           <template #transaction_no="{ value, row }">
             <div>
@@ -2351,7 +2359,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
                 View Transactions
               </button>
               <button
-                v-if="editingAccountId"
+                v-if="editingAccountId && can(ADMIN_PERMISSIONS.deleteAccount)"
                 type="button"
                 class="px-4 py-2 text-sm font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
                 @click="editingAccount && promptDeleteAccount(editingAccount)"
@@ -2471,7 +2479,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
         <div class="flex w-full justify-between gap-3">
           <div>
             <button
-              v-if="editingPaymentMethodId"
+              v-if="editingPaymentMethodId && can(ADMIN_PERMISSIONS.deletePaymentMethod)"
               type="button"
               class="px-4 py-2 text-sm font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
               @click="paymentMethodPendingDelete = paymentMethodStore.paymentMethods.find(method => method.id === editingPaymentMethodId) || null; paymentMethodPendingDelete && promptDeletePaymentMethod(paymentMethodPendingDelete)"
@@ -2741,7 +2749,7 @@ function isAccountTypeFilterSelected(value: '' | AccountType): boolean {
         <div class="flex flex-wrap justify-between gap-3 w-full">
           <div>
             <button
-              v-if="editingTransactionId && editableTransaction"
+              v-if="editingTransactionId && editableTransaction && can(ADMIN_PERMISSIONS.deleteTransaction)"
               type="button"
               class="px-4 py-2 text-sm font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
               @click="editingTransaction && promptDeleteTransaction(editingTransaction)"
