@@ -4,10 +4,12 @@ import { RouterLink } from 'vue-router'
 // ── CMS navigation wiring (issue #110) ───────────────────────────
 import CmsNavList from '@/components/cms/CmsNavList.vue'
 import { useCmsStore } from '@/stores/cms'
+import { withShellLinks } from '@/utils/navLinks'
 
 const cmsStore = useCmsStore()
-/** CMS footer menu; empty means "keep the current static links". */
-const footerLinks = computed(() => cmsStore.navigation('footer'))
+/** CMS footer menu; empty means "keep the current static links". The blog and
+ *  the wishlist stay discoverable in either case (issue #130). */
+const footerLinks = computed(() => withShellLinks(cmsStore.navigation('footer')))
 
 onMounted(() => {
   void cmsStore.fetchNavigation('footer')
@@ -42,6 +44,12 @@ onMounted(() => {
             </li>
             <li>
               <RouterLink to="/products" class="hover:text-gold-400 transition-colors">Products</RouterLink>
+            </li>
+            <li>
+              <RouterLink to="/blog" class="hover:text-gold-400 transition-colors">Blog</RouterLink>
+            </li>
+            <li>
+              <RouterLink to="/wishlist" class="hover:text-gold-400 transition-colors">Wishlist</RouterLink>
             </li>
             <li>
               <RouterLink to="/cart" class="hover:text-gold-400 transition-colors">Cart</RouterLink>

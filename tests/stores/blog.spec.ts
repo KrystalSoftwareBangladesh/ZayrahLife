@@ -6,7 +6,7 @@ import type {
   BlogPostDetail,
   BlogPostListItem
 } from '@/api/types'
-import { BLOG_PAGE_SIZE, useBlogStore } from '@/stores/blog'
+import { BLOG_PAGE_SIZE, BLOG_RELATED_SIZE, useBlogStore } from '@/stores/blog'
 import { apiError } from '../helpers'
 
 vi.mock('@/api/blog', () => ({
@@ -171,5 +171,121 @@ describe('blog store', () => {
     expect(store.recent).toHaveLength(1)
     expect(store.mostViewed).toHaveLength(1)
     expect(store.sidebarLoading).toBe(false)
+  })
+})
+
+describe('blog store related posts', () => {
+  beforeEach(() => {
+    setActivePinia(createPinia())
+    vi.mocked(blogApi.listBlogCategories).mockResolvedValue(page([]))
+    vi.mocked(blogApi.listTagCounts).mockResolvedValue(page([]))
+    vi.mocked(blogApi.listMostViewed).mockResolvedValue(page([]))
+  })
+
+  it('unions posts sharing a category or a tag, excluding the post itself and duplicates', async () => {
+    const store = useBlogStore()
+    store.post = postDetail({
+      id: 1,
+      categories: [{ id: 5, name: 'Guides', slug: 'guides' }]
+    })
+    store.postTags = [{ id: 9, name: 'Care', slug: 'care' }]
+
+    vi.mocked(blogApi.listPosts).mockImplementation(async (params = {}) => {
+      if (params.category_slug === 'guides') {
+        return page([postRow(), postRow({ id: 2, slug: 'second' })])
+      }
+      if (params.tag_slug === 'care') {
+        return page([postRow({ id: 3, slug: 'third' }), postRow({ id: 2, slug: 'second' })])
+      }
+      return page([])
+    })
+
+    await store.loadRelated()
+
+    expect(blogApi.listPosts).toHaveBeenCalledWith({ page_size: BLOG_RELATED_SIZE + 1, category_slug: 'guides' })
+    expect(blogApi.listPosts).toHaveBeenCalledWith({ page_size: BLOG_RELATED_SIZE + 1, tag_slug: 'care' })
+    // The current post (id 1) and the duplicate id 2 are dropped.
+    expect(store.related.map(row => row.slug)).toEqual(['second', 'third'])
+    expect(store.relatedLoading).toBe(false)
+  })
+
+  it('falls back to the most recent posts when no category or tag matches', async () => {
+    const store = useBlogStore()
+    store.post = postDetail({ id: 1 })
+
+    vi.mocked(blogApi.listPosts).mockResolvedValue(
+      page([
+        postRow(),
+        postRow({ id: 2, slug: 'a' }),
+        postRow({ id: 3, slug: 'b' }),
+        postRow({ id: 4, slug: 'c' })
+      ])
+    )
+
+    await store.loadRelated()
+
+    expect(blogApi.listPosts).toHaveBeenCalledTimes(1)
+    expect(blogApi.listPosts).toHaveBeenCalledWith({ page_size: BLOG_RELATED_SIZE + 1, page: 1 })
+    // Capped at BLOG_RELATED_SIZE and the current post is never shown.
+    expect(store.related.map(row => row.slug)).toEqual(['a', 'b', 'c'])
+  })
+
+  it('tolerates failing probes and keeps what resolved', async () => {
+    const store = useBlogStore()
+    store.post = postDetail({
+      id: 1,
+      categories: [{ id: 5, name: 'Guides', slug: 'guides' }]
+    })
+    store.postTags = [{ id: 9, name: 'Care', slug: 'care' }]
+
+    vi.mocked(blogApi.listPosts).mockImplementation(async (params = {}) => {
+      if (params.category_slug) throw apiError('probe down')
+      return page([postRow({ id: 7, slug: 'tagged' })])
+    })
+
+    await store.loadRelated()
+
+    expect(store.related.map(row => row.slug)).toEqual(['tagged'])
+  })
+
+  it('falls back to recent posts when every probe fails and stays empty when that fails too', async () => {
+    const store = useBlogStore()
+    store.post = postDetail({
+      id: 1,
+      categories: [{ id: 5, name: 'Guides', slug: 'guides' }]
+    })
+
+    vi.mocked(blogApi.listPosts).mockRejectedValue(apiError('offline'))
+    await store.loadRelated()
+    expect(store.related).toEqual([])
+    expect(store.relatedLoading).toBe(false)
+
+    // The category probe fails, the recent fallback answers.
+    vi.mocked(blogApi.listPosts).mockImplementation(async (params = {}) => {
+      if (params.category_slug) throw apiError('probe down')
+      return page([postRow({ id: 8, slug: 'recent' })])
+    })
+    await store.loadRelated()
+    expect(store.related.map(row => row.slug)).toEqual(['recent'])
+  })
+
+  it('does nothing when no detail is loaded', async () => {
+    const store = useBlogStore()
+
+    await store.loadRelated()
+
+    expect(blogApi.listPosts).not.toHaveBeenCalled()
+    expect(store.related).toEqual([])
+    expect(store.relatedLoading).toBe(false)
+  })
+
+  it('clears the related row with the detail', async () => {
+    const store = useBlogStore()
+    store.post = postDetail({ id: 1 })
+    store.related = [postRow({ id: 2, slug: 'second' })]
+
+    store.resetDetail()
+
+    expect(store.related).toEqual([])
   })
 })

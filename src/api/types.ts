@@ -3750,6 +3750,362 @@ export interface AdminUserProfile extends UserProfile {
 }
 // END issue#123 block
 
+// ── Reporting surface (issue #129) ─────────────────────────────
+// BEGIN issue#129 block
+// (one delimited block for the admin reporting endpoints behind the
+// dashboard — src/api/sales.ts, src/api/products.ts, src/api/customers.ts.
+// Shapes verified read-only against the shared backend's report
+// serializers; money fields are DRF DecimalFields, rendered as strings.)
+
+/** `{ success, data }` envelope most reporting endpoints answer with. */
+export interface ReportEnvelope<T> {
+  success: boolean
+  data: T
+}
+
+/** Every period-scoped report echoes the window it covers. */
+export interface ReportPeriod {
+  days: number
+  start_date: string
+  end_date: string
+}
+
+/** `GET /api/v1/sales/summary/` — active sales counted per status. */
+export type SaleCountSummary = Record<string, number>
+
+/** `GET /api/v1/sales/pending-count/` data. */
+export interface SalePendingCount {
+  pending_orders: number
+}
+
+/** One point of `GET /api/v1/sales/reports/performance/` `daily_trend`. */
+export interface SalesPerformanceTrendPoint {
+  date: string
+  order_count: number
+  revenue: string | number
+}
+
+export interface SalesPerformanceOverview {
+  total_orders: number
+  total_revenue: string | number
+  average_order_value: string | number
+  delivered_order_amount: string | number
+}
+
+export interface SalesPerformanceComparison {
+  previous_period_orders: number
+  /** Percentage; null when the previous period had no orders/revenue. */
+  order_growth_percentage: number | null
+  previous_period_revenue: string | number
+  revenue_growth_percentage: number | null
+}
+
+export interface SalesPerformanceLastOrder {
+  id: number
+  customer_name: string
+  customer_email: string | null
+  sale_date: string
+  created_at: string
+  total_amount: string | number
+}
+
+/** `GET /api/v1/sales/reports/performance/?days=` data. */
+export interface SalesPerformanceReport {
+  period: ReportPeriod
+  overview: SalesPerformanceOverview
+  comparison: SalesPerformanceComparison
+  daily_trend: SalesPerformanceTrendPoint[]
+  today_orders: number
+  last_order: SalesPerformanceLastOrder | null
+}
+
+/** One row of `GET /api/v1/sales/reports/{by-category,by-brand}/`. */
+export interface SalesReportGroupRow {
+  id: number | null
+  name: string
+  slug: string | null
+  sales_amount: string | number
+  units_sold: number
+}
+
+/** `GET /api/v1/sales/reports/by-category/?days=` data. */
+export interface SalesByCategoryReport {
+  period: ReportPeriod
+  total_sales: string | number
+  categories: SalesReportGroupRow[]
+}
+
+/** `GET /api/v1/sales/reports/by-brand/?days=` data. */
+export interface SalesByBrandReport {
+  period: ReportPeriod
+  total_sales: string | number
+  brands: SalesReportGroupRow[]
+}
+
+/** One entry of `GET /api/v1/sales/recent/` data (the 5 latest orders). */
+export interface RecentOrderSummary {
+  invoice_number: string | null
+  customer_name: string
+  items: Array<{ id: number; slug: string; name: string }>
+  status: string
+  total: string | number
+}
+
+/** One entry of `GET /api/v1/products/top-selling/` `products`. */
+export interface TopSellingProduct {
+  product_name: string
+  slug: string
+  default_image: string | null
+  sold_units: number
+  order_count: number
+}
+
+/** `GET /api/v1/products/top-selling/?days=` data. */
+export interface TopSellingProductsReport {
+  period: ReportPeriod
+  products: TopSellingProduct[]
+}
+
+/** One entry of `GET /api/v1/products/reports/restock-insight/` `products`. */
+export interface RestockInsightProduct {
+  product_name: string
+  slug: string
+  sold_units: number
+  current_stock: number
+  days_of_cover: number
+}
+
+/** `GET /api/v1/products/reports/restock-insight/?days=&cover_days=` data. */
+export interface RestockInsightReport {
+  period: ReportPeriod
+  cover_days: number
+  products: RestockInsightProduct[]
+}
+
+/**
+ * `GET /api/v1/products/reports/overview/` — answered bare (no envelope).
+ * `pending_reviews`, `unanswered_questions` and `best_seller_30d` are
+ * `null` unless the caller holds the matching extra permission.
+ */
+export interface ProductOverviewReport {
+  total: number
+  new_last_30_days: number
+  available: number
+  out_of_stock: number
+  upcoming: number
+  zero_price: number
+  needs_attention: number
+  no_image: number
+  no_category: number
+  no_brand: number
+  no_warranty: number
+  pending_reviews: number | null
+  unanswered_questions: number | null
+  best_seller_30d: { product_name: string; slug: string; sold_units: number } | null
+}
+
+/**
+ * `GET /api/v1/customers/reports/overview/` — answered bare (no envelope).
+ * Rates are percentages; null when their denominator is zero.
+ */
+export interface CustomerOverviewReport {
+  total_customers: number
+  new_last_7_days: number
+  new_last_30_days: number
+  total_orders: number
+  ordering_customers: number
+  conversion_rate: string | number | null
+  repeat_customers: number
+  repeat_rate: string | number | null
+  valid_phone_customers: number
+  valid_phone_rate: string | number | null
+  valid_email_customers: number
+  valid_email_rate: string | number | null
+  reachable_customers: number
+  reachable_rate: string | number | null
+}
+
+/** One point of `GET /api/v1/customers/reports/new-customers/` `daily_trend`. */
+export interface CustomerSignupTrendPoint {
+  date: string
+  count: number
+}
+
+/** `GET /api/v1/customers/reports/new-customers/?days=` data. */
+export interface CustomerSignupReport {
+  period: ReportPeriod
+  daily_trend: CustomerSignupTrendPoint[]
+}
+// END issue#129 block
+
+// ── Price watch & stock adjustments (issues #131, #133) ─────────
+// BEGIN issue#131/133 block
+// (one delimited block for the competitor price-watch surface —
+// src/api/priceWatch.ts — and the manual stock adjustment write —
+// src/api/inventory.ts. Money values are DRF decimals: strings over
+// the wire, `null` when unknown — a missing price stays missing and
+// is rendered as `—`, never as 0.)
+
+/** How a competitor's product pages are fetched. */
+export type PriceWatchFetcherType = 'DIRECT_HTTP' | 'BROWSER'
+
+/** Outcome of one fetch attempt; every attempt stores a snapshot. */
+export type PriceFetchStatus =
+  | 'OK'
+  | 'NO_PRICE'
+  | 'BLOCKED'
+  | 'NOT_FOUND'
+  | 'PARSE_ERROR'
+  | 'NETWORK_ERROR'
+
+/** A competitor shop whose prices are watched. */
+export interface PriceWatchCompetitor {
+  id: number
+  name: string
+  website: string
+  fetcher_type: PriceWatchFetcherType
+  /** Detail only: optional CSS selector used when generic extraction finds nothing. */
+  price_selector?: string
+  is_active: boolean
+  created_at?: string
+  updated_at?: string
+}
+
+export interface PriceWatchCompetitorInput {
+  name: string
+  website: string
+  fetcher_type: PriceWatchFetcherType
+  price_selector?: string
+  is_active: boolean
+}
+
+export interface PriceWatchCompetitorListParams {
+  page?: number
+  page_size?: number
+  /** Matches `name` and `website`. */
+  search?: string
+  ordering?: string
+  is_active?: boolean
+  fetcher_type?: PriceWatchFetcherType
+}
+
+/** One immutable fetch attempt — failures are stored as snapshots too. */
+export interface PriceWatchSnapshot {
+  id: number
+  link: number
+  price: string | number | null
+  regular_price: string | number | null
+  currency: string
+  status: PriceFetchStatus
+  http_status: number | null
+  error_message: string | null
+  fetched_at: string
+}
+
+/** Minimal product summary embedded in a link row. */
+export interface PriceWatchLinkProductRef {
+  id: number
+  name: string
+  slug: string
+}
+
+/** One competitor product link (`GET .../product-links/` row). */
+export interface PriceWatchProductLink {
+  id: number
+  product: PriceWatchLinkProductRef
+  competitor: PriceWatchCompetitor
+  url: string
+  is_active: boolean
+  /** Newest snapshot or `null` when the link was never fetched. */
+  latest_snapshot: PriceWatchSnapshot | null
+  created_at: string
+  updated_at?: string
+}
+
+/**
+ * Create/update body. Records the URL only — creating or editing a
+ * link never fetches a price.
+ */
+export interface PriceWatchProductLinkInput {
+  product: number
+  competitor: number
+  url: string
+  is_active: boolean
+}
+
+export interface PriceWatchLinkListParams {
+  page?: number
+  page_size?: number
+  /** Matches `url`, product name and competitor name. */
+  search?: string
+  ordering?: string
+  product?: number
+  competitor?: number
+  is_active?: boolean
+}
+
+export interface PriceWatchSnapshotListParams {
+  page?: number
+  page_size?: number
+}
+
+/**
+ * `POST .../product-links/{id}/refresh/` answers `202`: the re-fetch
+ * is queued for a background task, never done inside the request.
+ */
+export interface PriceWatchRefreshResult {
+  link: number
+  status: string
+}
+
+/** One competitor row of the comparison payload (issue #808). */
+export interface PriceComparisonRow {
+  competitor_id: number
+  competitor: string
+  link_id: number
+  url: string
+  status: PriceFetchStatus | null
+  price: string | number | null
+  regular_price: string | number | null
+  currency: string
+  http_status: number | null
+  fetched_at: string | null
+  is_stale: boolean
+  is_paused: boolean
+  /** Backend-computed; clients display these as-is, never recalculate. */
+  delta: string | number | null
+  delta_percent: string | number | null
+}
+
+/**
+ * `GET /api/v1/price-watch/products/{product_id}/prices/` — our price
+ * next to every linked competitor's latest known price. Not paginated.
+ */
+export interface PriceComparison {
+  product_id: number
+  product_name: string
+  product_slug: string
+  our_price: string | number | null
+  competitors: PriceComparisonRow[]
+}
+
+/**
+ * `POST /api/v1/inventory-movements/` — the manual stock adjustment
+ * write (verified read-only against `InventoryMovementViewSet`, which
+ * routes `CreateModelMixin`). Stock is the sum of active movements,
+ * so posting one changes stock at once; `created_by` is stamped
+ * server-side.
+ */
+export interface InventoryMovementCreateRequest {
+  product_variant_id: number
+  /** Signed: positive stock in, negative stock out. */
+  quantity: number
+  movement_type: InventoryMovementType
+  reference_type?: InventoryMovementReferenceType | null
+  reference_id?: number | null
+}
+// END issue#131/133 block
+
 // ── Content security admin (issue#135) ─────────────────────────
 // BEGIN issue#135 block
 // One delimited block for the content-security admin suite —

@@ -25,6 +25,26 @@ interface ApiFailure {
  * Analytics surface (`/api/v1/analytics/`): the public visitor heartbeat
  * and the two back-office reports. The heartbeat is anonymous — the
  * `session_id` is client-generated and never tied to an account.
+ *
+ * Storefront events probe (issue #138) — PARKED WITH EVIDENCE
+ * ----------------------------------------------------------
+ * Product-view / add-to-cart / checkout-success events are parked: the
+ * shared backend exposes no event-ingestion surface beyond the heartbeat,
+ * so there is nothing real to wire a `useAnalyticsEvents` composable to.
+ * Evidence (read-only probes against the shared API, 2026-12-29, plus the
+ * backend's own routes):
+ *   - `analytics_api/views/v1/analytics.py` (`AnalyticsViewSet`) declares
+ *     exactly three actions: `heartbeat` (POST), `live-visitors` (GET)
+ *     and `traffic` (GET). There is no event model, serializer or route
+ *     anywhere in `analytics_api`.
+ *   - `GET /api/v1/analytics/heartbeat/` answers 405 (the route exists,
+ *     POST-only), while `GET /api/v1/analytics/{events, event, pageview,
+ *     page-views, views, interactions, log, logs, track, track-event,
+ *     collect, visit, session}/` all answer 404.
+ * What the heartbeat supports is already wired: anonymous visitor
+ * presence via `src/composables/useVisitorPresence.ts` in `src/App.vue`.
+ * If an events endpoint ever lands, `useAnalyticsEvents` (product views,
+ * add-to-cart, checkout success) is the seam to add next to it.
  */
 export const analyticsApi = {
   /**
