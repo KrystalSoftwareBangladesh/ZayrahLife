@@ -60,6 +60,9 @@ const menuItems = [
   // ── Price watch nav (issues #131, #133) — ONE cluster ─────────
   { name: 'Price Watch', path: '/admin/price-watch', icon: 'M15 12a3 3 0 11-6 0 3 3 0 016 0z M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z' },
   // ── End price watch nav cluster ───────────────────────────────
+  // ── Shipping admin nav (issue #153) — ONE cluster ─────────────
+  { name: 'Shipping', path: '/admin/shipping', icon: 'M9 17a2 2 0 11-4 0 2 2 0 014 0zM19 17a2 2 0 11-4 0 2 2 0 014 0z M13 16V6a1 1 0 00-1-1H4a1 1 0 00-1 1v10a1 1 0 001 1h1m8-1a1 1 0 01-1 1H9m4-1V8a1 1 0 011-1h2.586a1 1 0 01.707.293l3.414 3.414a1 1 0 01.293.707V16a1 1 0 01-1 1h-1m-6-1a2 2 0 104 0m-4 0a2 2 0 114 0m6 0a2 2 0 104 0m-4 0a2 2 0 114 0' },
+  // ── End shipping admin nav cluster ────────────────────────────
 ]
 
 const isActive = (path) => {

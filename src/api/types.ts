@@ -4529,3 +4529,101 @@ export interface ContentScanFindingListParams {
   rule_id?: number
 }
 // END issue#135 block
+
+// ── Shipping admin (issue #153) ─────────────────────────────────
+// BEGIN issue#153 block
+// (one delimited block for the admin shipping surface —
+// src/api/shipping.ts. Zones, methods and the per-zone/method rates
+// behind the storefront's /api/v1/shipping/options/.)
+
+/** One delivery area (`/api/v1/shipping/zones/{id}/`). */
+export interface ShippingZone {
+  id: number
+  name: string
+  code: string
+  /** Detail payload only; list rows omit it. */
+  description?: string | null
+  is_default: boolean
+  is_active: boolean
+  display_order: number
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/zones/`. */
+export interface ShippingZoneRequest {
+  name: string
+  code: string
+  description?: string
+  is_default: boolean
+  is_active: boolean
+  display_order: number
+}
+
+/** One delivery method (`/api/v1/shipping/methods/{id}/`). */
+export interface ShippingMethod {
+  id: number
+  name: string
+  code: string
+  /** Detail payload only; list rows omit it. */
+  description?: string | null
+  is_active: boolean
+  display_order: number
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/methods/`. */
+export interface ShippingMethodRequest {
+  name: string
+  code: string
+  description?: string
+  is_active: boolean
+  display_order: number
+}
+
+/**
+ * One (zone, method) charge row (`/api/v1/shipping/rates/{id}/`).
+ * The backend keeps at most one active rate per zone+method and
+ * answers `400` ("An active rate for this zone and method already
+ * exists.") when a second one is created.
+ */
+export interface ShippingRate {
+  id: number
+  zone: number
+  zone_name: string
+  method: number
+  method_name: string
+  base_charge: string | number
+  free_shipping_threshold: string | number | null
+  is_active: boolean
+  created_at: string
+  /** Detail payload only. */
+  updated_at?: string
+}
+
+/** Body of `POST`/`PATCH` on `/api/v1/shipping/rates/`. */
+export interface ShippingRateRequest {
+  zone: number
+  method: number
+  /** BDT, `>= 0`. */
+  base_charge: number
+  /** BDT, `>= 0` when set; `null` disables the free-shipping rule. */
+  free_shipping_threshold: number | null
+  is_active: boolean
+}
+
+/**
+ * List query for the three shipping collections. The viewsets expose
+ * no `search`/`ordering`/filter backends (probe: `?ordering=` is
+ * silently ignored) — lists paginate by `page`/`page_size` only, in
+ * model order (`display_order, name` for zones/methods, `zone, method`
+ * for rates). Search/sort is done client-side in the admin store.
+ */
+export interface ShippingListParams {
+  page?: number
+  page_size?: number
+}
+// END issue#153 block

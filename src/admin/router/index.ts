@@ -233,8 +233,16 @@ const adminRoutes = [
         path: 'price-watch',
         name: 'admin-price-watch',
         component: () => import('@/admin/pages/AdminPriceWatchPage.vue')
-      }
+      },
       // ── End price watch cluster ───────────────────────────────
+
+      // ── Shipping admin (issue #153) — ONE cluster ─────────────
+      {
+        path: 'shipping',
+        name: 'admin-shipping',
+        component: () => import('@/admin/pages/AdminShippingPage.vue')
+      }
+      // ── End shipping admin cluster ────────────────────────────
     ]
   }
 ]
