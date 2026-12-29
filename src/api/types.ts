@@ -2621,3 +2621,78 @@ export interface EmailUnsubscribeResponse {
   unsubscribed?: boolean
 }
 // ── End marketing data (issue#113) ───────────────────────────────
+
+// ── Company settings & order notifications (issue#114) ───────────
+
+/** Stored company values (what the admin form edits) plus the resolved `effective` values. */
+export interface CompanySettings {
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  tax_id_label: string
+  tax_id: string
+  invoice_footer_note: string
+  /** Absolute URL of the uploaded logo, or `null`. */
+  logo_url: string | null
+  /** What documents actually print: the stored values with env fallbacks applied. */
+  effective: CompanyEffectiveSettings
+  updated_at: string
+}
+
+export interface CompanyEffectiveSettings {
+  name: string
+  address: string
+  phone: string
+  email: string
+  website: string
+  tax_id_label: string
+  tax_id: string
+  invoice_footer_note: string
+  has_logo: boolean
+}
+
+/** `PATCH /api/v1/company-settings/`; every field is optional. */
+export type CompanySettingsRequest = Partial<Pick<CompanySettings,
+  | 'name'
+  | 'address'
+  | 'phone'
+  | 'email'
+  | 'website'
+  | 'tax_id_label'
+  | 'tax_id'
+  | 'invoice_footer_note'
+>>
+
+/** An internal address notified when an order is placed or cancelled. */
+export interface OrderNotificationRecipient {
+  id: number
+  email: string
+  /** Optional label, e.g. "Warehouse" or a person. */
+  name: string
+  /** Pauses a recipient without removing it. */
+  is_active: boolean
+  created_at: string
+  updated_at: string
+}
+
+export interface OrderNotificationRecipientDetail extends OrderNotificationRecipient {
+  created_by: string
+  updated_by: string
+}
+
+export interface OrderNotificationRecipientRequest {
+  email: string
+  name?: string
+  is_active?: boolean
+}
+
+export interface OrderNotificationRecipientParams {
+  page?: number
+  page_size?: number
+  search?: string
+  is_active?: boolean
+  ordering?: string
+}
+// ── End company settings & order notifications (issue#114) ───────

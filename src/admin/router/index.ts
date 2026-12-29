@@ -149,8 +149,21 @@ const adminRoutes = [
         path: 'sms/logs',
         name: 'admin-sms-logs',
         component: () => import('@/admin/pages/AdminSmsLogsPage.vue')
-      }
+      },
       // ── End marketing data admin routes (issue#113) ─────────────
+
+      // ── Company settings & order notifications routes (issue#114) ─
+      {
+        path: 'settings',
+        name: 'admin-settings',
+        component: () => import('@/admin/pages/AdminSettingsPage.vue')
+      },
+      {
+        path: 'notifications',
+        name: 'admin-notifications',
+        component: () => import('@/admin/pages/AdminNotificationsPage.vue')
+      }
+      // ── End company settings & order notifications routes (issue#114) ─
     ]
   }
 ]
