@@ -4,8 +4,12 @@ import FormInput from '@/components/admin/FormInput.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useSettingsStore } from '@/stores/admin/settingsStore'
 import type { CompanySettingsRequest } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const settingsStore = useSettingsStore()
+// Permission seam (issue #170): every company-settings op (including the
+// read) needs meta_api.manage_company_settings.
+const { can } = useAdminPermissions()
 
 const form = reactive({
   name: '',
@@ -143,6 +147,7 @@ const formatDateTime = (value: string | null | undefined) => {
 
         <div class="mt-6 flex justify-end">
           <button
+            v-if="can(ADMIN_PERMISSIONS.manageCompanySettings)"
             class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-60"
             :disabled="settingsStore.saving || settingsStore.loading"
             @click="save"
@@ -172,6 +177,7 @@ const formatDateTime = (value: string | null | undefined) => {
           />
           <div class="flex gap-2">
             <button
+              v-if="can(ADMIN_PERMISSIONS.manageCompanySettings)"
               class="flex-1 px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors disabled:opacity-60"
               :disabled="settingsStore.saving || !logoFile"
               @click="uploadLogo"
@@ -179,6 +185,7 @@ const formatDateTime = (value: string | null | undefined) => {
               {{ settingsStore.saving ? 'Uploading...' : 'Upload Logo' }}
             </button>
             <button
+              v-if="can(ADMIN_PERMISSIONS.manageCompanySettings)"
               class="px-4 py-2 text-sm font-medium text-red-700 bg-red-50 rounded-lg hover:bg-red-100 transition-colors disabled:opacity-60"
               :disabled="settingsStore.saving || !settingsStore.settings?.logo_url"
               @click="removeLogoConfirmOpen = true"

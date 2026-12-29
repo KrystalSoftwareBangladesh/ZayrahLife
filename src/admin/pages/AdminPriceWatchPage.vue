@@ -14,7 +14,7 @@ import {
   useAdminPriceWatchComparisonStore,
   type MoneyValue
 } from '@/stores/admin/priceWatchComparisonStore'
-import { useAdminPermissions } from '@/composables/useAdminPermissions'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type {
   PriceWatchCompetitor,
   PriceWatchFetcherType,
@@ -23,14 +23,15 @@ import type {
 
 // Permission seam: verified against the backend's ModelPermissionAccess
 // (`price_watch_api` model permissions + the custom `refresh` mapping).
+// Issue #170: the codenames themselves are centralised in ADMIN_PERMISSIONS.
 const PERMISSIONS = {
-  addCompetitor: 'price_watch_api.add_competitor',
-  changeCompetitor: 'price_watch_api.change_competitor',
-  deleteCompetitor: 'price_watch_api.delete_competitor',
-  addLink: 'price_watch_api.add_competitorproductlink',
-  changeLink: 'price_watch_api.change_competitorproductlink',
-  deleteLink: 'price_watch_api.delete_competitorproductlink',
-  refreshPrices: 'price_watch_api.refresh_competitor_prices'
+  addCompetitor: ADMIN_PERMISSIONS.addCompetitor,
+  changeCompetitor: ADMIN_PERMISSIONS.changeCompetitor,
+  deleteCompetitor: ADMIN_PERMISSIONS.deleteCompetitor,
+  addLink: ADMIN_PERMISSIONS.addCompetitorProductLink,
+  changeLink: ADMIN_PERMISSIONS.changeCompetitorProductLink,
+  deleteLink: ADMIN_PERMISSIONS.deleteCompetitorProductLink,
+  refreshPrices: ADMIN_PERMISSIONS.refreshCompetitorPrices
 } as const
 
 const store = useAdminPriceWatchStore()

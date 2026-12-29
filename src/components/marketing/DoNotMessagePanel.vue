@@ -1,12 +1,16 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import FormInput from '@/components/admin/FormInput.vue'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 import type { MessageChannel } from './marketingLabels'
 import type { EmailDoNotMessage, SmsDoNotMessage } from '@/api/types'
 
 /**
  * The do-not-message list of one channel: add one address/number with a note,
  * and remove entries. Transactional messages are never affected.
+ *
+ * Add/remove buttons gate on the channel's verified do-not-message
+ * permissions (issue #170) — the backend enforces the same codenames.
  */
 const props = withDefaults(defineProps<{
   channel: MessageChannel
@@ -27,6 +31,14 @@ const emit = defineEmits<{
   add: [payload: { address: string; note: string }]
   remove: [id: number]
 }>()
+
+const { can } = useAdminPermissions()
+const addPermission = props.channel === 'email'
+  ? ADMIN_PERMISSIONS.addEmailDoNotMessage
+  : ADMIN_PERMISSIONS.addSmsDoNotMessage
+const removePermission = props.channel === 'email'
+  ? ADMIN_PERMISSIONS.deleteEmailDoNotMessage
+  : ADMIN_PERMISSIONS.deleteSmsDoNotMessage
 
 const form = reactive({
   address: '',
@@ -81,6 +93,7 @@ const addressOf = (entry: EmailDoNotMessage | SmsDoNotMessage): string =>
         <FormInput v-model="form.note" label="Note (optional)" placeholder="e.g. Requested by email" />
       </div>
       <button
+        v-if="can(addPermission)"
         type="submit"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors"
       >
@@ -119,6 +132,7 @@ const addressOf = (entry: EmailDoNotMessage | SmsDoNotMessage): string =>
             </td>
             <td class="px-4 py-2">
               <button
+                v-if="can(removePermission)"
                 type="button"
                 class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
                 @click="emit('remove', entry.id)"

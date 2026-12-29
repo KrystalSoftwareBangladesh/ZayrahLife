@@ -7,8 +7,11 @@ import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useAdminBlogTagStore } from '@/stores/admin/blogTagStore'
 import type { BlogTagListItem } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const tagStore = useAdminBlogTagStore()
+// Permission seam (issue #170): tag write actions gate via the verified map.
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const onlyInappropriate = ref(false)
@@ -152,12 +155,14 @@ const runAction = async () => {
       </div>
       <div class="flex gap-2">
         <button
+          v-if="can(ADMIN_PERMISSIONS.changeBlogTag)"
           class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50"
           @click="requestAction('fix-all', undefined)"
         >
           Fix All Names
         </button>
         <button
+          v-if="can(ADMIN_PERMISSIONS.addBlogTag)"
           class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700"
           @click="openCreate"
         >
@@ -223,18 +228,21 @@ const runAction = async () => {
       <template #actions="{ row }">
         <div class="flex items-center gap-2" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeBlogTag)"
             class="px-3 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="openEdit(row)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeBlogTag)"
             class="px-3 py-1 text-xs font-medium text-gray-700 bg-gray-100 rounded hover:bg-gray-200"
             @click="requestAction('fix-name', row)"
           >
             Fix Name
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteBlogTag)"
             class="px-3 py-1 text-xs font-medium text-white bg-red-600 rounded hover:bg-red-700"
             @click="requestAction('delete', row)"
           >

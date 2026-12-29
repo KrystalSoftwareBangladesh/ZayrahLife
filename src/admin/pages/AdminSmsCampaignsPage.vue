@@ -21,9 +21,13 @@ import type {
   SmsCampaignPreview,
   SmsCampaignRequest
 } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 const campaignStore = useSmsCampaignStore()
 const templateStore = useSmsTemplateStore()
+// Permission seam (issue #170): campaign lifecycle actions gate via the
+// verified map (send/schedule/cancel/test-send share send_sms_campaign).
+const { can } = useAdminPermissions()
 
 const searchQuery = ref('')
 const statusFilter = ref<MessageCampaignStatus | ''>('')
@@ -118,10 +122,13 @@ const formatDateTime = (value: string | null) => {
 
 const statusOf = (campaign: SmsCampaign): MessageCampaignStatus => campaign.status
 
-const canEdit = (campaign: SmsCampaign) => ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign))
+const canEdit = (campaign: SmsCampaign) =>
+  ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign)) && can(ADMIN_PERMISSIONS.changeSmsCampaign)
 const canPreview = (campaign: SmsCampaign) => ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign))
-const canSend = (campaign: SmsCampaign) => ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign))
-const canCancel = (campaign: SmsCampaign) => ['DRAFT', 'SCHEDULED', 'SENDING'].includes(statusOf(campaign))
+const canSend = (campaign: SmsCampaign) =>
+  ['DRAFT', 'SCHEDULED'].includes(statusOf(campaign)) && can(ADMIN_PERMISSIONS.sendSmsCampaign)
+const canCancel = (campaign: SmsCampaign) =>
+  ['DRAFT', 'SCHEDULED', 'SENDING'].includes(statusOf(campaign)) && can(ADMIN_PERMISSIONS.sendSmsCampaign)
 
 const audienceLabel = (campaign: SmsCampaign) => {
   if (campaign.audience_type === 'ALL') return 'All customers'
@@ -278,6 +285,7 @@ const runCancel = async () => {
         <p class="text-gray-500 mt-1">Bulk promotional SMS — preview before you send</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addSmsCampaign)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreateModal"
       >

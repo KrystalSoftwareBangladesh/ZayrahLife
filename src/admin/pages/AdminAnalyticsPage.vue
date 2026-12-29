@@ -2,6 +2,11 @@
 import { computed, onMounted } from 'vue'
 import StatCard from '@/components/admin/StatCard.vue'
 import { useAdminAnalyticsStore, TRAFFIC_PERIOD_OPTIONS } from '@/stores/admin/analyticsStore'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
+
+// Permission seam (issue #170): both reports are gated by the custom
+// `view_analytics_report` permission (refresh re-reads the same reports).
+const { can } = useAdminPermissions()
 
 const analytics = useAdminAnalyticsStore()
 
@@ -39,6 +44,7 @@ const changePeriod = (event: Event) => {
         <p class="text-gray-500 mt-1">Live visitors and the GA4 traffic report</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.viewAnalyticsReport)"
         class="px-4 py-2 text-sm font-medium text-gray-700 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors"
         :disabled="analytics.liveLoading || analytics.trafficLoading"
         @click="analytics.refresh()"

@@ -6,6 +6,11 @@ import FormModal from '@/components/admin/FormModal.vue'
 import ConfirmModal from '@/components/admin/ConfirmModal.vue'
 import { useNotificationStore } from '@/stores/admin/notificationStore'
 import type { OrderNotificationRecipient, OrderNotificationRecipientRequest } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
+
+// Permission seam (issue #170): recipient CRUD follows the standard
+// `email_api.*_ordernotificationrecipient` model permissions.
+const { can } = useAdminPermissions()
 
 const notificationStore = useNotificationStore()
 
@@ -140,6 +145,7 @@ const runDelete = async () => {
         <p class="text-gray-500 mt-1">Internal addresses notified when an order is placed or cancelled</p>
       </div>
       <button
+        v-if="can(ADMIN_PERMISSIONS.addOrderNotificationRecipient)"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="openCreate"
       >
@@ -205,12 +211,14 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeOrderNotificationRecipient)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEdit(row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteOrderNotificationRecipient)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete(row, $event)"
           >

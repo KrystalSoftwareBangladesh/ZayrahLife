@@ -14,12 +14,20 @@ import type {
   ShippingZone,
   ShippingZoneRequest
 } from '@/api/types'
+import { useAdminPermissions, ADMIN_PERMISSIONS } from '@/composables/useAdminPermissions'
 
 type ShippingTab = 'zones' | 'methods' | 'rates'
 type ZoneOrMethod = 'zone' | 'method'
 type ZoneOrMethodRow = ShippingZone | ShippingMethod
 
 const shippingStore = useShippingStore()
+// Permission seam (issue #170): each collection is its own model quartet.
+const { can } = useAdminPermissions()
+const canCreate = computed(() => {
+  if (activeTab.value === 'zones') return can(ADMIN_PERMISSIONS.addShippingZone)
+  if (activeTab.value === 'methods') return can(ADMIN_PERMISSIONS.addShippingMethod)
+  return can(ADMIN_PERMISSIONS.addShippingRate)
+})
 
 const activeTab = ref<ShippingTab>('zones')
 const searchByTab = reactive<Record<ShippingTab, string>>({ zones: '', methods: '', rates: '' })
@@ -305,6 +313,7 @@ const runDelete = async () => {
         </p>
       </div>
       <button
+        v-if="canCreate"
         class="px-4 py-2 text-sm font-medium text-white bg-primary-600 rounded-lg hover:bg-primary-700 transition-colors flex items-center gap-2"
         @click="activeTab === 'rates' ? openRateCreate() : openCreate(activeTab === 'zones' ? 'zone' : 'method')"
       >
@@ -396,12 +405,14 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeShippingZone)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEdit('zone', row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteShippingZone)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete('zones', row, $event)"
           >
@@ -438,12 +449,14 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeShippingMethod)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openEdit('method', row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteShippingMethod)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete('methods', row, $event)"
           >
@@ -483,12 +496,14 @@ const runDelete = async () => {
       <template #actions="{ row }">
         <div class="flex flex-wrap items-center gap-1.5" @click.stop>
           <button
+            v-if="can(ADMIN_PERMISSIONS.changeShippingRate)"
             class="px-2.5 py-1 text-xs font-medium text-white bg-primary-600 rounded hover:bg-primary-700"
             @click="openRateEdit(row, $event)"
           >
             Edit
           </button>
           <button
+            v-if="can(ADMIN_PERMISSIONS.deleteShippingRate)"
             class="px-2.5 py-1 text-xs font-medium text-red-700 bg-red-50 rounded hover:bg-red-100"
             @click="requestDelete('rates', row, $event)"
           >
