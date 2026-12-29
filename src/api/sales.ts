@@ -85,6 +85,40 @@ export const salesApi = {
     return http.delete(`/api/v1/sales/${id}/`)
   },
 
+  // ── Admin order actions (issue #145) ─────────────────────────
+
+  /**
+   * Marks a delivered Cash on Delivery website sale as collected
+   * (`POST /api/v1/sales/{id}/mark-paid/`, perm `sale_api.collect_sale_payment`)
+   * and answers the refreshed sale — including `payment_status: 'COLLECTED'`
+   * and the generated `collection_transaction`. The schema documents a
+   * `SaleDetailRequest` body for the route (a generator artifact of the
+   * shared ViewSet), but the action reads nothing from it, so an empty
+   * object is sent to satisfy the "required body".
+   */
+  async markPaid(id: number | string): Promise<SaleDetail> {
+    return http.post<SaleDetail>(`/api/v1/sales/${id}/mark-paid/`, {})
+  },
+
+  /**
+   * Staff invoice PDF (`GET /api/v1/sales/{id}/invoice/`, perm `view_sale`):
+   * the full invoice, or the order summary for a pending or cancelled order.
+   * The filename comes from `Content-Disposition`.
+   */
+  async downloadInvoice(id: number | string): Promise<{ blob: Blob; filename: string | null }> {
+    return http.getBlob(`/api/v1/sales/${id}/invoice/`)
+  },
+
+  /**
+   * Staff packing-slip PDF (`GET /api/v1/sales/{id}/packing-slip/`, perm
+   * `view_sale`): items and ship-to details only — never prices, notes,
+   * billing or accounting data. Prints the cash to collect for an unpaid
+   * Cash on Delivery order.
+   */
+  async downloadPackingSlip(id: number | string): Promise<{ blob: Blob; filename: string | null }> {
+    return http.getBlob(`/api/v1/sales/${id}/packing-slip/`)
+  },
+
   // ── Reporting (issue #129) ───────────────────────────────────
 
   /** Active sales counted per status (`GET /api/v1/sales/summary/`). */

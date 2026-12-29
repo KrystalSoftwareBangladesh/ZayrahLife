@@ -1217,6 +1217,9 @@ export interface PurchaseListParams {
 
 export type SaleStatus = string
 
+/** Whether the cash for a Cash on Delivery sale has been collected (issue #145). */
+export type SalePaymentStatus = 'UNPAID' | 'COLLECTED'
+
 export interface SaleCustomer {
   id: number
   full_name: string
@@ -1295,6 +1298,8 @@ export interface SaleList {
   customer_name?: string
   customer_email?: string | null
   channel?: string
+  /** Issue #145: payment collection state for the mark-paid action. */
+  payment_status?: SalePaymentStatus
 }
 
 export interface SaleDetail {
@@ -1325,6 +1330,12 @@ export interface SaleDetail {
   shipping_address?: string | null
   shipping_amount?: string
   tracking_number?: string | null
+  /** Issue #145: payment collection state for the mark-paid action. */
+  payment_status?: SalePaymentStatus
+  /** Issue #145: accounting transaction created when COD cash was collected. */
+  collection_transaction?: number | null
+  /** Issue #145: next statuses the backend allows from the current one. */
+  allowed_next_statuses?: SaleStatusOption[]
 }
 
 export interface SaleItemCreateRequest {
