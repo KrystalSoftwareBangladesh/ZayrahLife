@@ -5,6 +5,7 @@ import { useBlogStore } from '@/stores/blog'
 import { applyPageSeo, resetPageSeo } from '@/pages/blog/pageSeo'
 import { htmlToPlainText } from '@/utils/richText'
 import BaseButton from '@/components/common/BaseButton.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
 import BlogPostCard from '@/components/blog/BlogPostCard.vue'
 import BlogSidebar from '@/components/blog/BlogSidebar.vue'
 
@@ -101,10 +102,12 @@ onBeforeUnmount(resetPageSeo)
           <p class="text-gray-500">Loading post…</p>
         </div>
 
-        <div v-else-if="blogStore.detailError" class="text-center py-16">
-          <p class="text-gray-500 mb-4">{{ blogStore.detailError }}</p>
-          <BaseButton variant="outline" @click="blogStore.loadPost(slug)">Try Again</BaseButton>
-        </div>
+        <ErrorState
+          v-else-if="blogStore.detailError"
+          class="max-w-xl mx-auto"
+          :message="blogStore.detailError"
+          @retry="blogStore.loadPost(slug)"
+        />
 
         <article v-else-if="post">
           <div

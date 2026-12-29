@@ -2,6 +2,7 @@
 import { computed, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import CmsPageView from '@/components/cms/CmsPageView.vue'
+import ErrorState from '@/components/common/ErrorState.vue'
 import { useCmsStore } from '@/stores/cms'
 
 /**
@@ -44,6 +45,13 @@ watch(
     </div>
 
     <CmsPageView v-else-if="state === 'ready' && page" :title="page.title" :sections="page.sections" />
+
+    <ErrorState
+      v-else-if="state === 'error'"
+      class="max-w-xl mx-auto"
+      message="We couldn't load this page. Check your connection and try again."
+      @retry="cms.fetchPage(path)"
+    />
 
     <div v-else class="text-center py-24">
       <p class="text-6xl font-bold text-primary-200">404</p>
