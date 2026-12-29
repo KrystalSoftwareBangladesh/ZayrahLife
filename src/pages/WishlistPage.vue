@@ -3,7 +3,7 @@ import { computed, onMounted } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useWishlistStore } from '@/stores/wishlist'
 import BaseButton from '@/components/common/BaseButton.vue'
-import ProductCard from '@/components/product/ProductCard.vue'
+import WishlistItemCard from '@/components/wishlist/WishlistItemCard.vue'
 
 const wishlistStore = useWishlistStore()
 
@@ -35,9 +35,10 @@ onMounted(() => {
       class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 transition-opacity"
       :class="{ 'opacity-60': wishlistStore.loading }"
     >
-      <ProductCard
+      <WishlistItemCard
         v-for="entry in wishlistStore.cards"
         :key="entry.item.id"
+        :item="entry.item"
         :product="entry.product"
       />
     </div>

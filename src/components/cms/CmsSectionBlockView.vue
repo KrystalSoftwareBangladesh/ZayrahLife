@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { htmlToPlainText } from '@/utils/richText'
 
 /**
  * Renders one CMS section block (`{ type, value }`). Block values are
@@ -76,31 +77,14 @@ const ctaUrl = computed(() => pick(value.value, 'button_link', 'cta_url', 'link_
 const ctaTarget = computed(() => (ctaUrl.value && isUrl(ctaUrl.value) ? ctaUrl.value : ''))
 const ctaNewTab = computed(() => value.value.open_in_new_tab === true)
 
-/** Rich text arrives as staff-authored HTML; it is rendered as plain text (tags stripped) — no `v-html`. */
+/**
+ * Rich text arrives as staff-authored HTML. Per the storefront rendering
+ * policy (issue #130) it is rendered as structured plain text through the
+ * shared `htmlToPlainText` helper — no `v-html`, same rules as the blog.
+ */
 const isRichText = computed(() => /rich|html|wysiwyg/.test(type.value))
 
-/** Minimal HTML entity decoding for the plain-text rendering (no `v-html`). */
-const AMPERSAND = String.fromCharCode(38)
-const RICH_ENTITIES: Record<string, string> = {
-  [AMPERSAND + '#160;']: ' ',
-  [AMPERSAND + 'nbsp;']: ' ',
-  [AMPERSAND + 'amp;']: AMPERSAND,
-  [AMPERSAND + 'lt;']: '<',
-  [AMPERSAND + 'gt;']: '>',
-  [AMPERSAND + 'quot;']: '"',
-  [AMPERSAND + '#39;']: "'"
-}
-
-function stripTags(html: string): string {
-  const withoutTags = html.replace(/<[^>]*>/g, ' ')
-  const withoutEntities = Object.entries(RICH_ENTITIES).reduce(
-    (text, [entity, char]) => text.split(entity).join(char),
-    withoutTags
-  )
-  return withoutEntities.replace(/\s+/g, ' ').trim()
-}
-
-const bodyText = computed(() => (isRichText.value ? stripTags(body.value) : body.value))
+const bodyText = computed(() => (isRichText.value ? htmlToPlainText(body.value) : body.value))
 
 /** Only for shapes none of whose fields we know. */
 const showFieldDump = computed(

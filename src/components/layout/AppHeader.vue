@@ -3,16 +3,23 @@ import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { RouterLink } from 'vue-router'
 import { useCartStore } from '@/stores/cart'
 import { useAuthStore } from '@/stores/auth'
+import { useWishlistStore } from '@/stores/wishlist'
 import { useCmsStore } from '@/stores/cms'
+import { withShellLinks } from '@/utils/navLinks'
 import CmsNavList from '@/components/cms/CmsNavList.vue'
 import ThemeToggle from '@/components/common/ThemeToggle.vue'
 
 const cartStore = useCartStore()
 const authStore = useAuthStore()
+// ── Wishlist header badge (issue #134) ──────────────────────────
+const wishlistStore = useWishlistStore()
+const wishlistCount = computed(() => (authStore.isAuthenticated ? wishlistStore.items.length : 0))
+// ── End wishlist header badge ───────────────────────────────────
 // ── CMS navigation wiring (issue #110) ───────────────────────────
 const cmsStore = useCmsStore()
-/** CMS header menu; empty means "keep the current static links". */
-const headerLinks = computed(() => cmsStore.navigation('header'))
+/** CMS header menu; empty means "keep the current static links". The blog and
+ *  the wishlist stay discoverable in either case (issue #130). */
+const headerLinks = computed(() => withShellLinks(cmsStore.navigation('header')))
 // ── End CMS navigation wiring (issue #110) ───────────────────────
 
 const mobileMenuOpen = ref(false)
@@ -67,6 +74,9 @@ onMounted(() => {
   // ── CMS navigation wiring (issue #110) ─────────────────────────
   void cmsStore.fetchNavigation('header')
   // ── End CMS navigation wiring (issue #110) ─────────────────────
+  // ── Wishlist header badge (issue #134) ────────────────────────
+  void wishlistStore.ensureLoaded()
+  // ── End wishlist header badge ─────────────────────────────────
 })
 
 onBeforeUnmount(() => {
@@ -104,11 +114,45 @@ onBeforeUnmount(() => {
             >
               Products
             </RouterLink>
+            <RouterLink
+              to="/blog"
+              class="nav-link text-gray-600 hover:text-primary-700 font-medium"
+            >
+              Blog
+            </RouterLink>
+            <RouterLink
+              to="/wishlist"
+              class="nav-link text-gray-600 hover:text-primary-700 font-medium"
+            >
+              Wishlist
+            </RouterLink>
           </template>
         </nav>
         
         <div class="flex items-center gap-4">
           <ThemeToggle />
+
+          <!-- Wishlist heart + count badge (issue #134). -->
+          <RouterLink
+            to="/wishlist"
+            class="nav-action relative p-2 text-gray-600 hover:text-primary-700"
+            aria-label="Wishlist"
+          >
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="2"
+                d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z"
+              />
+            </svg>
+            <span
+              v-if="wishlistCount > 0"
+              class="absolute -top-1 -right-1 w-5 h-5 flex items-center justify-center text-xs font-bold text-white bg-gold-500 rounded-full"
+            >
+              {{ wishlistCount > 99 ? '99+' : wishlistCount }}
+            </span>
+          </RouterLink>
 
           <RouterLink
             to="/cart"
@@ -197,6 +241,20 @@ onBeforeUnmount(() => {
               @click="closeMobileMenu"
             >
               Products
+            </RouterLink>
+            <RouterLink
+              to="/blog"
+              class="block py-2 text-gray-600 hover:text-primary-700"
+              @click="closeMobileMenu"
+            >
+              Blog
+            </RouterLink>
+            <RouterLink
+              to="/wishlist"
+              class="block py-2 text-gray-600 hover:text-primary-700"
+              @click="closeMobileMenu"
+            >
+              Wishlist
             </RouterLink>
           </template>
           <template v-if="isLoggedIn">
