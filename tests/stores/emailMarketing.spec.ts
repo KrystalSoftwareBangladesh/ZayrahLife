@@ -6,6 +6,7 @@ import type {
   EmailCampaign,
   EmailCampaignPreview,
   EmailCampaignSendResult,
+  EmailLog,
   EmailTemplate,
   EmailTemplatePreview,
   PaginatedResponse
@@ -218,7 +219,7 @@ describe('email campaign store', () => {
 
   it('sends a test to one address and cancels a campaign', async () => {
     vi.mocked(emailCampaignsApi.list).mockResolvedValue(page([]))
-    vi.mocked(emailCampaignsApi.testSend).mockResolvedValue(undefined)
+    vi.mocked(emailCampaignsApi.testSend).mockResolvedValue({ id: 11, email_type: 'TEST' } as EmailLog)
     vi.mocked(emailCampaignsApi.cancel).mockResolvedValue(campaign(5, 'Eid blast', { status: 'CANCELLED' }))
     const store = useEmailCampaignStore()
 

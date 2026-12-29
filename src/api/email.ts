@@ -1,31 +1,128 @@
 import http from './http'
 import type {
+  ApiError,
   EmailCampaign,
   EmailCampaignListParams,
   EmailCampaignPreview,
   EmailCampaignRequest,
   EmailCampaignSendRequest,
-  EmailCampaignUpdateRequest,
   EmailCampaignSendResult,
   EmailCampaignSummary,
   EmailCampaignTestSendRequest,
+  EmailCampaignUpdateRequest,
+  EmailContact,
+  EmailContactImportPreviewRequest,
+  EmailContactImportReport,
+  EmailContactImportRequest,
+  EmailContactList,
+  EmailContactListCreateRequest,
+  EmailContactListCreateResult,
+  EmailContactListSummary,
+  EmailDoNotMessage,
+  EmailDoNotMessageRequest,
+  EmailLog,
+  EmailLogListParams,
   EmailTemplate,
   EmailTemplateListParams,
   EmailTemplatePreview,
   EmailTemplatePreviewRequest,
   EmailTemplateRequest,
   EmailTemplateUpdateRequest,
+  EmailUnsubscribeResponse,
+  MessageDoNotMessageSummary,
+  MessageLogSummary,
   MessageSummaryPeriod,
-  PaginatedResponse
+  PaginatedResponse,
+  SendTestEmailRequest,
+  TokenRefreshResponse
 } from './types'
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://apizayrahlife.rkshaon.info'
 
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== '') query.set(key, String(value))
+    if (value === undefined || value === '') return
+    if (Array.isArray(value)) {
+      if (value.length > 0) query.set(key, value.join(','))
+      return
+    }
+    query.set(key, String(value))
   })
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
+}
+
+function toFormData(data: object): FormData {
+  const form = new FormData()
+  Object.entries(data).forEach(([key, value]) => {
+    if (value === undefined || value === null) return
+    if (value instanceof File) form.append(key, value)
+    else form.append(key, String(value))
+  })
+  return form
+}
+
+/**
+ * A contact import can carry a CSV/.xlsx file, which needs
+ * `multipart/form-data` — something the shared JSON-only client cannot send
+ * and which is owned outside this feature. This mirrors its bearer-token and
+ * refresh handling for the upload calls only; the JSON calls go through
+ * `http` as everywhere else. (Same documented pattern as `src/api/banners.ts`,
+ * to be consolidated into a shared `postForm` later.)
+ */
+async function sendForm<T>(method: 'POST' | 'PATCH' | 'PUT', endpoint: string, form: FormData): Promise<T> {
+  const send = (token: string | null): Promise<globalThis.Response> =>
+    fetch(`${API_BASE_URL}${endpoint}`, {
+      method,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form
+    })
+
+  const expired: ApiError = { message: 'Session expired', status: 401 }
+  let response = await send(localStorage.getItem('accessToken'))
+
+  if (response.status === 401) {
+    const refreshToken = localStorage.getItem('refreshToken')
+    if (!refreshToken) {
+      http.clearTokens()
+      window.dispatchEvent(new CustomEvent('auth:logout'))
+      throw expired
+    }
+    let tokens: TokenRefreshResponse
+    try {
+      tokens = await http.post<TokenRefreshResponse>('/api/v1/auth/refresh/', { refresh: refreshToken })
+    } catch (err) {
+      http.clearTokens()
+      window.dispatchEvent(new CustomEvent('auth:logout'))
+      throw err
+    }
+    localStorage.setItem('accessToken', tokens.access)
+    response = await send(tokens.access)
+    if (response.status === 401) {
+      http.clearTokens()
+      window.dispatchEvent(new CustomEvent('auth:logout'))
+      throw expired
+    }
+  }
+
+  if (!response.ok) {
+    let errorData: { detail?: string; message?: string } | null = null
+    try {
+      errorData = await response.json()
+    } catch {
+      errorData = null
+    }
+    const error: ApiError = {
+      message: errorData?.detail || errorData?.message || 'Request failed',
+      status: response.status,
+      data: errorData
+    }
+    throw error
+  }
+
+  if (response.status === 204) return {} as T
+  return response.json()
 }
 
 // ── Email templates & campaigns (issue#109) ─────────────────────
@@ -94,9 +191,9 @@ export const emailCampaignsApi = {
     return http.post<EmailCampaign>(`/api/v1/email-campaigns/${id}/cancel/`)
   },
 
-  /** Sends the campaign text to one address, filled in with your own name. */
-  async testSend(id: number, data: EmailCampaignTestSendRequest): Promise<void> {
-    await http.post<void>(`/api/v1/email-campaigns/${id}/test-send/`, data)
+  /** Sends the campaign text to one address; the log row is the answer. */
+  async testSend(id: number, data: EmailCampaignTestSendRequest): Promise<EmailLog> {
+    return http.post<EmailLog>(`/api/v1/email-campaigns/${id}/test-send/`, data)
   },
 
   /** Campaigns by status, next scheduled send and message counts for the summary cards. */
@@ -105,28 +202,115 @@ export const emailCampaignsApi = {
   }
 }
 
-export default emailCampaignsApi
-
-// ── Contact-list picker support (issue#109) ─────────────────────
-// The campaign form picks imported contact lists; the full marketing-data
-// surface for these lists (import, contacts, summaries) lands with issue#113.
+// ── Marketing data: contact lists, do-not-message, logs (issue#113) ─
 
 export const emailContactListsApi = {
   /** Imported contact lists; `search` covers name and source. */
-  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<EmailContactListSummaryRow>> {
-    return http.get<PaginatedResponse<EmailContactListSummaryRow>>(`/api/v1/email-contact-lists/${buildQuery(params)}`)
+  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<EmailContactList>> {
+    return http.get<PaginatedResponse<EmailContactList>>(`/api/v1/email-contact-lists/${buildQuery(params)}`)
+  },
+
+  async getById(id: number): Promise<EmailContactList> {
+    return http.get<EmailContactList>(`/api/v1/email-contact-lists/${id}/`)
+  },
+
+  /**
+   * Creates a list and imports its first addresses in one call (multipart so
+   * a CSV/.xlsx `file` can ride along with `text`); the response adds the
+   * import report of that first batch.
+   */
+  async create(data: EmailContactListCreateRequest): Promise<EmailContactListCreateResult> {
+    return sendForm<EmailContactListCreateResult>('POST', '/api/v1/email-contact-lists/', toFormData(data))
+  },
+
+  async remove(id: number): Promise<void> {
+    await http.delete<void>(`/api/v1/email-contact-lists/${id}/`)
+  },
+
+  /** What an import would do (this batch only); saves nothing. */
+  async importPreview(data: EmailContactImportPreviewRequest): Promise<EmailContactImportReport> {
+    return sendForm<EmailContactImportReport>('POST', '/api/v1/email-contact-lists/import-preview/', toFormData(data))
+  },
+
+  /** The same preview for adding to one list: addresses already in it are not counted again. */
+  async appendPreview(id: number, data: EmailContactImportPreviewRequest): Promise<EmailContactImportReport> {
+    return sendForm<EmailContactImportReport>('POST', `/api/v1/email-contact-lists/${id}/import-preview/`, toFormData(data))
+  },
+
+  /** Appends addresses to a list; needs `consent_confirmed: true`. */
+  async append(id: number, data: EmailContactImportRequest): Promise<EmailContactImportReport> {
+    return sendForm<EmailContactImportReport>('POST', `/api/v1/email-contact-lists/${id}/import/`, toFormData(data))
+  },
+
+  /** The list's contacts, paginated; `search` covers address and name. */
+  async contacts(id: number, params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<EmailContact>> {
+    return http.get<PaginatedResponse<EmailContact>>(`/api/v1/email-contact-lists/${id}/contacts/${buildQuery(params)}`)
+  },
+
+  /** Number of imported lists and of addresses in them, for the summary cards. */
+  async summary(): Promise<EmailContactListSummary> {
+    return http.get<EmailContactListSummary>('/api/v1/email-contact-lists/summary/')
   }
 }
 
-/** The list row as the picker needs it (full row type arrives with issue#113). */
-export interface EmailContactListSummaryRow {
-  id: number
-  name: string
-  source: string
-  consent_confirmed: boolean
-  contact_count: number
-  created_by: number | null
-  created_at: string
-  updated_at: string
+export const emailDoNotMessageApi = {
+  /** Addresses that never get promotional email; `search` covers address and note. */
+  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<EmailDoNotMessage>> {
+    return http.get<PaginatedResponse<EmailDoNotMessage>>(`/api/v1/email-do-not-message/${buildQuery(params)}`)
+  },
+
+  async create(data: EmailDoNotMessageRequest): Promise<EmailDoNotMessage> {
+    return http.post<EmailDoNotMessage>('/api/v1/email-do-not-message/', data)
+  },
+
+  async remove(id: number): Promise<void> {
+    await http.delete<void>(`/api/v1/email-do-not-message/${id}/`)
+  },
+
+  /** Blocked addresses and customers who opted out, for the summary cards. */
+  async summary(): Promise<MessageDoNotMessageSummary> {
+    return http.get<MessageDoNotMessageSummary>('/api/v1/email-do-not-message/summary/')
+  }
 }
 
+export const emailLogsApi = {
+  /** Read-only email log with `campaign`/`email_type`/`status`/`provider`/`search` filters. */
+  async list(params: EmailLogListParams = {}): Promise<PaginatedResponse<EmailLog>> {
+    return http.get<PaginatedResponse<EmailLog>>(`/api/v1/email-logs/${buildQuery(params)}`)
+  },
+
+  async getById(id: number): Promise<EmailLog> {
+    return http.get<EmailLog>(`/api/v1/email-logs/${id}/`)
+  },
+
+  /** Queues one test email; it is sent in the background — read the log for the outcome. */
+  async sendTest(data: SendTestEmailRequest): Promise<EmailLog> {
+    return http.post<EmailLog>('/api/v1/email-logs/send-test/', data)
+  },
+
+  /**
+   * Counts by status for the summary cards. Follows the list's `email_type`,
+   * `provider` and `search` filters but ignores `status`.
+   */
+  async summary(params: Pick<EmailLogListParams, 'email_type' | 'provider' | 'search'> & { period?: MessageSummaryPeriod } = {}): Promise<MessageLogSummary> {
+    return http.get<MessageLogSummary>(`/api/v1/email-logs/summary/${buildQuery(params)}`)
+  }
+}
+
+/**
+ * The campaign email's unsubscribe link (signed, time-limited token). Works
+ * signed-out; the mail client may POST directly with no body (RFC 8058).
+ */
+export const emailUnsubscribeApi = {
+  /** The address a token names, for the confirmation page; changes nothing. */
+  async verify(token: string): Promise<EmailUnsubscribeResponse> {
+    return http.get<EmailUnsubscribeResponse>(`/api/v1/email/unsubscribe/${buildQuery({ token })}`)
+  },
+
+  /** Unsubscribes the token's address (opt-out flag or a do-not-email entry). */
+  async unsubscribe(token: string): Promise<EmailUnsubscribeResponse> {
+    return http.post<EmailUnsubscribeResponse>(`/api/v1/email/unsubscribe/${buildQuery({ token })}`)
+  }
+}
+
+export default emailCampaignsApi

@@ -126,8 +126,31 @@ const adminRoutes = [
         path: 'sms/campaigns',
         name: 'admin-sms-campaigns',
         component: () => import('@/admin/pages/AdminSmsCampaignsPage.vue')
-      }
+      },
       // ── End SMS marketing admin routes (issue#111) ───────────────
+
+      // ── Marketing data admin routes (issue#113) ─────────────────
+      {
+        path: 'email/contacts',
+        name: 'admin-email-contacts',
+        component: () => import('@/admin/pages/AdminEmailContactsPage.vue')
+      },
+      {
+        path: 'email/logs',
+        name: 'admin-email-logs',
+        component: () => import('@/admin/pages/AdminEmailLogsPage.vue')
+      },
+      {
+        path: 'sms/contacts',
+        name: 'admin-sms-contacts',
+        component: () => import('@/admin/pages/AdminSmsContactsPage.vue')
+      },
+      {
+        path: 'sms/logs',
+        name: 'admin-sms-logs',
+        component: () => import('@/admin/pages/AdminSmsLogsPage.vue')
+      }
+      // ── End marketing data admin routes (issue#113) ─────────────
     ]
   }
 ]

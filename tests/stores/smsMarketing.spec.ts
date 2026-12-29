@@ -5,6 +5,7 @@ import type {
   PaginatedResponse,
   SmsCampaign,
   SmsCampaignPreview,
+  SmsLog,
   SmsTemplate,
   SmsTemplatePreview
 } from '@/api/types'
@@ -161,7 +162,7 @@ describe('sms campaign store', () => {
   it('sends scheduled, tests to one number and cancels', async () => {
     vi.mocked(smsCampaignsApi.list).mockResolvedValue(page([]))
     vi.mocked(smsCampaignsApi.send).mockResolvedValue(campaign(4, 'Eid SMS', { status: 'SCHEDULED' }))
-    vi.mocked(smsCampaignsApi.testSend).mockResolvedValue(undefined)
+    vi.mocked(smsCampaignsApi.testSend).mockResolvedValue({ id: 12, sms_type: 'TEST' } as SmsLog)
     vi.mocked(smsCampaignsApi.cancel).mockResolvedValue(campaign(4, 'Eid SMS', { status: 'CANCELLED' }))
     const store = useSmsCampaignStore()
 

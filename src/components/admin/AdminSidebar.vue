@@ -25,8 +25,15 @@ const menuItems = [
 
   // ── SMS marketing nav (issue#111) ──────────────────────────────
   { name: 'SMS Templates', path: '/admin/sms/templates', icon: 'M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8-1.38 0-2.67-.32-3.83-.89L3 21l1.32-4.16C3.5 15.5 3 13.82 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' },
-  { name: 'SMS Campaigns', path: '/admin/sms/campaigns', icon: 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8' }
+  { name: 'SMS Campaigns', path: '/admin/sms/campaigns', icon: 'M12 19l9 2-9-18-9 18 9-2zm0 0v-8' },
   // ── End SMS marketing nav (issue#111) ──────────────────────────
+
+  // ── Marketing data nav (issue#113) ─────────────────────────────
+  { name: 'Email Contacts', path: '/admin/email/contacts', icon: 'M17 20h5v-1a4 4 0 00-5.9-3.5M17 20H7m10 0v-1c0-.7-.1-1.4-.3-2M7 20H2v-1a4 4 0 015.9-3.5M7 20v-1c0-.7.1-1.4.3-2m0 0a5 5 0 119.4 0M15 7a3 3 0 11-6 0 3 3 0 016 0z' },
+  { name: 'Email Logs', path: '/admin/email/logs', icon: 'M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.6a2 2 0 011.4.6l3.4 3.4a2 2 0 01.6 1.4V19a2 2 0 01-2 2z' },
+  { name: 'SMS Contacts', path: '/admin/sms/contacts', icon: 'M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z' },
+  { name: 'SMS Logs', path: '/admin/sms/logs', icon: 'M8 10h.01M12 10h.01M16 10h.01M21 12c0 4.418-4.03 8-9 8-1.38 0-2.67-.32-3.83-.89L3 21l1.32-4.16C3.5 15.5 3 13.82 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z' }
+  // ── End marketing data nav (issue#113) ─────────────────────────
 ]
 
 const isActive = (path) => {

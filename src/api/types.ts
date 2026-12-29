@@ -2337,3 +2337,287 @@ export interface SmsCampaignSummary {
   messages: SmsCampaignMessages
 }
 // ── End SMS marketing admin (issue#111) ──────────────────────────
+
+// ── Marketing data: contact lists, do-not-message, logs (issue#113) ─
+// One delimited block for the shared marketing-data surface of both
+// channels (imported contact lists, do-not-message entries, message logs
+// and the storefront unsubscribe link).
+
+export type EmailType =
+  | 'WELCOME'
+  | 'EMAIL_VERIFICATION'
+  | 'PASSWORD_RESET'
+  | 'PASSWORD_CHANGED'
+  | 'ORDER_CONFIRMATION'
+  | 'ORDER_CANCELLED'
+  | 'ORDER_SHIPPED'
+  | 'ORDER_PLACED_NOTIFICATION'
+  | 'ORDER_CANCELLED_NOTIFICATION'
+  | 'CAMPAIGN'
+  | 'TEST'
+
+export type SmsType = 'TEST' | 'PHONE_VERIFICATION' | 'WELCOME' | 'CAMPAIGN'
+
+/** Imported contact list; the SMS list row is the same shape. */
+export interface EmailContactList {
+  id: number
+  name: string
+  /** Where the addresses came from, e.g. an event sign-up. */
+  source: string
+  consent_confirmed: boolean
+  contact_count: number
+  created_by: number | null
+  created_at: string
+  updated_at: string
+}
+
+export type SmsContactList = EmailContactList
+
+/** A row of an imported email list. */
+export interface EmailContact {
+  id: number
+  email: string
+  name: string
+}
+
+/** A row of an imported SMS list, with its recorded consent. */
+export interface SmsContact {
+  id: number
+  phone: string
+  name: string
+  consent_source: string
+  consent_confirmed_by: number | null
+  consent_confirmed_at: string | null
+}
+
+/** One bad line of an import, with its row number. */
+export interface MessageImportInvalidRow {
+  row: number
+  value: string
+  reason: string
+}
+
+export interface EmailContactImportReport {
+  total_rows: number
+  valid: number
+  /** Rows that would be added. */
+  to_add: number
+  duplicates_in_file: number
+  already_in_list: number
+  do_not_message: number
+  already_customers: number
+  invalid: number
+  invalid_rows: MessageImportInvalidRow[]
+  /** The first few addresses that would be added. */
+  samples: Array<{ email: string; name: string }>
+}
+
+/** Same report as email, plus how many numbers needed a leading 0 restored. */
+export interface SmsContactImportReport {
+  total_rows: number
+  valid: number
+  to_add: number
+  duplicates_in_file: number
+  leading_zero_added: number
+  already_in_list: number
+  do_not_message: number
+  already_customers: number
+  invalid: number
+  invalid_rows: MessageImportInvalidRow[]
+  samples: Array<{ phone: string; name: string }>
+}
+
+/** The addresses/numbers to import: an uploaded CSV/.xlsx `file` or pasted `text`. */
+export interface EmailContactImportPreviewRequest {
+  text?: string
+  file?: File
+}
+
+export interface EmailContactImportRequest extends EmailContactImportPreviewRequest {
+  /** Importing needs this confirmed. */
+  consent_confirmed: boolean
+}
+
+/** Creating a list imports its first addresses in the same call. */
+export interface EmailContactListCreateRequest extends EmailContactImportRequest {
+  name: string
+  source?: string
+}
+
+export interface SmsContactImportPreviewRequest {
+  text?: string
+  file?: File
+  /** Retry a number that is invalid as written with the leading 0 a spreadsheet may have removed. */
+  add_leading_zero?: boolean
+}
+
+export interface SmsContactImportRequest extends SmsContactImportPreviewRequest {
+  /** Importing needs this confirmed. */
+  consent_confirmed: boolean
+}
+
+export interface SmsContactListCreateRequest extends SmsContactImportRequest {
+  name: string
+  source?: string
+}
+
+/** Appending to an existing list; `source` becomes the consent source of the added contacts. */
+export interface SmsContactAppendRequest extends SmsContactImportRequest {
+  source?: string
+}
+
+/** Creating a list answers with its row plus the import report of its first batch. */
+export type EmailContactListCreateResult = EmailContactList & { import: EmailContactImportReport }
+export type SmsContactListCreateResult = SmsContactList & { import: SmsContactImportReport }
+
+export interface EmailContactListSummary {
+  lists: number
+  contacts: number
+}
+
+export type SmsContactListSummary = EmailContactListSummary
+
+/** An address that never gets promotional email (transactional email is unaffected). */
+export interface EmailDoNotMessage {
+  id: number
+  email: string
+  note: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface EmailDoNotMessageRequest {
+  email: string
+  note?: string
+}
+
+/** A number that never gets promotional SMS. */
+export interface SmsDoNotMessage {
+  id: number
+  phone: string
+  note: string
+  created_by: number | null
+  created_at: string
+}
+
+export interface SmsDoNotMessageRequest {
+  phone: string
+  note?: string
+}
+
+export interface MessageDoNotMessageSummary {
+  /** Addresses/numbers on the do-not-message list. */
+  blocked: number
+  /** Active customers who opted out of promotional messages. */
+  customers_opted_out: number
+}
+
+/** One row of the email message log (read-only). */
+export interface EmailLog {
+  id: number
+  email_type: EmailType
+  email_type_label: string
+  status: MessageLogStatus
+  status_label: string
+  recipient: string
+  sender: string
+  subject: string
+  provider: string
+  provider_message_id: string
+  error_message: string
+  sent_at: string | null
+  related_user: number | null
+  /** Email campaign id when the message belongs to one. */
+  campaign: number | null
+  created_at: string
+  updated_at: string
+}
+
+/** One row of the SMS message log (read-only). */
+export interface SmsLog {
+  id: number
+  sms_type: SmsType
+  status: MessageLogStatus
+  status_label: string
+  /** Normalised phone. */
+  recipient: string
+  message: string
+  sender_type: SmsSenderType
+  provider: string
+  provider_message_id: string
+  /** Status code the gateway returned for the send. */
+  provider_status: string
+  provider_response: unknown
+  /** Raw answer of the last delivery-status check. */
+  delivery_report: unknown
+  delivery_checked_at: string | null
+  error_message: string
+  sent_at: string | null
+  related_user: number | null
+  /** SMS campaign id when the message belongs to one. */
+  campaign: number | null
+  created_by: number | null
+  created_by_name: string
+  created_at: string
+  updated_at: string
+}
+
+export interface EmailLogListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  /** Filter to one campaign's messages. */
+  campaign?: number
+  email_type?: EmailType
+  provider?: string
+  /** One or several statuses (1 Pending, 2 Processing, 3 Sent, 4 Failed). */
+  status?: MessageLogStatus[]
+}
+
+export interface SmsLogListParams {
+  page?: number
+  page_size?: number
+  search?: string
+  campaign?: number
+  sms_type?: SmsType
+  provider?: string
+  status?: MessageLogStatus[]
+}
+
+/** Counts by status for the summary cards (`{sms,email}-logs/summary/`). */
+export interface MessageLogSummary {
+  period: string
+  total: number
+  pending: number
+  processing: number
+  /** Pending plus processing. */
+  in_progress: number
+  sent: number
+  failed: number
+  /** Failed / (sent + failed) in percent; null when none has finished. */
+  failure_rate: number | null
+}
+
+/** `POST /api/v1/email-logs/send-test/`: one test email, queued to the log. */
+export interface SendTestEmailRequest {
+  recipient: string
+  subject?: string
+  body?: string
+}
+
+/** `POST /api/v1/sms-logs/send-test/`: one test SMS, queued to the log. */
+export interface SendTestSmsRequest {
+  phone: string
+  message?: string
+  sender_type?: SmsSenderType
+}
+
+/**
+ * The storefront unsubscribe link (`GET/POST /api/v1/email/unsubscribe/`).
+ * `unsubscribed` only comes back from the POST.
+ */
+export interface EmailUnsubscribeResponse {
+  email: string
+  unsubscribed?: boolean
+}
+// ── End marketing data (issue#113) ───────────────────────────────

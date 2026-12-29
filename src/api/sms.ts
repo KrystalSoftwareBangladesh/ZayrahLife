@@ -1,6 +1,11 @@
 import http from './http'
 import type {
+  ApiError,
+  MessageDoNotMessageSummary,
+  MessageLogSummary,
+  MessageSummaryPeriod,
   PaginatedResponse,
+  SendTestSmsRequest,
   SmsCampaign,
   SmsCampaignListParams,
   SmsCampaignPreview,
@@ -10,22 +15,113 @@ import type {
   SmsCampaignSummary,
   SmsCampaignTestSendRequest,
   SmsCampaignUpdateRequest,
+  SmsContact,
+  SmsContactAppendRequest,
+  SmsContactImportPreviewRequest,
+  SmsContactImportReport,
+  SmsContactList,
+  SmsContactListCreateRequest,
+  SmsContactListCreateResult,
+  SmsContactListSummary,
+  SmsDoNotMessage,
+  SmsDoNotMessageRequest,
+  SmsLog,
+  SmsLogListParams,
   SmsTemplate,
   SmsTemplateListParams,
   SmsTemplatePreview,
   SmsTemplatePreviewRequest,
   SmsTemplateRequest,
   SmsTemplateUpdateRequest,
-  MessageSummaryPeriod
+  TokenRefreshResponse
 } from './types'
+
+const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'https://apizayrahlife.rkshaon.info'
 
 function buildQuery(params: object): string {
   const query = new URLSearchParams()
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== '') query.set(key, String(value))
+    if (value === undefined || value === '') return
+    if (Array.isArray(value)) {
+      if (value.length > 0) query.set(key, value.join(','))
+      return
+    }
+    query.set(key, String(value))
   })
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
+}
+
+function toFormData(data: object): FormData {
+  const form = new FormData()
+  Object.entries(data).forEach(([key, value]) => {
+    if (value === undefined || value === null) return
+    if (value instanceof File) form.append(key, value)
+    else form.append(key, String(value))
+  })
+  return form
+}
+
+/**
+ * A contact import can carry a CSV/.xlsx file, which needs
+ * `multipart/form-data` — something the shared JSON-only client cannot send
+ * and which is owned outside this feature. This mirrors its bearer-token and
+ * refresh handling for the upload calls only; the JSON calls go through
+ * `http` as everywhere else. (Same documented pattern as `src/api/banners.ts`,
+ * to be consolidated into a shared `postForm` later.)
+ */
+async function sendForm<T>(method: 'POST' | 'PATCH' | 'PUT', endpoint: string, form: FormData): Promise<T> {
+  const send = (token: string | null): Promise<globalThis.Response> =>
+    fetch(`${API_BASE_URL}${endpoint}`, {
+      method,
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+      body: form
+    })
+
+  const expired: ApiError = { message: 'Session expired', status: 401 }
+  let response = await send(localStorage.getItem('accessToken'))
+
+  if (response.status === 401) {
+    const refreshToken = localStorage.getItem('refreshToken')
+    if (!refreshToken) {
+      http.clearTokens()
+      window.dispatchEvent(new CustomEvent('auth:logout'))
+      throw expired
+    }
+    let tokens: TokenRefreshResponse
+    try {
+      tokens = await http.post<TokenRefreshResponse>('/api/v1/auth/refresh/', { refresh: refreshToken })
+    } catch (err) {
+      http.clearTokens()
+      window.dispatchEvent(new CustomEvent('auth:logout'))
+      throw err
+    }
+    localStorage.setItem('accessToken', tokens.access)
+    response = await send(tokens.access)
+    if (response.status === 401) {
+      http.clearTokens()
+      window.dispatchEvent(new CustomEvent('auth:logout'))
+      throw expired
+    }
+  }
+
+  if (!response.ok) {
+    let errorData: { detail?: string; message?: string } | null = null
+    try {
+      errorData = await response.json()
+    } catch {
+      errorData = null
+    }
+    const error: ApiError = {
+      message: errorData?.detail || errorData?.message || 'Request failed',
+      status: response.status,
+      data: errorData
+    }
+    throw error
+  }
+
+  if (response.status === 204) return {} as T
+  return response.json()
 }
 
 // ── SMS templates & campaigns (issue#111) ───────────────────────
@@ -94,9 +190,9 @@ export const smsCampaignsApi = {
     return http.post<SmsCampaign>(`/api/v1/sms-campaigns/${id}/cancel/`)
   },
 
-  /** Sends the campaign text to one number, filled in with your own name. */
-  async testSend(id: number, data: SmsCampaignTestSendRequest): Promise<void> {
-    await http.post<void>(`/api/v1/sms-campaigns/${id}/test-send/`, data)
+  /** Sends the campaign text to one number; the log row is the answer. */
+  async testSend(id: number, data: SmsCampaignTestSendRequest): Promise<SmsLog> {
+    return http.post<SmsLog>(`/api/v1/sms-campaigns/${id}/test-send/`, data)
   },
 
   /** Campaigns by status, next scheduled send and message counts for the summary cards. */
@@ -105,27 +201,104 @@ export const smsCampaignsApi = {
   }
 }
 
-// ── Contact-list picker support (issue#111) ─────────────────────
-// The campaign form picks imported contact lists; the full marketing-data
-// surface for these lists (import, contacts, summaries) lands with issue#113.
+// ── Marketing data: contact lists, do-not-message, logs (issue#113) ─
 
 export const smsContactListsApi = {
   /** Imported contact lists; `search` covers name and source. */
-  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<SmsContactListSummaryRow>> {
-    return http.get<PaginatedResponse<SmsContactListSummaryRow>>(`/api/v1/sms-contact-lists/${buildQuery(params)}`)
+  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<SmsContactList>> {
+    return http.get<PaginatedResponse<SmsContactList>>(`/api/v1/sms-contact-lists/${buildQuery(params)}`)
+  },
+
+  async getById(id: number): Promise<SmsContactList> {
+    return http.get<SmsContactList>(`/api/v1/sms-contact-lists/${id}/`)
+  },
+
+  /**
+   * Creates a list and imports its first numbers in one call (multipart so a
+   * CSV/.xlsx `file` can ride along with `text`); the response adds the import
+   * report of that first batch.
+   */
+  async create(data: SmsContactListCreateRequest): Promise<SmsContactListCreateResult> {
+    return sendForm<SmsContactListCreateResult>('POST', '/api/v1/sms-contact-lists/', toFormData(data))
+  },
+
+  async remove(id: number): Promise<void> {
+    await http.delete<void>(`/api/v1/sms-contact-lists/${id}/`)
+  },
+
+  /** What an import would do (this batch only); saves nothing. */
+  async importPreview(data: SmsContactImportPreviewRequest): Promise<SmsContactImportReport> {
+    return sendForm<SmsContactImportReport>('POST', '/api/v1/sms-contact-lists/import-preview/', toFormData(data))
+  },
+
+  /** The same preview for adding to one list: numbers already in it are not counted again. */
+  async appendPreview(id: number, data: SmsContactImportPreviewRequest): Promise<SmsContactImportReport> {
+    return sendForm<SmsContactImportReport>('POST', `/api/v1/sms-contact-lists/${id}/import-preview/`, toFormData(data))
+  },
+
+  /** Appends numbers to a list; needs `consent_confirmed: true`. */
+  async append(id: number, data: SmsContactAppendRequest): Promise<SmsContactImportReport> {
+    return sendForm<SmsContactImportReport>('POST', `/api/v1/sms-contact-lists/${id}/import/`, toFormData(data))
+  },
+
+  /** The list's contacts, paginated; `search` covers number and name. */
+  async contacts(id: number, params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<SmsContact>> {
+    return http.get<PaginatedResponse<SmsContact>>(`/api/v1/sms-contact-lists/${id}/contacts/${buildQuery(params)}`)
+  },
+
+  /** Number of imported lists and of numbers in them, for the summary cards. */
+  async summary(): Promise<SmsContactListSummary> {
+    return http.get<SmsContactListSummary>('/api/v1/sms-contact-lists/summary/')
   }
 }
 
-/** The list row as the picker needs it (full row type arrives with issue#113). */
-export interface SmsContactListSummaryRow {
-  id: number
-  name: string
-  source: string
-  consent_confirmed: boolean
-  contact_count: number
-  created_by: number | null
-  created_at: string
-  updated_at: string
+export const smsDoNotMessageApi = {
+  /** Numbers that never get promotional SMS; `search` covers number and note. */
+  async list(params: { page?: number; page_size?: number; search?: string } = {}): Promise<PaginatedResponse<SmsDoNotMessage>> {
+    return http.get<PaginatedResponse<SmsDoNotMessage>>(`/api/v1/sms-do-not-message/${buildQuery(params)}`)
+  },
+
+  async create(data: SmsDoNotMessageRequest): Promise<SmsDoNotMessage> {
+    return http.post<SmsDoNotMessage>('/api/v1/sms-do-not-message/', data)
+  },
+
+  async remove(id: number): Promise<void> {
+    await http.delete<void>(`/api/v1/sms-do-not-message/${id}/`)
+  },
+
+  /** Blocked numbers and customers who opted out, for the summary cards. */
+  async summary(): Promise<MessageDoNotMessageSummary> {
+    return http.get<MessageDoNotMessageSummary>('/api/v1/sms-do-not-message/summary/')
+  }
+}
+
+export const smsLogsApi = {
+  /** Read-only SMS log with `campaign`/`sms_type`/`status`/`provider`/`search` filters. */
+  async list(params: SmsLogListParams = {}): Promise<PaginatedResponse<SmsLog>> {
+    return http.get<PaginatedResponse<SmsLog>>(`/api/v1/sms-logs/${buildQuery(params)}`)
+  },
+
+  async getById(id: number): Promise<SmsLog> {
+    return http.get<SmsLog>(`/api/v1/sms-logs/${id}/`)
+  },
+
+  /** Queues one test SMS; it is sent in the background — read the log for the outcome. */
+  async sendTest(data: SendTestSmsRequest): Promise<SmsLog> {
+    return http.post<SmsLog>('/api/v1/sms-logs/send-test/', data)
+  },
+
+  /** Asks the gateway for this SMS's delivery report and stores it raw. */
+  async checkStatus(id: number): Promise<SmsLog> {
+    return http.post<SmsLog>(`/api/v1/sms-logs/${id}/check-status/`)
+  },
+
+  /**
+   * Counts by status for the summary cards. Follows the list's `campaign`,
+   * `sms_type`, `provider` and `search` filters but ignores `status`.
+   */
+  async summary(params: Pick<SmsLogListParams, 'campaign' | 'sms_type' | 'provider' | 'search'> & { period?: MessageSummaryPeriod } = {}): Promise<MessageLogSummary> {
+    return http.get<MessageLogSummary>(`/api/v1/sms-logs/summary/${buildQuery(params)}`)
+  }
 }
 
 export default smsCampaignsApi

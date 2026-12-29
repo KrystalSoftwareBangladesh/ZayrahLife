@@ -3,6 +3,7 @@
  * Every value here mirrors a backend enum or skip reason — the wording is the
  * backend's own help text, so the admin UI and the API stay in step.
  */
+import type { MessageLogStatus } from '@/api/types'
 
 export interface MarketingOption<T extends string | number = string> {
   value: T
@@ -20,7 +21,7 @@ export const MESSAGE_CAMPAIGN_STATUS_OPTIONS: Array<MarketingOption> = [
 ]
 
 /** Log status codes: 1 Pending, 2 Processing, 3 Sent, 4 Failed. */
-export const MESSAGE_LOG_STATUS_OPTIONS: Array<MarketingOption<number>> = [
+export const MESSAGE_LOG_STATUS_OPTIONS: Array<MarketingOption<MessageLogStatus>> = [
   { value: 1, label: 'Pending' },
   { value: 2, label: 'Processing' },
   { value: 3, label: 'Sent' },
