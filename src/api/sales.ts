@@ -1,13 +1,20 @@
 import http from './http'
 import type {
   PaginatedResponse,
+  RecentOrderSummary,
+  ReportEnvelope,
   SaleChannelsResponse,
+  SaleCountSummary,
   SaleCreateRequest,
   SaleDetail,
   SaleList,
   SaleListParams,
+  SalePendingCount,
   SaleStatusesResponse,
-  SaleUpdateRequest
+  SaleUpdateRequest,
+  SalesByBrandReport,
+  SalesByCategoryReport,
+  SalesPerformanceReport
 } from './types'
 
 function buildQueryString(params: SaleListParams): string {
@@ -22,6 +29,24 @@ function buildQueryString(params: SaleListParams): string {
   if (params.end_date) query.set('end_date', params.end_date)
   if (params.ordering) query.set('ordering', params.ordering)
 
+  const queryStr = query.toString()
+  return queryStr ? `?${queryStr}` : ''
+}
+
+/** Optional filters of `GET /api/v1/sales/reports/performance/`. */
+export interface SalesPerformanceParams {
+  /** Reporting window in days (1–365). Backend default: 90. */
+  days?: number
+  channel?: string
+  customer?: number
+  status?: string
+}
+
+function buildReportQuery(params: Record<string, number | string | undefined>): string {
+  const query = new URLSearchParams()
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== undefined && value !== '') query.set(key, String(value))
+  })
   const queryStr = query.toString()
   return queryStr ? `?${queryStr}` : ''
 }
@@ -58,6 +83,49 @@ export const salesApi = {
 
   async delete(id: number | string): Promise<void> {
     return http.delete(`/api/v1/sales/${id}/`)
+  },
+
+  // ── Reporting (issue #129) ───────────────────────────────────
+
+  /** Active sales counted per status (`GET /api/v1/sales/summary/`). */
+  async countSummary(): Promise<ReportEnvelope<SaleCountSummary>> {
+    return http.get<ReportEnvelope<SaleCountSummary>>('/api/v1/sales/summary/')
+  },
+
+  /** Pending-order count (`GET /api/v1/sales/pending-count/`). */
+  async pendingCount(): Promise<ReportEnvelope<SalePendingCount>> {
+    return http.get<ReportEnvelope<SalePendingCount>>('/api/v1/sales/pending-count/')
+  },
+
+  /** Orders/revenue totals vs. the previous period, plus a daily trend. */
+  async performanceReport(params: SalesPerformanceParams = {}): Promise<ReportEnvelope<SalesPerformanceReport>> {
+    return http.get<ReportEnvelope<SalesPerformanceReport>>(
+      `/api/v1/sales/reports/performance/${buildReportQuery({
+        days: params.days,
+        channel: params.channel,
+        customer: params.customer,
+        status: params.status
+      })}`
+    )
+  },
+
+  /** Sales amount per top-level product category for the period. */
+  async salesByCategory(days?: number): Promise<ReportEnvelope<SalesByCategoryReport>> {
+    return http.get<ReportEnvelope<SalesByCategoryReport>>(
+      `/api/v1/sales/reports/by-category/${buildReportQuery({ days })}`
+    )
+  },
+
+  /** Sales amount per product brand for the period. */
+  async salesByBrand(days?: number): Promise<ReportEnvelope<SalesByBrandReport>> {
+    return http.get<ReportEnvelope<SalesByBrandReport>>(
+      `/api/v1/sales/reports/by-brand/${buildReportQuery({ days })}`
+    )
+  },
+
+  /** The 5 most recently placed active sales (`GET /api/v1/sales/recent/`). */
+  async recentOrders(): Promise<ReportEnvelope<RecentOrderSummary[]>> {
+    return http.get<ReportEnvelope<RecentOrderSummary[]>>('/api/v1/sales/recent/')
   }
 }
 

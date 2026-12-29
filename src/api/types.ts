@@ -3749,3 +3749,191 @@ export interface AdminUserProfile extends UserProfile {
   is_superadmin?: boolean
 }
 // END issue#123 block
+
+// ── Reporting surface (issue #129) ─────────────────────────────
+// BEGIN issue#129 block
+// (one delimited block for the admin reporting endpoints behind the
+// dashboard — src/api/sales.ts, src/api/products.ts, src/api/customers.ts.
+// Shapes verified read-only against the shared backend's report
+// serializers; money fields are DRF DecimalFields, rendered as strings.)
+
+/** `{ success, data }` envelope most reporting endpoints answer with. */
+export interface ReportEnvelope<T> {
+  success: boolean
+  data: T
+}
+
+/** Every period-scoped report echoes the window it covers. */
+export interface ReportPeriod {
+  days: number
+  start_date: string
+  end_date: string
+}
+
+/** `GET /api/v1/sales/summary/` — active sales counted per status. */
+export type SaleCountSummary = Record<string, number>
+
+/** `GET /api/v1/sales/pending-count/` data. */
+export interface SalePendingCount {
+  pending_orders: number
+}
+
+/** One point of `GET /api/v1/sales/reports/performance/` `daily_trend`. */
+export interface SalesPerformanceTrendPoint {
+  date: string
+  order_count: number
+  revenue: string | number
+}
+
+export interface SalesPerformanceOverview {
+  total_orders: number
+  total_revenue: string | number
+  average_order_value: string | number
+  delivered_order_amount: string | number
+}
+
+export interface SalesPerformanceComparison {
+  previous_period_orders: number
+  /** Percentage; null when the previous period had no orders/revenue. */
+  order_growth_percentage: number | null
+  previous_period_revenue: string | number
+  revenue_growth_percentage: number | null
+}
+
+export interface SalesPerformanceLastOrder {
+  id: number
+  customer_name: string
+  customer_email: string | null
+  sale_date: string
+  created_at: string
+  total_amount: string | number
+}
+
+/** `GET /api/v1/sales/reports/performance/?days=` data. */
+export interface SalesPerformanceReport {
+  period: ReportPeriod
+  overview: SalesPerformanceOverview
+  comparison: SalesPerformanceComparison
+  daily_trend: SalesPerformanceTrendPoint[]
+  today_orders: number
+  last_order: SalesPerformanceLastOrder | null
+}
+
+/** One row of `GET /api/v1/sales/reports/{by-category,by-brand}/`. */
+export interface SalesReportGroupRow {
+  id: number | null
+  name: string
+  slug: string | null
+  sales_amount: string | number
+  units_sold: number
+}
+
+/** `GET /api/v1/sales/reports/by-category/?days=` data. */
+export interface SalesByCategoryReport {
+  period: ReportPeriod
+  total_sales: string | number
+  categories: SalesReportGroupRow[]
+}
+
+/** `GET /api/v1/sales/reports/by-brand/?days=` data. */
+export interface SalesByBrandReport {
+  period: ReportPeriod
+  total_sales: string | number
+  brands: SalesReportGroupRow[]
+}
+
+/** One entry of `GET /api/v1/sales/recent/` data (the 5 latest orders). */
+export interface RecentOrderSummary {
+  invoice_number: string | null
+  customer_name: string
+  items: Array<{ id: number; slug: string; name: string }>
+  status: string
+  total: string | number
+}
+
+/** One entry of `GET /api/v1/products/top-selling/` `products`. */
+export interface TopSellingProduct {
+  product_name: string
+  slug: string
+  default_image: string | null
+  sold_units: number
+  order_count: number
+}
+
+/** `GET /api/v1/products/top-selling/?days=` data. */
+export interface TopSellingProductsReport {
+  period: ReportPeriod
+  products: TopSellingProduct[]
+}
+
+/** One entry of `GET /api/v1/products/reports/restock-insight/` `products`. */
+export interface RestockInsightProduct {
+  product_name: string
+  slug: string
+  sold_units: number
+  current_stock: number
+  days_of_cover: number
+}
+
+/** `GET /api/v1/products/reports/restock-insight/?days=&cover_days=` data. */
+export interface RestockInsightReport {
+  period: ReportPeriod
+  cover_days: number
+  products: RestockInsightProduct[]
+}
+
+/**
+ * `GET /api/v1/products/reports/overview/` — answered bare (no envelope).
+ * `pending_reviews`, `unanswered_questions` and `best_seller_30d` are
+ * `null` unless the caller holds the matching extra permission.
+ */
+export interface ProductOverviewReport {
+  total: number
+  new_last_30_days: number
+  available: number
+  out_of_stock: number
+  upcoming: number
+  zero_price: number
+  needs_attention: number
+  no_image: number
+  no_category: number
+  no_brand: number
+  no_warranty: number
+  pending_reviews: number | null
+  unanswered_questions: number | null
+  best_seller_30d: { product_name: string; slug: string; sold_units: number } | null
+}
+
+/**
+ * `GET /api/v1/customers/reports/overview/` — answered bare (no envelope).
+ * Rates are percentages; null when their denominator is zero.
+ */
+export interface CustomerOverviewReport {
+  total_customers: number
+  new_last_7_days: number
+  new_last_30_days: number
+  total_orders: number
+  ordering_customers: number
+  conversion_rate: string | number | null
+  repeat_customers: number
+  repeat_rate: string | number | null
+  valid_phone_customers: number
+  valid_phone_rate: string | number | null
+  valid_email_customers: number
+  valid_email_rate: string | number | null
+  reachable_customers: number
+  reachable_rate: string | number | null
+}
+
+/** One point of `GET /api/v1/customers/reports/new-customers/` `daily_trend`. */
+export interface CustomerSignupTrendPoint {
+  date: string
+  count: number
+}
+
+/** `GET /api/v1/customers/reports/new-customers/?days=` data. */
+export interface CustomerSignupReport {
+  period: ReportPeriod
+  daily_trend: CustomerSignupTrendPoint[]
+}
+// END issue#129 block
